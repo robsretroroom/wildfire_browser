@@ -5,6 +5,7 @@
 Wildfire's first release beside Hearth, Cauldron and Ember 0.2 "Kindling".
 
 - A held D-pad keeps moving: after a short pause, then faster the longer it is held (the Retroid Pocket sends its D-pad as a hat, which does not repeat by itself).
+- The diagnostic line is off for everyone, also where it was on; Settings › Updates and info › Diagnostic line turns it on.
 - The splash matches Hearth's: 5.2 seconds, the theme's background, the warm glow behind the logo, Hearth's fade timing, and the same text sizes for the name and "by Rob's Retro Room".
 - Everything from the betas: Hearth's design and focus, the quick menu, tabs, bookmarks with folders, history, downloads, saved passwords, translating pages, page zoom, uBlock Origin, backup, updates from inside the app, and the D-pad and sticks on every screen.
 
