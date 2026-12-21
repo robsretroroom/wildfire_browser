@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -543,7 +544,7 @@ fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean 
  * Use it before the scroll modifier: `Modifier.edgeAir(horizontal = true).horizontalScroll(...)`.
  */
 fun Modifier.edgeAir(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier = this
-    .then(androidx.compose.ui.layout.layout { m, c ->
+    .layout { m, c ->
         val e = air.roundToPx()
         val cc = if (horizontal) c.copy(
             minWidth = c.minWidth + 2 * e,
@@ -556,7 +557,7 @@ fun Modifier.edgeAir(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.
         val w = if (horizontal) (pl.width - 2 * e).coerceAtLeast(0) else pl.width
         val h = if (horizontal) pl.height else (pl.height - 2 * e).coerceAtLeast(0)
         layout(w, h) { pl.place(if (horizontal) -e else 0, if (horizontal) 0 else -e) }
-    })
+    }
 
 /** The padding that goes after the scroll modifier, inside, to match [edgeAir]. */
 fun Modifier.edgeAirInside(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier =

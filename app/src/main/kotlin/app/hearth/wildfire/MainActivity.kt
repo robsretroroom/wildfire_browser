@@ -728,7 +728,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val src = element.srcUri?.takeIf { it.isNotBlank() }
         val kind = element.type
         val items = ArrayList<Pair<String, () -> Unit>>()
-        val label = (element.title ?: element.altText ?: element.textContent)?.trim()?.takeIf { it.isNotEmpty() }
+        val label = (element.title ?: element.altText)?.trim()?.takeIf { it.isNotEmpty() }
         if (link != null) {
             items += "Open in new tab" to { openInBackground(link, tab.private) }
             if (!tab.private) items += "Open in private tab" to { openInBackground(link, true) }
