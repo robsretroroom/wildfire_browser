@@ -1197,10 +1197,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
         return true
     }
 
+    /** When the D-pad (as a hat) went down, when it repeats next, and how often it has repeated. */
+    private var hatDownAt = 0L
+    private var hatNext = 0L
+    private var hatRepeat = 0
+
     private fun hatKey(v: Int, neg: Int, pos: Int, down: Boolean) {
         if (v == 0) return
         diagHat = true
         val now = SystemClock.uptimeMillis()
+        if (down) { hatDownAt = now; hatNext = now + 380; hatRepeat = 0 }
         dispatchKeyEvent(KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, if (v < 0) neg else pos, 0))
     }
 
@@ -1230,6 +1236,22 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && controller && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
         val v = geckoView
+
+        // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.
+        // The Retroid sends its D-pad as a hat, which says nothing more while it is held, so Wildfire repeats it itself
+        val hatCode = when {
+            hatY < 0 -> KeyEvent.KEYCODE_DPAD_UP
+            hatY > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
+            hatX < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
+            hatX > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> 0
+        }
+        if (hatCode != 0 && hatDownAt != 0L && now >= hatNext) {
+            hatRepeat++
+            diagHat = true
+            dispatchKeyEvent(KeyEvent(hatDownAt, now, KeyEvent.ACTION_DOWN, hatCode, hatRepeat))
+            hatNext = now + if (now - hatDownAt > 1500) 55 else 110
+        }
 
         if (!onPage || findOpen) {
             // in panels and on the start page the left stick moves the focus, like the D-pad
