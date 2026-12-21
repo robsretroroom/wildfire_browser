@@ -71,7 +71,10 @@ jobs:
       - name: Show the errors
         if: failure()
         run: |
-          grep -E '^e: |error:|What went wrong|Could not (find|resolve)|> ' build.log | grep -v '^> Task' | head -60 | while IFS= read -r line; do
+          # Kotlin's errors, then the whole "What went wrong" block of each failure
+          { grep -E '^e: ' build.log | head -40
+            awk '/What went wrong/{on=1} /^\* Try:/{on=0} on' build.log | grep -v '^\s*$' | head -60
+          } | while IFS= read -r line; do
             echo "::error::${line//%/%25}"
           done
 
