@@ -871,7 +871,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             diagLine = KeyEvent.keyCodeToString(ev.keyCode).removePrefix("KEYCODE_") + " from " + from + " · " + branch +
                 " · handled=" + r + (if (diagMove.isNotEmpty()) " · move=$diagMove" else "") +
                 " · view focus=" + focus + " · compose has focus=" + (composeView?.hasFocus() ?: false) +
-                " · page view has focus=" + (geckoView?.hasFocus() ?: false)
+                " · page view has focus=" + (geckoView?.hasFocus() ?: false) + " · touch mode=" + (composeView?.isInTouchMode ?: false)
         }
         return r
     }
@@ -910,6 +910,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             return super.dispatchKeyEvent(ev)
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
+        // any controller button off a page ends touch mode, so the focus ring shows and A presses the focused item
+        if (ev.action == KeyEvent.ACTION_DOWN && !onPage && !padActive()) leaveTouchMode()
         // off a page (start page, setup, panels, dialogs) the D-pad belongs to Wildfire's own screen: if the page view still holds
         // Android's focus, it would swallow the D-pad, so it lets go and the screen takes the focus back
         if (isDpad && !onPage && geckoView?.hasFocus() == true) {
@@ -1023,7 +1025,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val fm = focusManager ?: return super.dispatchKeyEvent(ev)
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
-        composeView?.let { if (!it.hasFocus()) it.requestFocus() }
+        leaveTouchMode()
         val moved = runCatching { fm.moveFocus(dir) }
         diagMove = moved.exceptionOrNull()?.let { "error " + it.javaClass.simpleName } ?: if (moved.getOrDefault(false)) "yes" else "no"
         if (!moved.getOrDefault(false)) {
@@ -1032,6 +1034,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
             diagMove += if (entered) ", enter=yes" else ", enter=no"
         }
         return true
+    }
+
+    /**
+     * Android stays in "touch mode" after the screen was touched, and in touch mode nothing on Wildfire's own screens can take the
+     * focus. A real key press would end it, but the Retroid's D-pad comes as hat movement, which Wildfire turns into key presses
+     * itself, so Android never notices: this ends touch mode by hand and gives Wildfire's screen the focus.
+     */
+    private fun leaveTouchMode() {
+        val v = composeView ?: return
+        if (v.isInTouchMode) v.requestFocusFromTouch() else if (!v.hasFocus()) v.requestFocus()
     }
 
     private fun forwardToPage(ev: KeyEvent) {
