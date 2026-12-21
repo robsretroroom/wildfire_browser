@@ -16,6 +16,9 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
+    // The NDK strips the debug symbols from Firefox's engine. The build uses the one on GitHub's machine (NDK_VERSION, set by the workflow).
+    System.getenv("NDK_VERSION")?.let { ndkVersion = it }
+
     defaultConfig {
         applicationId = "app.hearth.wildfire"
         minSdk = 26
