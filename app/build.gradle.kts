@@ -11,7 +11,10 @@ val geckoviewVersion = "162.0.20261214154921"
 
 android {
     namespace = "app.hearth.wildfire"
-    compileSdk = 37
+    // Android 17 with its second minor update (37.2): GeckoView 162 is built against it
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.hearth.wildfire"
