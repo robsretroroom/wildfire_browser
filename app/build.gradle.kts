@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -12,7 +11,7 @@ val geckoviewVersion = "162.0.20261214154921"
 
 android {
     namespace = "app.hearth.wildfire"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.hearth.wildfire"
@@ -61,9 +60,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     packaging {
