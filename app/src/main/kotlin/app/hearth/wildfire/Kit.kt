@@ -535,3 +535,29 @@ fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean 
         .onFocusChanged { has = it.hasFocus }
         .focusGroup()
 }
+
+/**
+ * A scrolling row or list clips at its own edges, so the focus ring, glow and growth of the first and last
+ * items got cut off. This widens the container by [air] past both ends of its scroll axis (into the panel's
+ * padding) and pads its content by the same air, so items stay where they were but have room to glow.
+ * Use it before the scroll modifier: `Modifier.edgeAir(horizontal = true).horizontalScroll(...)`.
+ */
+fun Modifier.edgeAir(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier = this
+    .then(androidx.compose.ui.layout.layout { m, c ->
+        val e = air.roundToPx()
+        val cc = if (horizontal) c.copy(
+            minWidth = c.minWidth + 2 * e,
+            maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * e else c.maxWidth,
+        ) else c.copy(
+            minHeight = c.minHeight + 2 * e,
+            maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * e else c.maxHeight,
+        )
+        val pl = m.measure(cc)
+        val w = if (horizontal) (pl.width - 2 * e).coerceAtLeast(0) else pl.width
+        val h = if (horizontal) pl.height else (pl.height - 2 * e).coerceAtLeast(0)
+        layout(w, h) { pl.place(if (horizontal) -e else 0, if (horizontal) 0 else -e) }
+    })
+
+/** The padding that goes after the scroll modifier, inside, to match [edgeAir]. */
+fun Modifier.edgeAirInside(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier =
+    if (horizontal) padding(horizontal = air) else padding(vertical = air)

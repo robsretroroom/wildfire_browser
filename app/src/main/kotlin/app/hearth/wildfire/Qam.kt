@@ -107,7 +107,7 @@ fun QuickMenu(a: MainActivity) {
                     if (sub.isNotEmpty()) SubLabel(sub, Modifier.padding(top = 2.dp), maxLines = 1)
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (a.qamTab) {

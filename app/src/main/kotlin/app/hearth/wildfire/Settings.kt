@@ -68,7 +68,7 @@ fun SettingsScreen(a: MainActivity) {
                 if (!compact) StatusBar()
             }
             val nav: @Composable (Modifier) -> Unit = { m ->
-                Column(m.verticalScroll(rememberScrollState())) {
+                Column(m.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     var n = 0
                     settingsGroups.forEach { (group, names) ->
                         SectionTitle(group)

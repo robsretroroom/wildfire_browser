@@ -481,7 +481,7 @@ private fun TabsPanel(a: MainActivity) {
                 }
             } else {
                 // a handheld: one row; left and right go card to card, down reaches the X under a card
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().edgeAir(horizontal = true).horizontalScroll(rememberScrollState()).edgeAirInside(horizontal = true).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     newCard(Modifier.width(110.dp))
                     list.forEachIndexed { i, t ->
                         val prev = if (i == 0) newFocus else req(list[i - 1])

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,7 +129,7 @@ fun PickDialog(a: MainActivity, title: String, options: List<String>, selected: 
     DialogBox(a) {
         Column {
             DTitle(title)
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                 options.forEachIndexed { i, o ->
                     SettingRow(o, value = if (i == selected) "✓" else null, focusRequester = if (i == selected.coerceAtLeast(0)) first else null) { onPick(i) }
                 }
@@ -192,7 +193,7 @@ private fun AddressDialog(a: MainActivity) {
                     keyboardActions = KeyboardActions(onGo = { a.go(value.text) }),
                 )
             }
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
+            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                 visits.forEach { v ->
                     SuggestRow(Icons.history, v.title.ifBlank { host(v.url) }, v.url) { a.go(v.url) }
                 }
@@ -271,7 +272,7 @@ private fun HistoryDialog(a: MainActivity) {
                 }, label = "Clear", kind = Kind.Danger)
             }
             if (list.isEmpty()) SubLabel("Pages you visit in normal tabs show up here. Private tabs leave no history.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                 itemsIndexed(list, key = { _, v -> v.url + v.time }) { i, v ->
                     val ago = DateUtils.getRelativeTimeSpanString(v.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
                     RemovableRow(v.title.ifBlank { host(v.url) }, "${host(v.url)} · $ago", { a.openUrl(v.url) }, { History.remove(v) }, if (i == 0) first else null) {
@@ -293,7 +294,7 @@ private fun DownloadsDialog(a: MainActivity) {
         Column {
             DTitle("Downloads")
             if (list.isEmpty()) SubLabel("Files you download show up here, and in Android's Download folder.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                 itemsIndexed(list) { i, d ->
                     val sub = when (d.state) {
                         DState.RUNNING -> if (d.total > 0) "${sizeText(d.done)} of ${sizeText(d.total)}" else "${sizeText(d.done)} so far"
@@ -359,7 +360,7 @@ private fun PromptDialog(a: MainActivity, prompt: PagePrompt) {
                 }
                 is PagePrompt.Choice -> {
                     val sel = prompt.options.indexOfFirst { it.selected && it.enabled }.let { if (it < 0) prompt.options.indexOfFirst { o -> o.enabled } else it }
-                    Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                         prompt.options.forEachIndexed { i, o ->
                             if (o.heading) SectionTitle(o.label)
                             else SettingRow(o.label, value = if (o.selected) "✓" else null, enabled = o.enabled, focusRequester = if (i == sel) first else null) { a.answerPrompt(o) }
@@ -468,7 +469,7 @@ private fun PasswordsDialog(a: MainActivity) {
             }
             if (list.isEmpty()) SubLabel("After you sign in on a site, Wildfire offers to keep the password. Saved ones show up here.", size = 15)
             else SubLabel("Press one to copy its password. They are kept encrypted on this device only.", Modifier.padding(bottom = 6.dp), 14)
-            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+            LazyColumn(Modifier.heightIn(max = 400.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                 itemsIndexed(list.sortedBy { it.host }, key = { _, l -> l.guid }) { i, l ->
                     RemovableRow(l.host, l.username.ifEmpty { "(no name)" }, {
                         val cm = a.getSystemService(android.content.ClipboardManager::class.java)
