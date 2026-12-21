@@ -491,6 +491,7 @@ object LastFocus {
  * really has it, and keeps the D-pad inside (it cannot leave the panel). With [hold] it also takes the focus back whenever it
  * loses it, as the quick menu does when its focused row disappears. [active] says when it may ask (not while a dialog is over it).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean = { true }): Modifier {
     val fr = remember { FocusRequester() }
