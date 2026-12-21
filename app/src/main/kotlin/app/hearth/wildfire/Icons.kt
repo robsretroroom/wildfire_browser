@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class Ic { LOCK, SHIELD, TABS, SEARCH, STAR, BACK, FORWARD, RELOAD, DESKTOP, SHARE, PLUS, GEAR, CLOSE, MASK, TEXT, CURSOR }
+enum class Ic { LOCK, SHIELD, TABS, SEARCH, STAR, BACK, FORWARD, RELOAD, DESKTOP, SHARE, PLUS, GEAR, CLOSE, MASK, TEXT, CURSOR, MENU }
 
 /** Line icons in a 24 by 24 grid, drawn in [color]. No icon font, no pictures: they follow the theme like the text. */
 @Composable
@@ -62,6 +62,7 @@ fun Icon(ic: Ic, color: Color, size: Dp = 20.dp, filled: Boolean = false, modifi
             Ic.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
             Ic.MASK -> { rect(3f, 8f, 18f, 8f, 4f); circle(8.5f, 12f, 1.6f); circle(15.5f, 12f, 1.6f) }
             Ic.TEXT -> { line(4f, 19f, 9f, 5f, 14f, 19f); line(6f, 14f, 12f, 14f); line(16f, 19f, 18.5f, 12f, 21f, 19f) }
+            Ic.MENU -> { line(4f, 7f, 20f, 7f); line(4f, 12f, 20f, 12f); line(4f, 17f, 20f, 17f) }
             Ic.CURSOR -> {
                 val path = p(5f, 3f, 19f, 12f, 13f, 13.5f, 16.5f, 20f, 13.5f, 21.5f, 10f, 15f, 5f, 19f).apply { close() }
                 drawPath(path, color)

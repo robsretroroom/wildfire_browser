@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var cursorX by mutableFloatStateOf(200f)
     var cursorY by mutableFloatStateOf(200f)
     var cursorVisible by mutableStateOf(false)
+    /** The last input came from a controller (true) or from touch (false). A phone held upright shows touch buttons instead of hints. */
+    var controller by mutableStateOf(true)
+    private var pressing = false
     private var cursorIdleSince = 0L
     private var touchDown = 0L
 
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         look = resolveLook(prefs)
+        controller = hasGamepad()
         browser = Browser(this, prefs, this)
         browser.restore()
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
@@ -199,6 +203,40 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
     }
 
+    /** A button pressed by touching its hint: goes the same way as the controller's own press. */
+    fun press(key: String) {
+        val code = when (key) {
+            "A" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+            "B" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+            "X" -> KeyEvent.KEYCODE_BUTTON_X
+            "Y" -> KeyEvent.KEYCODE_BUTTON_Y
+            "L1" -> KeyEvent.KEYCODE_BUTTON_L1
+            "R1" -> KeyEvent.KEYCODE_BUTTON_R1
+            "L2" -> KeyEvent.KEYCODE_BUTTON_L2
+            "R2" -> KeyEvent.KEYCODE_BUTTON_R2
+            "L3" -> KeyEvent.KEYCODE_BUTTON_THUMBL
+            "R3" -> KeyEvent.KEYCODE_BUTTON_THUMBR
+            "START" -> KeyEvent.KEYCODE_BUTTON_START
+            "SELECT" -> KeyEvent.KEYCODE_BUTTON_SELECT
+            else -> return
+        }
+        val now = SystemClock.uptimeMillis()
+        pressing = true
+        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+        pressing = false
+    }
+
+    private fun hasGamepad(): Boolean = InputDevice.getDeviceIds().any { id ->
+        val d = InputDevice.getDevice(id) ?: return@any false
+        !d.isVirtual && d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) controller = false
+        return super.dispatchTouchEvent(ev)
+    }
+
     // ---- Browser.Events ----
 
     override fun onPrompt(tab: Tab, prompt: PagePrompt) {
@@ -270,6 +308,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             return super.dispatchKeyEvent(ev)
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
+        if (!pressing && ev.device != null && !controller) controller = true
 
         when (code) {
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
@@ -404,6 +443,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (hx != hatX) { hatKey(hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false); hatX = hx; hatKey(hx, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, true) }
         if (hy != hatY) { hatKey(hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatY = hy; hatKey(hy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
         if (lx != 0f || ly != 0f) cursorIdleSince = SystemClock.uptimeMillis()
+        // a real tilt or D-pad press, not the stick's noise at rest
+        if (!controller && (lx != 0f || ly != 0f || rx != 0f || ry != 0f || hx != 0 || hy != 0)) controller = true
         return true
     }
 

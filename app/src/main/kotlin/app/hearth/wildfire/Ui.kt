@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -108,33 +111,63 @@ fun Pill(label: String, modifier: Modifier = Modifier, primary: Boolean = false,
     }
 }
 
-/** A round key badge with the button's name, as in Hearth's hint bar. */
+/** Narrow screen (a phone held upright): the touch layout, as in Hearth. See ScaleSpec. */
+val LocalCompact = staticCompositionLocalOf { false }
+/** The last input came from a controller, not from touch. */
+val LocalController = staticCompositionLocalOf { true }
+/** Presses a button by its name ("A", "B", "X", "START" …), as if it came from the controller. Hint keys use it. */
+val LocalPress = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** Taps without taking the focus, so a hint can be touched without moving the focus away from what it acts on. */
+private fun Modifier.tap(onClick: () -> Unit) = this
+    .focusProperties { canFocus = false }
+    .clickable(MutableInteractionSource(), indication = null, onClick = onClick)
+
+/**
+ * A round key badge with the button's name, as in Hearth's hint bar. It is also a touch target of at least 40 units:
+ * touching it presses that button. [shown] is the letter on it, [key] the button it presses.
+ */
 @Composable
-fun HintKey(key: String, accent: Boolean = false) {
+fun HintKey(key: String, accent: Boolean = false, shown: String = key, touch: Boolean = true) {
     val p = LocalPal.current
+    val press = LocalPress.current
     Box(
-        Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(RoundedCornerShape(50)).background(if (accent) p.accent else p.btn).padding(horizontal = 6.dp),
+        Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).then(if (touch) Modifier.tap { press(key) } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        T(key, size = if (key.length > 2) 9.sp else 12.sp, color = if (accent) p.onAccent else p.text, weight = FontWeight.SemiBold, maxLines = 1)
+        Box(
+            Modifier.heightIn(min = 26.dp).widthIn(min = 26.dp).clip(RoundedCornerShape(50)).background(if (accent) p.accent else p.btn).padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            T(shown, size = if (shown.length > 2) 9.sp else 12.sp, color = if (accent) p.onAccent else p.text, weight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 
-/** The row of button hints at the bottom right. "A" stands for the confirm button, "B" for back, whichever they are. */
+/**
+ * The row of button hints at the bottom right. "A" stands for the confirm button, "B" for back, whichever they are.
+ * Every hint is a touch target: its badges press their own button, its word presses the first one.
+ */
 @Composable
 fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    Row(modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+    val press = LocalPress.current
+    // right-aligned while the hints fit, scrolling sideways on a narrow screen when they do not
+    Box(modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterEnd) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         hints.forEach { (k, v) ->
-            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                k.split("/").forEachIndexed { n, part ->
-                    if (n > 0) Spacer(Modifier.width(3.dp))
+            val keys = k.split("/")
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                keys.forEach { part ->
                     val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; else -> part }
-                    HintKey(shown, accent = part == "A")
+                    HintKey(part, accent = part == "A", shown = shown)
                 }
-                T(v, Modifier.padding(start = 5.dp), 13.sp, LocalPal.current.sub, maxLines = 1)
+                Box(Modifier.heightIn(min = 40.dp).tap { press(keys[0]) }.padding(end = 6.dp), contentAlignment = Alignment.Center) {
+                    T(v, size = 13.sp, color = LocalPal.current.sub, maxLines = 1)
+                }
             }
         }
+    }
     }
 }
 

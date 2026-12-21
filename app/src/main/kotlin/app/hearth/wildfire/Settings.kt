@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,25 +67,22 @@ fun SettingsScreen(a: MainActivity, behind: Boolean = false) {
                 T("Settings", Modifier.weight(1f), 24.sp, weight = FontWeight.SemiBold)
                 T("Wildfire ${BuildConfig.VERSION_NAME}", size = 13.sp, color = p.sub)
             }
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.width(190.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    pages.forEachIndexed { i, (ic, name) ->
-                        FocusBox(
-                            { page = i }, Modifier.fillMaxWidth().height(44.dp),
-                            background = if (page == i) p.accent.copy(alpha = 0.16f) else Color.Transparent,
-                            focusRequester = if (i == 0) first else null, onFocus = { page = i },
-                        ) {
-                            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(ic, p.accent, 18.dp)
-                                T(name, Modifier.padding(start = 12.dp), 15.sp, maxLines = 1)
-                            }
-                        }
+            val compact = LocalCompact.current
+            val tab: @Composable (Int, Modifier) -> Unit = { i, m ->
+                val (ic, name) = pages[i]
+                FocusBox(
+                    { page = i }, m.height(44.dp),
+                    background = if (page == i) p.accent.copy(alpha = 0.16f) else Color.Transparent,
+                    focusRequester = if (i == 0) first else null, onFocus = { page = i },
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, p.accent, 18.dp)
+                        T(name, Modifier.padding(start = 12.dp), 15.sp, maxLines = 1)
                     }
                 }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(p.surface)
-                        .verticalScroll(rememberScrollState()).padding(6.dp),
-                ) {
+            }
+            val content: @Composable (Modifier) -> Unit = { m ->
+                Column(m.clip(RoundedCornerShape(18.dp)).background(p.surface).verticalScroll(rememberScrollState()).padding(6.dp)) {
                     when (page) {
                         0 -> AppearancePage(a)
                         1 -> ControllerPage(a)
@@ -92,6 +90,22 @@ fun SettingsScreen(a: MainActivity, behind: Boolean = false) {
                         3 -> SearchPage(a)
                         else -> AboutPage(a)
                     }
+                }
+            }
+            if (compact) {
+                // a phone held upright: the pages in a row on top, as in Hearth's touch layout
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        pages.indices.forEach { i -> tab(i, Modifier) }
+                    }
+                    content(Modifier.weight(1f).fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.width(190.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        pages.indices.forEach { i -> tab(i, Modifier.fillMaxWidth()) }
+                    }
+                    content(Modifier.weight(1f).fillMaxHeight())
                 }
             }
             HintBar(listOf("A" to "Change", "B" to "Back"))

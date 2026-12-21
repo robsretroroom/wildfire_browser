@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,6 +86,22 @@ fun BrowserScreen(a: MainActivity) {
     }
     val full = tab?.fullscreen == true
     Box(Modifier.fillMaxSize().background(p.bg).then(if (full) Modifier else Modifier.safeDrawingPadding())) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
+        // so text and buttons keep their physical size upright and sideways, on a handheld and on a phone. See ScaleSpec.
+        val base = LocalDensity.current
+        val widthPx = with(base) { maxWidth.toPx() }
+        val heightPx = with(base) { maxHeight.toPx() }
+        val shortDp = minOf(widthPx, heightPx) / base.density
+        val ratio = (shortDp / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX)
+        val pxPerUnit = base.density * ratio * ScaleSpec.FACTOR
+        val compact = widthPx / pxPerUnit < ScaleSpec.COMPACT_BELOW
+        CompositionLocalProvider(
+            LocalDensity provides Density(pxPerUnit, 1f),
+            LocalCompact provides compact,
+            LocalController provides a.controller,
+            LocalPress provides { key: String -> a.press(key) },
+        ) {
         Column(Modifier.fillMaxSize()) {
             if (!full) TopBar(a, tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -111,7 +130,10 @@ fun BrowserScreen(a: MainActivity) {
                     )
                 }
             }
-            if (!full && a.prefs.showHints) {
+            if (!full && compact && !a.controller) {
+                // a phone used by touch: big buttons instead of the controller's hints, as in Hearth
+                TouchBar(a, tab)
+            } else if (!full && a.prefs.showHints) {
                 val hints = if (tab == null || tab.isStart) listOf(
                     "A" to "Open", "X" to "Search", "Y" to "Bookmarks", "SELECT" to "Menu", "START" to "Tabs",
                 ) else listOf(
@@ -134,8 +156,41 @@ fun BrowserScreen(a: MainActivity) {
         }
 
         a.message?.let { m ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).clip(PillShape).background(p.btn).padding(horizontal = 18.dp, vertical = 10.dp)) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp).clip(PillShape).background(p.btn).padding(horizontal = 18.dp, vertical = 10.dp)) {
                 T(m, size = 14.sp)
+            }
+        }
+        }
+    }
+    }
+}
+
+/** The bottom bar on a phone used by touch: each button does what its controller button does. */
+@Composable
+private fun TouchBar(a: MainActivity, tab: Tab?) {
+    val p = LocalPal.current
+    val items = listOf(
+        Triple(Ic.BACK, "Back") { a.press("B") },
+        Triple(Ic.FORWARD, "Forward") { if (tab?.canForward == true) tab.session.goForward() },
+        Triple(Ic.TABS, "Tabs") { a.press("START") },
+        Triple(Ic.STAR, "Bookmarks") { a.press("Y") },
+        Triple(Ic.MENU, "Menu") { a.press("SELECT") },
+    )
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { (ic, label, act) ->
+            val enabled = when (ic) {
+                Ic.BACK -> tab?.canBack == true || tab?.fullscreen == true
+                Ic.FORWARD -> tab?.canForward == true
+                else -> true
+            }
+            FocusBox(act, Modifier.weight(1f).height(54.dp), RoundedCornerShape(14.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(ic, if (enabled) p.text else p.sub.copy(alpha = 0.5f), 22.dp)
+                    T(
+                        if (ic == Ic.TABS) "Tabs · ${a.browser.tabs.size}" else label, Modifier.padding(top = 3.dp), 11.sp,
+                        if (enabled) p.sub else p.sub.copy(alpha = 0.5f), maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -157,13 +212,13 @@ private fun Modifier.solid() = this.clickable(MutableInteractionSource(), indica
 private fun TopBar(a: MainActivity, tab: Tab?) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusBox({ a.open(Overlay.TABS) }, Modifier.height(38.dp), PillShape, p.btn, contentAlignment = Alignment.Center) {
+        FocusBox({ a.open(Overlay.TABS) }, Modifier.height(40.dp), PillShape, p.btn, contentAlignment = Alignment.Center) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (tab?.private == true) Ic.MASK else Ic.TABS, p.text, 18.dp)
                 T("${a.browser.tabs.size}", Modifier.padding(start = 6.dp), 15.sp, weight = FontWeight.SemiBold)
             }
         }
-        FocusBox({ a.open(Overlay.ADDRESS) }, Modifier.weight(1f).height(38.dp), PillShape, p.surface) {
+        FocusBox({ a.open(Overlay.ADDRESS) }, Modifier.weight(1f).height(40.dp), PillShape, p.surface) {
             Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tab == null || tab.isStart) {
                     Icon(Ic.SEARCH, p.accent, 16.dp)
@@ -186,7 +241,8 @@ private fun TopBar(a: MainActivity, tab: Tab?) {
                 T("${tab.blocked}", Modifier.padding(start = 5.dp), 13.sp, ShieldGreen, FontWeight.SemiBold)
             }
         }
-        Clock()
+        // a phone shows its own clock in its status bar
+        if (!LocalCompact.current) Clock()
     }
 }
 
@@ -232,10 +288,11 @@ private fun StartPage(a: MainActivity) {
         if (marks.isEmpty()) {
             T("Save a page with Select › Save. It shows up here.", Modifier.padding(start = 14.dp, top = 6.dp), 14.sp, p.sub)
         }
-        marks.chunked(4).forEach { row ->
+        val cols = if (LocalCompact.current) 3 else 4
+        marks.chunked(cols).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { b -> BookmarkTile(b, Modifier.weight(1f)) { a.openUrl(b.url) } }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -313,7 +370,7 @@ private fun TabsPanel(a: MainActivity) {
 @Composable
 private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
-    FocusBox(onClick, Modifier.height(34.dp), PillShape, if (on) p.accent else Color.Transparent, contentAlignment = Alignment.Center) {
+    FocusBox(onClick, Modifier.height(40.dp), PillShape, if (on) p.accent else Color.Transparent, contentAlignment = Alignment.Center) {
         T(label, Modifier.padding(horizontal = 14.dp), 14.sp, if (on) p.onAccent else p.text, FontWeight.Medium, 1)
     }
 }
@@ -328,7 +385,7 @@ private fun QuickMenu(a: MainActivity) {
     val page = t != null && !t.isStart
     val saved = page && a.prefs.bookmarks.any { it.url == t?.url }
     Dim(a) {
-        Panel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 330.dp).fillMaxWidth(0.55f).solid(), radius = 0.dp) {
+        Panel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 360.dp).fillMaxWidth(if (LocalCompact.current) 0.92f else 0.55f).solid(), radius = 0.dp) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T("Quick menu", Modifier.weight(1f), 20.sp, weight = FontWeight.SemiBold)
@@ -381,7 +438,7 @@ private fun QuickMenu(a: MainActivity) {
 @Composable
 private fun RoundButton(label: String, onClick: () -> Unit) {
     val p = LocalPal.current
-    FocusBox(onClick, Modifier.size(36.dp), PillShape, p.btn, contentAlignment = Alignment.Center) { T(label, size = 18.sp, weight = FontWeight.Medium) }
+    FocusBox(onClick, Modifier.size(40.dp), PillShape, p.btn, contentAlignment = Alignment.Center) { T(label, size = 18.sp, weight = FontWeight.Medium) }
 }
 
 @Composable
