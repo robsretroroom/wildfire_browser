@@ -38,6 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -204,6 +207,7 @@ fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modif
  * gets a ring in the text colour.
  */
 @OptIn(ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FocusBox(
     onClick: () -> Unit,
@@ -225,6 +229,10 @@ fun FocusBox(
     val view = LocalView.current
     var focused by remember { mutableStateOf(false) }
     val self = remember { FocusRequester() }
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val air = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     val scale by animateFloatAsState(if (focused && anim) 1.03f else 1f, tween(120), label = "focusScale")
     val keepFill = background == p.accent || background == Danger
     val rest = background ?: if (selected) p.accent.copy(alpha = 0.16f) else Color.Transparent
@@ -241,11 +249,18 @@ fun FocusBox(
             .then(if (focused) Modifier.border(2.dp, if (keepFill) p.text else p.accent, shape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusRequester(self)
+            .onSizeChanged { size = it }
+            .bringIntoViewRequester(bring)
             .onFocusChanged {
                 val was = focused
                 focused = it.isFocused
                 if (it.isFocused && !was) {
                     LastFocus.current = self
+                    scope.launch {
+                        runCatching {
+                            bring.bringIntoView(androidx.compose.ui.geometry.Rect(-air, -air, size.width + air, size.height + air))
+                        }
+                    }
                     onFocus?.invoke()
                     Sounds.move()
                     if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
@@ -514,7 +529,9 @@ fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean 
         }
     }
     return Modifier
-        .focusProperties { exit = { FocusRequester.Cancel } }
+        // keeps the D-pad inside while this panel is the one in use; when a dialog opens over it ([active] false), the focus
+        // may leave for the dialog
+        .focusProperties { exit = { if (active()) FocusRequester.Cancel else FocusRequester.Default } }
         .focusRequester(fr)
         .onFocusChanged { has = it.hasFocus }
         .focusGroup()

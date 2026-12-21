@@ -1206,6 +1206,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun dead(v: Float) = if (abs(v) < 0.18f) 0f else v
 
+    /** Where the page view starts inside the screen, and the screen's size, in pixels: set by the screen's layout. */
+    var pageLeft = 0f
+    var pageTop = 0f
+    var screenW = 0f
+    var screenH = 0f
+    /** The press that is held went to Wildfire's own bars, not to the page. */
+    private var touchOnBars = false
+
     private fun showCursor() {
         if (!cursorVisible) {
             val v = geckoView
@@ -1248,11 +1256,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
             cursorX += mx * abs(mx) * speed * dt
             cursorY += my * abs(my) * speed * dt
             var edgeScroll = 0f
-            if (cursorY < 0f) { edgeScroll = cursorY; cursorY = 0f }
-            if (cursorY > v.height - 1f) { edgeScroll = cursorY - (v.height - 1f); cursorY = v.height - 1f }
-            cursorX = cursorX.coerceIn(0f, v.width - 1f)
+            if (!barsHidden && screenH > 0f) {
+                // the bars are showing: the cursor moves over them too, to press their buttons
+                cursorY = cursorY.coerceIn(-pageTop, screenH - pageTop - 1f)
+                cursorX = cursorX.coerceIn(-pageLeft, screenW - pageLeft - 1f)
+            } else {
+                if (cursorY < 0f) { edgeScroll = cursorY; cursorY = 0f }
+                if (cursorY > v.height - 1f) { edgeScroll = cursorY - (v.height - 1f); cursorY = v.height - 1f }
+                cursorX = cursorX.coerceIn(0f, v.width - 1f)
+            }
             if (edgeScroll != 0f) scroll(t, 0f, edgeScroll)
-            hover(v)
+            if (onPageView(v)) hover(v)
         } else if (cursorVisible && now - cursorIdleSince > 4000 && touchDown == 0L) {
             cursorVisible = false
         }
@@ -1260,8 +1274,31 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // scrolling: right stick, further tilt scrolls faster
         if (rx != 0f || ry != 0f) {
             val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f
-            scroll(t, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
+            wheel(v, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
         }
+    }
+
+    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height
+
+    /**
+     * Right stick: turns like a mouse wheel over the cursor (or the middle of the page), so a pop-up or box with its own scrolling
+     * scrolls when the pointer is over it, and the page everywhere else.
+     */
+    private fun wheel(v: GeckoView, dx: Float, dy: Float) {
+        val x = if (cursorVisible && onPageView(v)) cursorX else v.width / 2f
+        val y = if (cursorVisible && onPageView(v)) cursorY else v.height / 2f
+        val f = android.view.ViewConfiguration.get(this).scaledVerticalScrollFactor.coerceAtLeast(1f)
+        val now = SystemClock.uptimeMillis()
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+            this.x = x; this.y = y
+            setAxisValue(MotionEvent.AXIS_VSCROLL, -dy / f)
+            setAxisValue(MotionEvent.AXIS_HSCROLL, dx / f)
+        })
+        val ev = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        val used = v.dispatchGenericMotionEvent(ev)
+        ev.recycle()
+        if (!used) browser.tab?.let { scroll(it, dx, dy) }
     }
 
     private fun scroll(t: Tab, dx: Float, dy: Float) {
@@ -1288,8 +1325,23 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun touch(action: Int) {
         val v = geckoView ?: return
         val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN) touchDown = now
+        if (action == MotionEvent.ACTION_DOWN) { touchDown = now; touchOnBars = !onPageView(v) }
         if (touchDown == 0L) return
+        if (touchOnBars) {
+            // the bars are Wildfire's own: the press goes to the screen at the cursor, as a finger would
+            val root = (window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content))?.getChildAt(0)
+            val loc = IntArray(2)
+            v.getLocationInWindow(loc)
+            val rl = IntArray(2)
+            root?.getLocationInWindow(rl)
+            val ev = MotionEvent.obtain(touchDown, now, action, cursorX + loc[0] - rl[0], cursorY + loc[1] - rl[1], 0)
+            ev.source = InputDevice.SOURCE_TOUCHSCREEN
+            root?.dispatchTouchEvent(ev)
+            ev.recycle()
+            if (action == MotionEvent.ACTION_UP) { touchDown = 0L; touchOnBars = false }
+            cursorIdleSince = now
+            return
+        }
         val ev = MotionEvent.obtain(touchDown, now, action, cursorX, cursorY, 0)
         ev.source = InputDevice.SOURCE_TOUCHSCREEN
         v.dispatchTouchEvent(ev)
@@ -1301,6 +1353,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Tells the page where the cursor is, so menus that open on hover open. */
     private fun hover(v: GeckoView) {
         val now = SystemClock.uptimeMillis()
+        if (touchOnBars || !onPageView(v)) return
         if (touchDown != 0L) {
             val ev = MotionEvent.obtain(touchDown, now, MotionEvent.ACTION_MOVE, cursorX, cursorY, 0)
             ev.source = InputDevice.SOURCE_TOUCHSCREEN

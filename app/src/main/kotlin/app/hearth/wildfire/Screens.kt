@@ -54,6 +54,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
@@ -133,7 +135,7 @@ fun BrowserScreen(a: MainActivity) {
                 if (compact) PhoneStatus(tab)
                 if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
             }
-            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page")) {
+            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page").onGloballyPositioned { a.pageLeft = it.positionInParent().x; a.pageTop = it.positionInParent().y }) {
                 AndroidView(
                     factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
                     modifier = Modifier.fillMaxSize(),
@@ -155,13 +157,7 @@ fun BrowserScreen(a: MainActivity) {
                 )
                 if (tab == null || tab.isStart) StartPage(a)
                 if (a.findOpen && !full) FindBar(a)
-                if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
-                    val d = LocalDensity.current
-                    Box(Modifier.offset(with(d) { a.cursorX.toDp() } - 5.dp, with(d) { a.cursorY.toDp() } - 3.dp)) {
-                        SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
-                        SvgIcon(Icons.cursor, size = 26.dp, color = Color(0xFF14161B), stroke = 1.2f)
-                    }
-                }
+
             }
             if (!full && !hidden) {
                 if (touchPhone) TouchBar(a, tab)
@@ -175,6 +171,17 @@ fun BrowserScreen(a: MainActivity) {
                     )
                     HintBar(hints, always = true)
                 }
+            }
+        }
+
+        // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
+        a.screenW = widthPx
+        a.screenH = heightPx
+        if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
+            val d = LocalDensity.current
+            Box(Modifier.offset(with(d) { (a.pageLeft + a.cursorX).toDp() } - 5.dp, with(d) { (a.pageTop + a.cursorY).toDp() } - 3.dp)) {
+                SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
+                SvgIcon(Icons.cursor, size = 26.dp, color = Color(0xFF14161B), stroke = 1.2f)
             }
         }
 

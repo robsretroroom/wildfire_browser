@@ -271,7 +271,11 @@ private fun Welcome(a: MainActivity, first: FocusRequester, next: () -> Unit) {
     SettingRow(
         "Button layout", "Which button confirms. Swapped is the Nintendo layout, and swaps X and Y too",
         if (a.look.confirmRight) "Swapped" else "Standard", focusRequester = first,
-    ) { s.confirmRight = !s.confirmRight; s.hearthLayout = false; a.updateLook() }
+    ) {
+        a.dialog = Dlg.Pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) {
+            s.confirmRight = it == 1; s.hearthLayout = false; a.updateLook()
+        }
+    }
     SettingRow("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", value = "Start") { a.dialog = Dlg.LearnConfirm }
     if (HearthTheme.installed) SettingRow("Hearth is on this device", "Wildfire can look and work like it, in step 3", value = "Found") {}
     Buttons { HButton(next, label = "Next", kind = Kind.Primary) }
@@ -297,7 +301,7 @@ private fun Search(a: MainActivity, first: FocusRequester, next: () -> Unit) {
         toggle = s.adBlock && err == null, enabled = err == null,
     ) { if (err == null) { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.updateLook() } }
     SettingRow("Tracking protection", "Strict blocks more. Standard is for sites that break", protectionNames[s.protection.coerceIn(0, 1)]) {
-        s.protection = if (s.protection == 1) 0 else 1; Engine.applyProtection(s); a.updateLook()
+        a.dialog = Dlg.Pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s); a.updateLook() }
     }
     SubLabel("Android asks once about notifications: downloads use them.", Modifier.padding(start = 14.dp, top = 10.dp), 14)
     Buttons {
