@@ -141,6 +141,14 @@ fun BrowserScreen(a: MainActivity) {
                             v.releaseSession()
                             v.setSession(s)
                         }
+                        // the page view may only hold Android's focus while a page is what the controller works on: on the start
+                        // page, in the setup, the tour, a panel or a dialog it would swallow the D-pad
+                        val pageOwns = tab != null && !tab.isStart && a.overlay == Overlay.NONE && a.dialog == null && !a.setup && !a.splash && !a.touring
+                        if (v.isFocusable != pageOwns) {
+                            v.isFocusable = pageOwns
+                            v.isFocusableInTouchMode = pageOwns
+                            if (!pageOwns && v.hasFocus()) v.clearFocus()
+                        }
                     },
                 )
                 if (tab == null || tab.isStart) StartPage(a)
