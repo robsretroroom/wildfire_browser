@@ -28,6 +28,11 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // Wildfire runs on Android 12 and newer: a call to anything newer stops the build instead of crashing on a device.
+    lint {
+        fatal += "NewApi"
+    }
+
     signingConfigs {
         create("release") {
             val ks = System.getenv("KEYSTORE_FILE")
