@@ -247,6 +247,8 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         fun onMessage(text: String)
         fun onFullscreen(on: Boolean)
         fun onDownload(tab: Tab, response: WebResponse)
+        /** A long press on a link, picture, video or sound: the long-press menu. */
+        fun onContextMenu(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement)
         fun onPermission(tab: Tab, what: SitePermission, answer: (Boolean) -> Unit)
         fun onAndroidPermissions(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback)
         fun onExternal(tab: Tab, uri: String)
@@ -424,6 +426,9 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) { events.onDownload(t, response) }
             override fun onCloseRequest(session: GeckoSession) { close(t) }
+            override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+                events.onContextMenu(t, element)
+            }
             override fun onCrash(session: GeckoSession) {
                 events.onMessage("The page crashed")
                 session.open(runtime)

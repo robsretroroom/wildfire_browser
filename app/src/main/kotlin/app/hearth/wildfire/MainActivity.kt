@@ -152,6 +152,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // held buttons: A held is a long press, X held is find in page, Select held takes the controller back from a page
     private val handler = Handler(Looper.getMainLooper())
+    /** Its own timers: letting go of a held button clears [handler]'s. */
+    private val menuHandler = Handler(Looper.getMainLooper())
     private var heldFired = false
     private var heldCode = 0
     private var padSuspended = false
@@ -716,6 +718,78 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     /** mailto:, tel:, intent: and the like go to the app that handles them. */
+    /** When the engine last opened a long-press menu: holding A on a D-pad link waits for it before falling back. */
+    private var contextAt = 0L
+
+    override fun onContextMenu(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement) {
+        contextAt = SystemClock.uptimeMillis()
+        if (tab != browser.tab || dialog != null || overlay != Overlay.NONE) return
+        val link = element.linkUri?.takeIf { it.isNotBlank() && !it.startsWith("javascript:") }
+        val src = element.srcUri?.takeIf { it.isNotBlank() }
+        val kind = element.type
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        val label = (element.title ?: element.altText ?: element.textContent)?.trim()?.takeIf { it.isNotEmpty() }
+        if (link != null) {
+            items += "Open in new tab" to { openInBackground(link, tab.private) }
+            if (!tab.private) items += "Open in private tab" to { openInBackground(link, true) }
+            items += "Copy link" to { copyText(link, "Link copied") }
+            items += "Share link" to { shareText(link) }
+            items += "Download link" to { downloadUrl(tab, link) }
+            items += "Save to bookmarks" to { saveBookmark(label ?: host(link), link) }
+        }
+        if (src != null && kind == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) {
+            items += "Open picture in new tab" to { openInBackground(src, tab.private) }
+            items += "Save picture" to { downloadUrl(tab, src) }
+            items += "Copy picture address" to { copyText(src, "Picture address copied") }
+            items += "Share picture" to { shareText(src) }
+        } else if (src != null && (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO || kind == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO)) {
+            val what = if (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO) "video" else "sound"
+            items += "Open $what in new tab" to { openInBackground(src, tab.private) }
+            items += "Copy $what address" to { copyText(src, "Address copied") }
+            items += "Download $what" to { downloadUrl(tab, src) }
+        }
+        if (items.isEmpty()) return
+        // the press that opened it ends here: the page gets no click when A comes up
+        if (touchDown != 0L) { touch(MotionEvent.ACTION_CANCEL); touchDown = 0L; touchOnBars = false }
+        cursorVisible = false
+        val title = link ?: src ?: ""
+        dialog = Dlg.Pick(title.removePrefix("https://").removePrefix("http://").take(80), items.map { it.first }, -1) { i -> items[i].second() }
+    }
+
+    /** A new tab behind the one shown, as other browsers open links from the long-press menu. */
+    private fun openInBackground(url: String, private: Boolean) {
+        browser.open(url, private, show = false, at = browser.current + 1)
+        toast(if (private) "Opened in a private tab" else "Opened in a new tab")
+    }
+
+    private fun copyText(text: String, done: String) {
+        getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire", text))
+        toast(done)
+    }
+
+    private fun shareText(text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        runCatching { startActivity(Intent.createChooser(i, null)) }
+    }
+
+    private fun saveBookmark(title: String, url: String) {
+        val list = prefs.bookmarks
+        if (list.any { it.url == url }) { toast("Already in bookmarks"); return }
+        prefs.bookmarks = list + Bookmark(title.take(80), url)
+        toast("Saved to bookmarks")
+        settingsVersion++
+    }
+
+    /** Fetches the file as the page would and hands it to the usual download question. */
+    private fun downloadUrl(tab: Tab, url: String) {
+        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("This file can only be saved from the page itself"); return }
+        val req = org.mozilla.geckoview.WebRequest.Builder(url).referrer(tab.url).build()
+        runCatching {
+            org.mozilla.geckoview.GeckoWebExecutor(browser.runtime).fetch(req, org.mozilla.geckoview.GeckoWebExecutor.FETCH_FLAGS_NONE)
+                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start") } })
+        }.onFailure { toast("The download could not start") }
+    }
+
     override fun onExternal(tab: Tab, uri: String) {
         var fallback: String? = null
         val intent = try {
@@ -1147,8 +1221,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (cursorVisible) {
                     if (first) touch(MotionEvent.ACTION_DOWN)
                     if (!down) touch(MotionEvent.ACTION_UP)
-                } else if (code == confirm && first) {
-                    pageKeyPress(t, KeyEvent.KEYCODE_ENTER, 0)
+                } else if (code == confirm) {
+                    return held(code, down, first, 550, {
+                        // the focused link's long-press menu: the menu key, then Shift+F10, as a keyboard asks for it
+                        val asked = SystemClock.uptimeMillis()
+                        pageKeyPress(t, KeyEvent.KEYCODE_MENU, 0)
+                        menuHandler.postDelayed({
+                            if (contextAt < asked) pageKeyPress(t, KeyEvent.KEYCODE_F10, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+                        }, 250)
+                        menuHandler.postDelayed({ if (contextAt < asked) toast("Nothing here has a long-press menu") }, 700)
+                    }) { pageKeyPress(t, KeyEvent.KEYCODE_ENTER, 0) }
                 }
                 return true
             }
