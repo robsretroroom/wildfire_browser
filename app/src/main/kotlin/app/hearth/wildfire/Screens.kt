@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -364,6 +365,8 @@ private fun TabsPanel(a: MainActivity) {
     val current = a.browser.tab
     val currentFocus = remember { FocusRequester() }
     val newFocus = remember { FocusRequester() }
+    // a card's X has the focus: A closes that tab
+    var onX by remember { mutableStateOf(false) }
     LaunchedEffect(a.tabsPrivate, list.size) {
         if (current != null && current in list) currentFocus.tryFocus() else newFocus.tryFocus()
     }
@@ -387,7 +390,7 @@ private fun TabsPanel(a: MainActivity) {
             val cards: @Composable (Modifier) -> Unit = { m ->
                 FocusBox(
                     { a.newTab(a.tabsPrivate) }, m.height(124.dp), RoundedCornerShape(14.dp), null, newFocus,
-                    onFocus = { a.focusedTab = null; MainActivity.removeFocused = null }, contentAlignment = Alignment.Center,
+                    onFocus = { a.focusedTab = null; onX = false; MainActivity.removeFocused = null }, contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.fillMaxSize().border(2.dp, p.line, RoundedCornerShape(14.dp)))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -404,7 +407,7 @@ private fun TabsPanel(a: MainActivity) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { t ->
                                 if (t == null) cards(Modifier.weight(1f))
-                                else TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.weight(1f), sideways = true)
+                                else TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.weight(1f), sideways = true) { onX = it }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -413,12 +416,12 @@ private fun TabsPanel(a: MainActivity) {
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     cards(Modifier.width(110.dp))
-                    list.forEach { t -> TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.width(170.dp), sideways = false) }
+                    list.forEach { t -> TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.width(170.dp), sideways = false) { onX = it } }
                 }
             }
             // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
             val other = if (a.tabsPrivate) ("L1" to "Normal tabs") else ("R1" to "Private tabs")
-            HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
+            HintBar(listOf("A" to (if (onX) "Close tab" else "Switch"), "X" to "Close tab", "Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
             if (compact && !a.controller) Spacer(Modifier.height(12.dp))
         }
     }
@@ -434,22 +437,29 @@ private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
 
 /** A tab: a small picture of the page, the site's icon and title, and an X. Swiping it away closes it too. */
 @Composable
-private fun TabCard(a: MainActivity, t: Tab, isCurrent: Boolean, focus: FocusRequester?, modifier: Modifier, sideways: Boolean) {
+private fun TabCard(
+    a: MainActivity, t: Tab, isCurrent: Boolean, focus: FocusRequester?, modifier: Modifier, sideways: Boolean, onX: (Boolean) -> Unit,
+) {
     val p = LocalPal.current
     var drag by remember(t) { mutableFloatStateOf(0f) }
+    val own = remember { FocusRequester() }
+    val cardFocus = focus ?: own
+    val xFocus = remember { FocusRequester() }
     BoxWithConstraints(modifier) {
         val limit = with(LocalDensity.current) { (if (sideways) maxWidth else 124.dp).toPx() } * 0.4f
+        val moved = Modifier.offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
         FocusBox(
             { a.switchTo(t) },
-            Modifier.fillMaxWidth().height(124.dp)
-                .offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
+            Modifier.fillMaxWidth().height(124.dp).then(moved)
+                // right from the card goes to its X, then on to the next card
+                .focusProperties { right = xFocus }
                 .pointerInput(t) {
                     if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
                     else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
                 },
-            RoundedCornerShape(14.dp), p.btn, focus,
-            onFocus = { a.focusedTab = t; MainActivity.removeFocused = { a.browser.close(t) } },
-            contentAlignment = Alignment.TopStart, onLongClick = { a.browser.close(t) },
+            RoundedCornerShape(14.dp), p.btn, cardFocus,
+            onFocus = { a.focusedTab = t; onX(false); MainActivity.removeFocused = { a.browser.close(t) } },
+            contentAlignment = Alignment.TopStart,
         ) {
             Column(Modifier.padding(8.dp)) {
                 Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
@@ -465,12 +475,14 @@ private fun TabCard(a: MainActivity, t: Tab, isCurrent: Boolean, focus: FocusReq
                 T(if (t.isStart) "Start page" else host(t.url), Modifier.padding(top = 1.dp), 12, p.sub, maxLines = 1)
             }
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(14.dp).offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
-                .size(26.dp).lift(3.dp, CircleShape).clip(CircleShape).background(p.btn).tap { a.browser.close(t) },
-            contentAlignment = Alignment.Center,
+        // the X is a stop of its own for the controller: left goes back to the card, A closes the tab
+        FocusBox(
+            { a.browser.close(t) },
+            Modifier.align(Alignment.TopEnd).padding(10.dp).then(moved).size(32.dp).focusProperties { left = cardFocus },
+            CircleShape, p.btn, xFocus, contentAlignment = Alignment.Center,
+            onFocus = { a.focusedTab = t; onX(true); MainActivity.removeFocused = { a.browser.close(t) } },
         ) {
-            SvgIcon(Icons.close, size = 14.dp)
+            SvgIcon(Icons.close, size = 16.dp)
         }
     }
 }
