@@ -9,6 +9,11 @@ val updateName = ""
 // Firefox's engine. A new Firefox comes out every four weeks: raising this number is the whole update.
 val geckoviewVersion = "162.0.20261214154921"
 
+// The Firelight alpha: built with -Pfirelight=true (the workflow does that on the firelight-kit branch only). It is its own
+// app, "Wildfire Firelight alpha" 0.2.9.9 with the package app.hearth.wildfire.firelight, so it installs beside the normal one, talks to the
+// other Firelight alphas, and never updates itself from the normal releases.
+val firelight = providers.gradleProperty("firelight").orNull == "true"
+
 android {
     namespace = "app.hearth.wildfire"
     // Android 17 with its second minor update (37.2): GeckoView 162 is built against it
@@ -22,6 +27,12 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "7").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta7"
+        if (firelight) {
+            applicationIdSuffix = ".firelight"
+            versionName = "0.2.9.9"
+        }
+        buildConfigField("boolean", "FIRELIGHT", "$firelight")
+        manifestPlaceholders["appLabel"] = if (firelight) "Wildfire Firelight alpha" else "@string/app_name"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
         // arm64 only: handhelds and phones of the last years. One copy of the engine keeps the APK around 100 MB.
@@ -47,7 +58,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("String", "HEARTH_PACKAGE", "\"app.hearth.home\"")
+            buildConfigField("String", "HEARTH_PACKAGE", if (firelight) "\"app.hearth.home.firelight\"" else "\"app.hearth.home\"")
             isMinifyEnabled = false
             // Without the release key (a fork or a pull request) the APK is signed with the debug key, so it still installs.
             signingConfig = if (System.getenv("KEYSTORE_FILE") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")

@@ -182,7 +182,7 @@ private fun Modifier.graphicsAlpha(v: Float) = this.graphicsLayer { alpha = v.co
 private enum class SetupStep(val label: String) { WELCOME("Welcome"), SEARCH("Search"), HEARTH("Hearth"), LINKS("Links"), DONE("Done") }
 
 /** Ember, the controller keyboard, or another keyboard of the family, is installed. */
-private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug").any {
+private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").any {
     runCatching { packageManager.getPackageInfo(it, 0) }.isSuccess
 }
 

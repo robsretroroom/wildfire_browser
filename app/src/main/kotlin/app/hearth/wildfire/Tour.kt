@@ -78,7 +78,7 @@ private fun tourSteps(ember: Boolean) = listOf(
 fun TourOverlay(a: MainActivity) {
     val p = LocalPal.current
     var i by remember { mutableIntStateOf(0) }
-    val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
+    val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
     val steps = remember(ember) { tourSteps(ember) }
     val step = steps[i]
     val touchPhone = !a.controller

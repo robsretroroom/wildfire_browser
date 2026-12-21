@@ -390,6 +390,8 @@ object Updater {
     fun check(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - checked < 24 * 3600_000L) return
+        // the Firelight alpha is its own app: the normal releases are not updates of it
+        if (BuildConfig.FIRELIGHT) return
         checked = now
         Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=10", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
             runCatching {
