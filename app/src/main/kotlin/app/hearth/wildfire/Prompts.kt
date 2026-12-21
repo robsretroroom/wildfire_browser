@@ -12,6 +12,7 @@ sealed class PagePrompt {
     class Message(override val title: String, val text: String, val done: () -> Unit) : PagePrompt()
     class Question(override val title: String, val text: String, val answer: (Boolean) -> Unit) : PagePrompt()
     class Choice(override val title: String, val options: List<Option>, val pick: (Option?) -> Unit) : PagePrompt()
+    class TextInput(override val title: String, val text: String, val value: String, val answer: (String?) -> Unit) : PagePrompt()
 
     class Option(val label: String, val selected: Boolean, val enabled: Boolean, val heading: Boolean, internal val raw: PromptDelegate.ChoicePrompt.Choice?)
 }
@@ -30,6 +31,28 @@ class Prompts(private val tab: Tab, private val events: Browser.Events) : Prompt
         events.onPrompt(tab, PagePrompt.Question(prompt.title ?: host(tab.url), prompt.message.orEmpty()) { yes ->
             r.complete(prompt.confirm(if (yes) PromptDelegate.ButtonPrompt.Type.POSITIVE else PromptDelegate.ButtonPrompt.Type.NEGATIVE))
         })
+        return r
+    }
+
+    override fun onTextPrompt(session: GeckoSession, prompt: PromptDelegate.TextPrompt): GeckoResult<PromptResponse> {
+        val r = GeckoResult<PromptResponse>()
+        events.onPrompt(tab, PagePrompt.TextInput(prompt.title ?: host(tab.url), prompt.message.orEmpty(), prompt.defaultValue.orEmpty()) { v ->
+            r.complete(if (v != null) prompt.confirm(v) else prompt.dismiss())
+        })
+        return r
+    }
+
+    /** A page asks for a file to upload: Android's file picker opens. */
+    override fun onFilePrompt(session: GeckoSession, prompt: PromptDelegate.FilePrompt): GeckoResult<PromptResponse> {
+        val r = GeckoResult<PromptResponse>()
+        val multiple = prompt.type == PromptDelegate.FilePrompt.Type.MULTIPLE
+        events.onFiles(prompt.mimeTypes, multiple) { uris ->
+            r.complete(when {
+                uris.isNullOrEmpty() -> prompt.dismiss()
+                multiple -> prompt.confirm(events.context(), uris.toTypedArray())
+                else -> prompt.confirm(events.context(), uris[0])
+            })
+        }
         return r
     }
 

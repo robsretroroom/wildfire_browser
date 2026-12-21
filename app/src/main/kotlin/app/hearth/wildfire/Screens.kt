@@ -1,32 +1,37 @@
 package app.hearth.wildfire
 
-import android.content.Context
-import android.os.BatteryManager
-import android.text.format.DateFormat
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,8 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -48,27 +54,32 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import java.util.Date
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val PillShape = RoundedCornerShape(50)
+/** The violet of private tabs. */
+val PrivateViolet = Color(0xFFA58BFF)
 
-/** Asks for the focus once the screen is drawn; quietly does nothing if the target is gone. */
-private fun FocusRequester.tryFocus() { runCatching { requestFocus() } }
+/** Bookmark tiles and letters get their colour by position, so neighbours always differ. Grey is left out. */
+fun tileColor(i: Int): Color = accentColors[i % (accentColors.size - 1)]
 
 @Composable
 fun BrowserScreen(a: MainActivity) {
@@ -84,8 +95,11 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
     }
-    val full = tab?.fullscreen == true
-    Box(Modifier.fillMaxSize().background(p.bg).then(if (full) Modifier else Modifier.safeDrawingPadding())) {
+    val full = tab?.fullscreen == true || a.pip
+    Box(
+        Modifier.fillMaxSize().background(p.bg)
+            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).imePadding()),
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
         // so text and buttons keep their physical size upright and sideways, on a handheld and on a phone. See ScaleSpec.
@@ -96,15 +110,23 @@ fun BrowserScreen(a: MainActivity) {
         val ratio = (shortDp / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX)
         val pxPerUnit = base.density * ratio * ScaleSpec.FACTOR
         val compact = widthPx / pxPerUnit < ScaleSpec.COMPACT_BELOW
+        a.compact = compact
         CompositionLocalProvider(
             LocalDensity provides Density(pxPerUnit, 1f),
             LocalCompact provides compact,
             LocalController provides a.controller,
             LocalPress provides { key: String -> a.press(key) },
+            LocalAnim provides a.prefs.animations,
+            LocalHaptics provides a.prefs.haptics,
         ) {
+        val touchPhone = compact && !a.controller
+        val hidden = a.barsHidden && !full && tab != null && !tab.isStart
         Column(Modifier.fillMaxSize()) {
-            if (!full) TopBar(a, tab)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (!full) {
+                if (compact) PhoneStatus(tab)
+                if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page")) {
                 AndroidView(
                     factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
                     modifier = Modifier.fillMaxSize(),
@@ -117,47 +139,45 @@ fun BrowserScreen(a: MainActivity) {
                     },
                 )
                 if (tab == null || tab.isStart) StartPage(a)
-                if (tab != null && !tab.isStart && tab.progress < 100) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(p.surface2)) {
-                        Box(Modifier.fillMaxWidth(tab.progress / 100f).height(3.dp).background(p.accent))
-                    }
-                }
+                if (a.findOpen && !full) FindBar(a)
                 if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
                     val d = LocalDensity.current
-                    Icon(
-                        Ic.CURSOR, Color.White, 26.dp,
-                        modifier = Modifier.offset(with(d) { a.cursorX.toDp() } - 4.dp, with(d) { a.cursorY.toDp() } - 3.dp),
-                    )
+                    Box(Modifier.offset(with(d) { a.cursorX.toDp() } - 5.dp, with(d) { a.cursorY.toDp() } - 3.dp)) {
+                        SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
+                        SvgIcon(Icons.cursor, size = 26.dp, color = Color(0xFF14161B), stroke = 1.2f)
+                    }
                 }
             }
-            if (!full && compact && !a.controller) {
-                // a phone used by touch: big buttons instead of the controller's hints, as in Hearth
-                TouchBar(a, tab)
-            } else if (!full && a.prefs.showHints) {
-                val hints = if (tab == null || tab.isStart) listOf(
-                    "A" to "Open", "X" to "Search", "Y" to "Bookmarks", "SELECT" to "Menu", "START" to "Tabs",
-                ) else listOf(
-                    "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to "Back", "X" to "Address",
-                    "Y" to "Bookmarks", "SELECT" to "Menu", "START" to "Tabs",
-                )
-                HintBar(hints)
+            if (!full && !hidden) {
+                if (touchPhone) TouchBar(a, tab)
+                else if (a.prefs.showHints) {
+                    val loading = tab?.loading == true
+                    val hints = if (tab == null || tab.isStart) listOf(
+                        "A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
+                    ) else listOf(
+                        "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
+                        "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
+                    )
+                    HintBar(hints, always = true)
+                }
             }
         }
 
         when (a.overlay) {
             Overlay.TABS -> TabsPanel(a)
             Overlay.MENU -> QuickMenu(a)
-            Overlay.BOOKMARKS -> BookmarksPanel(a)
-            Overlay.ADDRESS -> AddressBar(a)
             Overlay.SETTINGS -> SettingsScreen(a)
-            Overlay.LICENCES -> { SettingsScreen(a, behind = true); LicencesPopup(a) }
-            Overlay.PROMPT -> PromptDialog(a)
             Overlay.NONE -> {}
         }
+        DialogHost(a)
+        if (a.touring) TourOverlay(a)
 
         a.message?.let { m ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp).clip(PillShape).background(p.btn).padding(horizontal = 18.dp, vertical = 10.dp)) {
-                T(m, size = 14.sp)
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = if (touchPhone) 96.dp else 72.dp, start = 16.dp, end = 16.dp)
+                    .lift(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(p.surface2).padding(horizontal = 18.dp, vertical = 10.dp),
+            ) {
+                T(m, size = 15, maxLines = 3)
             }
         }
         }
@@ -165,156 +185,179 @@ fun BrowserScreen(a: MainActivity) {
     }
 }
 
-/** The bottom bar on a phone used by touch: each button does what its controller button does. */
+/** Android's status bar is hidden: on a phone Wildfire shows Hearth's clock and battery in a row of its own, clear of the camera. */
 @Composable
-private fun TouchBar(a: MainActivity, tab: Tab?) {
+private fun PhoneStatus(tab: Tab?) {
+    val ctx = LocalContext.current
     val p = LocalPal.current
-    val items = listOf(
-        Triple(Ic.BACK, "Back") { a.press("B") },
-        Triple(Ic.FORWARD, "Forward") { if (tab?.canForward == true) tab.session.goForward() },
-        Triple(Ic.TABS, "Tabs") { a.press("START") },
-        Triple(Ic.STAR, "Bookmarks") { a.press("Y") },
-        Triple(Ic.MENU, "Menu") { a.press("SELECT") },
-    )
-    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEach { (ic, label, act) ->
-            val enabled = when (ic) {
-                Ic.BACK -> tab?.canBack == true || tab?.fullscreen == true
-                Ic.FORWARD -> tab?.canForward == true
-                else -> true
-            }
-            FocusBox(act, Modifier.weight(1f).height(54.dp), RoundedCornerShape(14.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(ic, if (enabled) p.text else p.sub.copy(alpha = 0.5f), 22.dp)
-                    T(
-                        if (ic == Ic.TABS) "Tabs · ${a.browser.tabs.size}" else label, Modifier.padding(top = 3.dp), 11.sp,
-                        if (enabled) p.sub else p.sub.copy(alpha = 0.5f), maxLines = 1,
-                    )
-                }
-            }
+    var time by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
+            level = batteryLevel(ctx)
+            delay(30_000)
+        }
+    }
+    val bg = if (tab?.private == true) lerp(p.bg, PrivateViolet, 0.10f) else p.bg
+    Row(Modifier.fillMaxWidth().height(30.dp).background(bg).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(time, Modifier.weight(1f), 15, maxLines = 1)
+        if (level >= 0) {
+            BatteryIcon(level, p.text)
+            T("$level%", Modifier.padding(start = 8.dp), 15, maxLines = 1)
         }
     }
 }
 
-/** A dark layer over the page that closes the panel when touched beside it. */
+/** While the bars are hidden on a handheld: the site and the clock in a slim strip. */
 @Composable
-private fun Dim(a: MainActivity, content: @Composable BoxScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(Color(0x99000000))
-            .clickable(remember { MutableInteractionSource() }, indication = null) { a.close() },
-    ) { content() }
+private fun SlimStrip(tab: Tab?) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    var time by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { while (true) { time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date()); delay(30_000) } }
+    Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (tab?.private == true) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
+        if (tab?.url?.startsWith("https://") == true) { SvgIcon(Icons.lock, size = 13.dp, color = p.accent); Spacer(Modifier.width(6.dp)) }
+        T(host(tab?.url ?: ""), Modifier.weight(1f), 13, p.sub, maxLines = 1)
+        T(time, size = 13, color = p.sub, maxLines = 1)
+    }
 }
-
-/** Swallows touches, so a touch on a panel does not close it. */
-private fun Modifier.solid() = this.clickable(MutableInteractionSource(), indication = null) {}
 
 @Composable
 private fun TopBar(a: MainActivity, tab: Tab?) {
     val p = LocalPal.current
-    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusBox({ a.open(Overlay.TABS) }, Modifier.height(40.dp), PillShape, p.btn, contentAlignment = Alignment.Center) {
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (tab?.private == true) Ic.MASK else Ic.TABS, p.text, 18.dp)
-                T("${a.browser.tabs.size}", Modifier.padding(start = 6.dp), 15.sp, weight = FontWeight.SemiBold)
-            }
-        }
-        FocusBox({ a.open(Overlay.ADDRESS) }, Modifier.weight(1f).height(40.dp), PillShape, p.surface) {
-            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (tab == null || tab.isStart) {
-                    Icon(Ic.SEARCH, p.accent, 16.dp)
-                    T("Search or type an address", Modifier.padding(start = 10.dp), 15.sp, p.sub, maxLines = 1)
-                } else {
-                    if (tab.url.startsWith("https://")) Icon(Ic.LOCK, p.accent, 16.dp)
-                    val h = host(tab.url)
-                    val rest = tab.url.substringAfter("://").substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
-                    T(h, Modifier.padding(start = 10.dp), 15.sp, p.sub, maxLines = 1)
-                    T(rest, Modifier.weight(1f, fill = false), 15.sp, p.text, maxLines = 1)
+    val compact = LocalCompact.current
+    val private = tab?.private == true
+    val side = if (compact) 16.dp else 28.dp
+    Box(Modifier.fillMaxWidth().height(56.dp).background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FocusBox({ a.openTabs() }, Modifier.height(40.dp).tourTarget("tabs"), PillShape, p.btn, contentAlignment = Alignment.Center) {
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SvgIcon(Icons.cards, size = 20.dp)
+                    T("${a.browser.tabs.size}", Modifier.padding(start = 8.dp), 15, weight = FontWeight.Medium)
                 }
             }
+            val addrBg = if (private) lerp(p.surface, PrivateViolet, 0.18f) else p.surface
+            FocusBox({ a.dialog = Dlg.Address }, Modifier.weight(1f).height(40.dp).tourTarget("address"), PillShape, addrBg, elevate = false) {
+                Row(Modifier.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (private) {
+                        SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
+                        T("Private", Modifier.padding(start = 4.dp, end = 10.dp), 13, PrivateViolet, FontWeight.SemiBold, 1)
+                    }
+                    if (tab == null || tab.isStart) {
+                        SvgIcon(Icons.search, size = 18.dp, color = p.accent)
+                        T("Search or type an address", Modifier.padding(start = 10.dp).weight(1f), 15, p.sub, maxLines = 1)
+                    } else {
+                        if (tab.url.startsWith("https://")) SvgIcon(Icons.lock, size = 16.dp, color = p.accent)
+                        val h = host(tab.url)
+                        val rest = tab.url.substringAfter("://").substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
+                        Row(Modifier.weight(1f).padding(start = 10.dp)) {
+                            T(h, size = 15, color = p.sub, maxLines = 1)
+                            T(rest, size = 15, color = p.text, maxLines = 1)
+                        }
+                        Row(
+                            Modifier.padding(start = 6.dp).height(28.dp).clip(PillShape).background(ShieldGreen.copy(alpha = 0.16f)).padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SvgIcon(Icons.shield, size = 14.dp, color = ShieldGreen, stroke = 2f)
+                            T("${tab.blocked}", Modifier.padding(start = 4.dp), 13, ShieldGreen, FontWeight.SemiBold)
+                        }
+                        if (!compact) {
+                            // reload, or stop while loading, inside the address bar: a touch target on a handheld too
+                            FocusBox(
+                                { if (tab.loading) tab.session.stop() else tab.session.reload() },
+                                Modifier.padding(start = 6.dp).size(30.dp), CircleShape, p.btn, contentAlignment = Alignment.Center, elevate = false,
+                            ) {
+                                SvgIcon(if (tab.loading) Icons.close else Icons.reload, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+            }
+            HButton({ a.openMenu() }, Modifier.tourTarget("menu"), icon = Icons.settings)
+            if (!compact) { Spacer(Modifier.width(8.dp)); StatusBar() }
         }
-        if (tab != null && !tab.isStart) {
-            Row(
-                Modifier.height(30.dp).clip(PillShape).background(ShieldGreen.copy(alpha = 0.16f)).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Ic.SHIELD, ShieldGreen, 15.dp)
-                T("${tab.blocked}", Modifier.padding(start = 5.dp), 13.sp, ShieldGreen, FontWeight.SemiBold)
+        if (tab != null && tab.loading) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(p.accent.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxWidth(tab.progress / 100f).height(3.dp).clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)).background(p.accent))
             }
         }
-        // a phone shows its own clock in its status bar
-        if (!LocalCompact.current) Clock()
     }
 }
 
+/** The bottom bar on a phone used by touch: Hearth's stacked buttons. */
 @Composable
-private fun Clock() {
-    val ctx = LocalContext.current
-    val text by produceState("") {
-        while (true) {
-            value = DateFormat.getTimeFormat(ctx).format(Date()) + "  " + battery(ctx)
-            delay(15_000)
-        }
+private fun TouchBar(a: MainActivity, tab: Tab?) {
+    val p = LocalPal.current
+    val private = tab?.private == true
+    val loading = tab?.loading == true
+    Row(
+        Modifier.fillMaxWidth().background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HButton({ a.press("B") }, Modifier.weight(1f), "Back", Icons.back, enabled = tab?.canBack == true || tab?.fullscreen == true, stacked = true)
+        HButton({ if (tab?.canForward == true) tab.session.goForward() }, Modifier.weight(1f), "Forward", Icons.forward, enabled = tab?.canForward == true, stacked = true)
+        HButton(
+            { if (tab != null && !tab.isStart) { if (loading) tab.session.stop() else tab.session.reload() } },
+            Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload,
+            enabled = tab != null && !tab.isStart, stacked = true,
+        )
+        HButton({ a.dialog = Dlg.Bookmarks }, Modifier.weight(1f), "Bookmarks", Icons.star, stacked = true)
     }
-    T(text, size = 14.sp, color = LocalPal.current.sub, maxLines = 1)
 }
 
-private fun battery(ctx: Context): String {
-    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return ""
-    val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    return if (level in 0..100) "$level%" else ""
-}
+// ---- start page ----
 
 @Composable
 private fun StartPage(a: MainActivity) {
     val p = LocalPal.current
+    val compact = LocalCompact.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(a.browser.current, a.overlay) { if (a.overlay == Overlay.NONE) first.tryFocus() }
+    LaunchedEffect(a.browser.current, a.overlay, a.dialog) { if (a.overlay == Overlay.NONE && a.dialog == null && !a.touring) first.tryFocus() }
     val marks = a.prefs.bookmarks
-    Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        FocusBox({ a.open(Overlay.ADDRESS) }, Modifier.fillMaxWidth().height(52.dp), PillShape, p.surface, first) {
-            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.SEARCH, p.accent, 20.dp)
-                T("Search with ${searchNames.getOrElse(a.prefs.search) { searchNames[0] }} or type an address", Modifier.weight(1f).padding(start = 12.dp), 16.sp, p.sub, maxLines = 1)
-                HintKey("X")
-            }
-        }
+    Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 6.dp)) {
         if (a.browser.tab?.private == true) {
-            Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.MASK, p.sub, 18.dp)
-                T("Private tab: no history, and cookies are gone when it closes", Modifier.padding(start = 8.dp), 13.sp, p.sub)
+            Row(Modifier.padding(top = 10.dp, start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
+                T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), 13, p.sub)
             }
         }
         SectionTitle("Bookmarks")
         if (marks.isEmpty()) {
-            T("Save a page with Select › Save. It shows up here.", Modifier.padding(start = 14.dp, top = 6.dp), 14.sp, p.sub)
+            SubLabel("Save a page in the quick menu: Save to bookmarks. It shows up here.", Modifier.padding(start = 6.dp, top = 6.dp), 14)
+            Box(Modifier.size(1.dp).focusRequester(first).stop())
         }
-        val cols = if (LocalCompact.current) 3 else 4
-        marks.chunked(cols).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { b -> BookmarkTile(b, Modifier.weight(1f)) { a.openUrl(b.url) } }
-                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+        val cols = if (compact) 3 else 5
+        Column(Modifier.widthIn(max = (cols * 180 + (cols - 1) * 12).dp)) {
+            marks.chunked(cols).forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEachIndexed { c, b ->
+                        val i = r * cols + c
+                        FocusBox(
+                            { a.openUrl(b.url) }, Modifier.weight(1f).height(88.dp), RoundedCornerShape(16.dp), p.surface,
+                            if (i == 0) first else null, contentAlignment = Alignment.Center,
+                            onLongClick = { a.dialog = Dlg.Confirm("Remove ${b.title}?", "It is taken off the start page and the bookmarks.", "Remove", danger = true) { a.removeBookmark(b) } },
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                SiteIcon(host(b.url), b.title, 34.dp, tileColor(i))
+                                T(b.title, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp), 14, weight = FontWeight.Medium, maxLines = 1)
+                            }
+                        }
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
 
-@Composable
-private fun BookmarkTile(b: Bookmark, modifier: Modifier, onClick: () -> Unit) {
-    val p = LocalPal.current
-    val tint = accentColors[(b.url.hashCode() and 0x7fffffff) % (accentColors.size - 1)]
-    FocusBox(onClick, modifier.height(92.dp), RoundedCornerShape(16.dp), p.surface, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tint), contentAlignment = Alignment.Center) {
-                T(b.title.take(1).uppercase(), size = 17.sp, color = Color(0xFF1B1409), weight = FontWeight.Bold)
-            }
-            T(b.title, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp), 14.sp, weight = FontWeight.Medium, maxLines = 1)
-        }
-    }
-}
+// ---- tabs ----
 
 @Composable
 private fun TabsPanel(a: MainActivity) {
     val p = LocalPal.current
+    val compact = LocalCompact.current
     val list = a.browser.tabs.filter { it.private == a.tabsPrivate }
     val current = a.browser.tab
     val currentFocus = remember { FocusRequester() }
@@ -322,47 +365,57 @@ private fun TabsPanel(a: MainActivity) {
     LaunchedEffect(a.tabsPrivate, list.size) {
         if (current != null && current in list) currentFocus.tryFocus() else newFocus.tryFocus()
     }
-    Dim(a) {
-        Panel(Modifier.fillMaxWidth().solid()) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T("Tabs", Modifier.weight(1f), 22.sp, weight = FontWeight.SemiBold)
-                    Row(Modifier.clip(PillShape).background(p.bg).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.padding(horizontal = 4.dp)) { HintKey("L2") }
-                        Segment("Normal · ${a.browser.tabs.count { !it.private }}", !a.tabsPrivate) { a.tabsPrivate = false }
-                        Segment("Private · ${a.browser.tabs.count { it.private }}", a.tabsPrivate) { a.tabsPrivate = true }
-                        Box(Modifier.padding(horizontal = 4.dp)) { HintKey("R2") }
-                    }
+    val veil = if (p.dark) Color.Black.copy(alpha = 0.55f) else p.bg.copy(alpha = 0.6f)
+    Box(Modifier.fillMaxSize().background(veil).clickable(remember { MutableInteractionSource() }, indication = null) { a.close() }) {
+        Column(
+            Modifier.fillMaxWidth().lift(16.dp, RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
+                .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(p.surface).solid()
+                .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp, top = if (compact) 40.dp else 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T("Tabs", size = 22, weight = FontWeight.SemiBold)
+                    SubLabel("${a.browser.tabs.count { !it.private }} open, ${a.browser.tabs.count { it.private }} private", Modifier.padding(top = 2.dp))
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    FocusBox({ a.newTab(a.tabsPrivate) }, Modifier.width(120.dp).height(124.dp), RoundedCornerShape(16.dp), focusRequester = newFocus, contentAlignment = Alignment.Center, onFocus = { a.focusedTab = null }) {
-                        Box(Modifier.fillMaxSize().border(2.dp, p.surface2, RoundedCornerShape(16.dp)))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Ic.PLUS, p.accent, 26.dp)
-                            T(if (a.tabsPrivate) "Private tab" else "New tab", Modifier.padding(top = 6.dp), 14.sp, weight = FontWeight.Medium)
-                        }
-                    }
-                    list.forEach { t ->
-                        val isCurrent = t == current
-                        FocusBox(
-                            { a.switchTo(t) }, Modifier.width(170.dp).height(124.dp), RoundedCornerShape(16.dp), p.btn,
-                            if (isCurrent) currentFocus else null, onFocus = { a.focusedTab = t }, contentAlignment = Alignment.TopStart,
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
-                                    T(t.label.take(1).uppercase(), size = 22.sp, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.Bold)
-                                }
-                                T(t.label, Modifier.padding(top = 8.dp), 14.sp, weight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-                                T(if (t.isStart) "Start page" else host(t.url), Modifier.padding(top = 2.dp), 12.sp, p.sub, maxLines = 1)
-                            }
-                        }
-                    }
+                Row(Modifier.clip(PillShape).background(p.bg).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Segment("Normal · ${a.browser.tabs.count { !it.private }}", !a.tabsPrivate) { a.tabsPrivate = false }
+                    Segment("Private · ${a.browser.tabs.count { it.private }}", a.tabsPrivate) { a.tabsPrivate = true }
                 }
-                HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "START/B" to "Hide"))
             }
+            val cards: @Composable (Modifier) -> Unit = { m ->
+                FocusBox(
+                    { a.newTab(a.tabsPrivate) }, m.height(124.dp), RoundedCornerShape(14.dp), null, newFocus,
+                    onFocus = { a.focusedTab = null; MainActivity.removeFocused = null }, contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.fillMaxSize().border(2.dp, p.line, RoundedCornerShape(14.dp)))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        SvgIcon(Icons.plus, size = 24.dp, color = p.accent)
+                        T(if (a.tabsPrivate) "Private tab" else "New tab", Modifier.padding(top = 6.dp), 13, weight = FontWeight.Medium)
+                    }
+                }
+            }
+            if (compact) {
+                // two columns that scroll down; a card swiped sideways closes
+                val all: List<Tab?> = listOf<Tab?>(null) + list
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    all.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { t ->
+                                if (t == null) cards(Modifier.weight(1f))
+                                else TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.weight(1f), sideways = true)
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    cards(Modifier.width(110.dp))
+                    list.forEach { t -> TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.width(170.dp), sideways = false) }
+                }
+            }
+            HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "L1/R1" to "Private", "B" to "Hide"), side = 0.dp)
+            if (compact && !a.controller) Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -370,187 +423,93 @@ private fun TabsPanel(a: MainActivity) {
 @Composable
 private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
-    FocusBox(onClick, Modifier.height(40.dp), PillShape, if (on) p.accent else Color.Transparent, contentAlignment = Alignment.Center) {
-        T(label, Modifier.padding(horizontal = 14.dp), 14.sp, if (on) p.onAccent else p.text, FontWeight.Medium, 1)
+    FocusBox(onClick, Modifier.height(36.dp), PillShape, if (on) p.accent else Color.Transparent, contentAlignment = Alignment.Center, elevate = false) {
+        T(label, Modifier.padding(horizontal = 14.dp), 14, if (on) p.onAccent else p.text, maxLines = 1)
     }
 }
 
+/** A tab: a small picture of the page, the site's icon and title, and an X. Swiping it away closes it too. */
 @Composable
-private fun QuickMenu(a: MainActivity) {
+private fun TabCard(a: MainActivity, t: Tab, isCurrent: Boolean, focus: FocusRequester?, modifier: Modifier, sideways: Boolean) {
     val p = LocalPal.current
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val t = a.browser.tab
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    val page = t != null && !t.isStart
-    val saved = page && a.prefs.bookmarks.any { it.url == t?.url }
-    Dim(a) {
-        Panel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 360.dp).fillMaxWidth(if (LocalCompact.current) 0.92f else 0.55f).solid(), radius = 0.dp) {
-            Column(Modifier.fillMaxSize().padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T("Quick menu", Modifier.weight(1f), 20.sp, weight = FontWeight.SemiBold)
-                    if (page) T(host(t!!.url), size = 12.sp, color = p.sub, maxLines = 1)
+    var drag by remember(t) { mutableFloatStateOf(0f) }
+    BoxWithConstraints(modifier) {
+        val limit = with(LocalDensity.current) { (if (sideways) maxWidth else 124.dp).toPx() } * 0.4f
+        FocusBox(
+            { a.switchTo(t) },
+            Modifier.fillMaxWidth().height(124.dp)
+                .offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
+                .pointerInput(t) {
+                    if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
+                    else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
+                },
+            RoundedCornerShape(14.dp), p.btn, focus,
+            onFocus = { a.focusedTab = t; MainActivity.removeFocused = { a.browser.close(t) } },
+            contentAlignment = Alignment.TopStart, onLongClick = { a.browser.close(t) },
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
+                    val thumb = t.thumb
+                    if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                    else if (t.isStart) SvgIcon(Icons.flame, size = 22.dp, color = p.sub)
+                    else T(t.label.take(1).uppercase(), size = 20, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.height(10.dp))
-                val actions = listOf(
-                    Triple(Ic.BACK, "Back") { if (t?.canBack == true) { t.session.goBack(); a.close() } },
-                    Triple(Ic.FORWARD, "Forward") { if (t?.canForward == true) { t.session.goForward(); a.close() } },
-                    Triple(Ic.RELOAD, "Reload") { if (page) { t!!.session.reload(); a.close() } },
-                    Triple(Ic.STAR, if (saved) "Saved" else "Save") { a.toggleBookmark() },
-                    Triple(Ic.DESKTOP, if (t?.desktop == true) "Mobile" else "Desktop") { if (page) { a.browser.setDesktop(t!!, !t.desktop); a.close() } },
-                    Triple(Ic.SHARE, "Share") { a.share() },
-                    Triple(Ic.MASK, "Private") { a.newTab(true) },
-                    Triple(Ic.GEAR, "Settings") { a.open(Overlay.SETTINGS) },
-                )
-                actions.chunked(4).forEachIndexed { r, row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEachIndexed { c, (ic, label, act) ->
-                            FocusBox(act, Modifier.weight(1f).height(62.dp), RoundedCornerShape(14.dp), p.btn, if (r == 0 && c == 0) first else null, contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(ic, if (ic == Ic.STAR && saved) Color(0xFFF2D14B) else p.text, 20.dp, filled = ic == Ic.STAR && saved)
-                                    T(label, Modifier.padding(top = 4.dp), 11.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
+                Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!t.isStart) { SiteIcon(host(t.url), t.label, 16.dp, tileColor(t.label.length)); Spacer(Modifier.width(6.dp)) }
+                    T(t.label, Modifier.weight(1f), 13, if (isCurrent) p.accent else p.text, FontWeight.SemiBold, 1)
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("Text size", Modifier.weight(1f), 15.sp)
-                    RoundButton("−") { a.textSize(-10) }
-                    T("${a.prefs.textSize}%", Modifier.width(58.dp).padding(horizontal = 4.dp), 15.sp, p.accent, FontWeight.Medium)
-                    RoundButton("+") { a.textSize(10) }
-                }
-                SettingRow("Prefer dark sites", "Asks sites for their dark design", toggle = a.prefs.darkSites) {
-                    a.prefs.darkSites = !a.prefs.darkSites
-                    Engine.applyLook(a.prefs)
-                    a.settingsVersion++
-                }
-                if (page) {
-                    SettingRow("Blocked on this page", if (Engine.adBlocker == true) "Trackers, plus ads by uBlock Origin" else "Trackers", value = "${t!!.blocked}") {}
-                }
-                Spacer(Modifier.weight(1f))
-                HintBar(listOf("A" to "Select", "SELECT/B" to "Close"))
+                T(if (t.isStart) "Start page" else host(t.url), Modifier.padding(top = 1.dp), 12, p.sub, maxLines = 1)
             }
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(14.dp).offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
+                .size(26.dp).lift(3.dp, CircleShape).clip(CircleShape).background(p.btn).tap { a.browser.close(t) },
+            contentAlignment = Alignment.Center,
+        ) {
+            SvgIcon(Icons.close, size = 14.dp)
         }
     }
 }
 
-@Composable
-private fun RoundButton(label: String, onClick: () -> Unit) {
-    val p = LocalPal.current
-    FocusBox(onClick, Modifier.size(40.dp), PillShape, p.btn, contentAlignment = Alignment.Center) { T(label, size = 18.sp, weight = FontWeight.Medium) }
-}
+// ---- find in page ----
 
 @Composable
-private fun BookmarksPanel(a: MainActivity) {
+private fun FindBar(a: MainActivity) {
     val p = LocalPal.current
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val marks = a.prefs.bookmarks
-    val first = remember { FocusRequester() }
-    LaunchedEffect(marks.size) { first.tryFocus() }
-    Dim(a) {
-        Panel(Modifier.align(Alignment.Center).widthIn(max = 520.dp).fillMaxWidth(0.9f).fillMaxHeight(0.86f).solid()) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
-                T("Bookmarks", size = 22.sp, weight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    if (marks.isEmpty()) T("No bookmarks yet. Save a page with Select › Save.", Modifier.padding(14.dp), 14.sp, p.sub)
-                    marks.forEachIndexed { i, b ->
-                        FocusBox({ a.openUrl(b.url) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), focusRequester = if (i == 0) first else null, onFocus = { a.focusedBookmark = b }) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Ic.STAR, p.accent, 18.dp)
-                                Column(Modifier.padding(start = 12.dp)) {
-                                    T(b.title, size = 16.sp, maxLines = 1)
-                                    T(host(b.url), size = 12.sp, color = p.sub, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-                HintBar(listOf("A" to "Open", "X" to "Remove", "Y/B" to "Close"))
-            }
+    val tab = a.browser.tab ?: return
+    var text by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.tryFocus() }
+    fun show(r: GeckoSession.FinderResult?) {
+        result = when {
+            r == null -> ""
+            r.total == 0 -> "Not found"
+            else -> "${r.current} of ${r.total}"
         }
     }
-}
-
-@Composable
-private fun AddressBar(a: MainActivity) {
-    val p = LocalPal.current
-    val t = a.browser.tab
-    val start = if (t == null || t.isStart) "" else t.url
-    var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.tryFocus(); keyboard?.show() }
-    Dim(a) {
-        Panel(Modifier.fillMaxWidth().padding(10.dp).solid()) {
-            Column(Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).height(48.dp).clip(PillShape).background(p.bg).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Ic.SEARCH, p.accent, 18.dp)
-                        Box(Modifier.weight(1f).padding(start = 10.dp)) {
-                            if (value.text.isEmpty()) T("Search with ${searchNames.getOrElse(a.prefs.search) { searchNames[0] }} or type an address", size = 16.sp, color = p.sub, maxLines = 1)
-                            BasicTextField(
-                                value, { value = it },
-                                Modifier.fillMaxWidth().focusRequester(focus),
-                                textStyle = TextStyle(color = p.text, fontSize = 16.sp),
-                                singleLine = true,
-                                cursorBrush = SolidColor(p.accent),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                                keyboardActions = KeyboardActions(onGo = { a.go(value.text) }),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Pill("Go", primary = true) { a.go(value.text) }
-                }
-                HintBar(listOf("B" to "Close"))
-            }
-        }
+    LaunchedEffect(text) {
+        if (text.isEmpty()) { tab.session.finder.clear(); result = ""; return@LaunchedEffect }
+        tab.session.finder.find(text, 0).accept({ show(it) }, { })
     }
-}
-
-@Composable
-private fun PromptDialog(a: MainActivity) {
-    val p = LocalPal.current
-    val (_, prompt) = a.prompt ?: return
-    val first = remember(prompt) { FocusRequester() }
-    LaunchedEffect(prompt) { first.tryFocus() }
-    Dim(a) {
-        Panel(Modifier.align(Alignment.Center).widthIn(max = 460.dp).fillMaxWidth(0.9f).heightIn(max = 420.dp).solid()) {
-            Column(Modifier.padding(18.dp)) {
-                if (prompt.title.isNotBlank()) T(prompt.title, size = 18.sp, weight = FontWeight.SemiBold, maxLines = 2)
-                when (prompt) {
-                    is PagePrompt.Message -> {
-                        T(prompt.text, Modifier.padding(vertical = 12.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState()), 15.sp, lineHeight = 20.sp)
-                        Pill("OK", primary = true, focusRequester = first) { a.answerPrompt(null) }
-                    }
-                    is PagePrompt.Question -> {
-                        T(prompt.text, Modifier.padding(vertical = 12.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState()), 15.sp, lineHeight = 20.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Pill("OK", primary = true, focusRequester = first) { a.answerPrompt(true) }
-                            Pill("Cancel") { a.answerPrompt(false) }
-                        }
-                    }
-                    is PagePrompt.Choice -> {
-                        val sel = prompt.options.indexOfFirst { it.selected && it.enabled }.let { if (it < 0) prompt.options.indexOfFirst { o -> o.enabled } else it }
-                        Column(Modifier.padding(top = 8.dp).verticalScroll(rememberScrollState())) {
-                            prompt.options.forEachIndexed { i, o ->
-                                if (o.heading) {
-                                    SectionTitle(o.label)
-                                } else {
-                                    FocusBox({ if (o.enabled) a.answerPrompt(o) }, Modifier.fillMaxWidth().heightIn(min = 44.dp), focusRequester = if (i == sel) first else null) {
-                                        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(10.dp).clip(PillShape).background(if (o.selected) p.accent else Color.Transparent))
-                                            T(o.label, Modifier.padding(start = 10.dp), 15.sp, if (o.enabled) p.text else p.sub, maxLines = 2)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).lift(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            .background(p.surface).solid().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SvgIcon(Icons.find, size = 18.dp, color = p.accent)
+        Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(10.dp)) {
+            if (text.isEmpty()) T("Find in page", size = 15, color = p.sub, maxLines = 1)
+            BasicTextField(
+                text, { text = it }, Modifier.fillMaxWidth().focusRequester(field),
+                textStyle = TextStyle(color = p.text, fontSize = 15.sp), singleLine = true, cursorBrush = SolidColor(p.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { tab.session.finder.find(null, 0).accept({ show(it) }, { }) }),
+            )
         }
+        if (result.isNotEmpty()) T(result, size = 13, color = p.sub, maxLines = 1)
+        HButton({ tab.session.finder.find(null, GeckoSession.FINDER_FIND_BACKWARDS).accept({ show(it) }, { }) }, icon = Icons.up)
+        HButton({ tab.session.finder.find(null, 0).accept({ show(it) }, { }) }, icon = Icons.down)
+        HButton({ a.closeFind() }, icon = Icons.close)
     }
 }

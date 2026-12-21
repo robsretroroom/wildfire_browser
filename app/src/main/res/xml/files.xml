@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- downloads on Android 8 and 9, shared with the app that opens them -->
+<paths>
+    <external-files-path name="downloads" path="Download/" />
+    <files-path name="files" path="." />
+</paths>

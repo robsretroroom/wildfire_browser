@@ -1,0 +1,384 @@
+package app.hearth.wildfire
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebNotification
+import org.mozilla.geckoview.WebRequest
+import org.mozilla.geckoview.WebResponse
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+
+private val main = Handler(Looper.getMainLooper())
+private val io = Executors.newFixedThreadPool(3)
+
+/** Fetches small things (site icons, search suggestions, the newest version) through Firefox's engine, without cookies. */
+object Net {
+    private var executor: GeckoWebExecutor? = null
+
+    /** Calls [done] on the main thread with the body, or null when it failed. Bodies over [limit] bytes count as failed. */
+    fun get(url: String, headers: Map<String, String> = emptyMap(), limit: Int = 512 * 1024, done: (ByteArray?) -> Unit) {
+        val rt = Engine.runtime ?: return done(null)
+        val ex = executor ?: GeckoWebExecutor(rt).also { executor = it }
+        val b = WebRequest.Builder(url)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        runCatching {
+            ex.fetch(b.build(), GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).accept({ r ->
+                if (r == null || r.statusCode !in 200..299) { done(null); return@accept }
+                val body = r.body ?: run { done(null); return@accept }
+                io.execute {
+                    val bytes = runCatching {
+                        body.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                if (out.size() > limit) throw java.io.IOException("too big")
+                            }
+                            out.toByteArray()
+                        }
+                    }.getOrNull()
+                    main.post { done(bytes) }
+                }
+            }, { done(null) })
+        }.onFailure { done(null) }
+    }
+}
+
+// ---- history ----
+
+class Visit(val url: String, val title: String, val time: Long)
+
+/** The pages visited in normal tabs, newest first. Kept on this device only; private tabs never add to it. */
+object History {
+    val items = mutableStateListOf<Visit>()
+    private var file: File? = null
+    private const val MAX = 2000
+
+    fun load(ctx: Context) {
+        val f = File(ctx.filesDir, "history.tsv")
+        file = f
+        val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
+        items.clear()
+        lines.mapNotNullTo(items) { line ->
+            val p = line.split('\t')
+            if (p.size == 3) Visit(p[2], p[1], p[0].toLongOrNull() ?: 0L) else null
+        }
+    }
+
+    private fun save() {
+        val f = file ?: return
+        val snapshot = items.toList()
+        io.execute {
+            runCatching {
+                f.writeText(snapshot.joinToString("\n") { "${it.time}\t${it.title.replace('\t', ' ').replace('\n', ' ')}\t${it.url}" })
+            }
+        }
+    }
+
+    fun add(url: String, title: String) {
+        if (!url.startsWith("http")) return
+        items.removeAll { it.url == url }
+        items.add(0, Visit(url, title, System.currentTimeMillis()))
+        while (items.size > MAX) items.removeAt(items.lastIndex)
+        save()
+    }
+
+    fun setTitle(url: String, title: String) {
+        if (title.isBlank()) return
+        val i = items.indexOfFirst { it.url == url }
+        if (i in 0..9 && items[i].title != title) { items[i] = Visit(url, title, items[i].time); save() }
+    }
+
+    fun remove(v: Visit) { items.remove(v); save() }
+    fun clear() { items.clear(); save() }
+
+    /** Up to [n] visited pages whose address or title contains [text]. */
+    fun matches(text: String, n: Int = 4): List<Visit> {
+        val t = text.trim().lowercase()
+        if (t.isEmpty()) return emptyList()
+        return items.asSequence().filter { it.url.lowercase().contains(t) || it.title.lowercase().contains(t) }.take(n).toList()
+    }
+}
+
+// ---- downloads ----
+
+enum class DState { RUNNING, DONE, FAILED }
+
+class Download(val name: String, val mime: String, total: Long) {
+    var total by mutableLongStateOf(total)
+    var done by mutableLongStateOf(0L)
+    var state by mutableStateOf(DState.RUNNING)
+    var uri: Uri? = null
+}
+
+/** Files saved from pages. On Android 10 and newer they go to the Download folder, before that to Wildfire's own folder. */
+object Downloads {
+    val items = mutableStateListOf<Download>()
+
+    fun load(prefs: Prefs) {
+        items.clear()
+        prefs.downloads.lines().forEach { line ->
+            val p = line.split('\t')
+            if (p.size == 3) items.add(Download(p[0], p[2], -1).apply { state = DState.DONE; uri = Uri.parse(p[1]) })
+        }
+    }
+
+    private fun save(prefs: Prefs) {
+        prefs.downloads = items.filter { it.state == DState.DONE && it.uri != null }.take(100).joinToString("\n") { "${it.name.replace('\t', ' ')}\t${it.uri}\t${it.mime}" }
+    }
+
+    fun remove(prefs: Prefs, d: Download) { items.remove(d); save(prefs) }
+
+    fun start(ctx: Context, prefs: Prefs, response: WebResponse, name: String, mime: String, total: Long, onDone: (Download) -> Unit) {
+        val d = Download(name, mime, total)
+        items.add(0, d)
+        val body = response.body
+        if (body == null) { d.state = DState.FAILED; return }
+        val app = ctx.applicationContext
+        io.execute {
+            var uri: Uri? = null
+            try {
+                val out: java.io.OutputStream
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val cv = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val target = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no place to save")
+                    uri = target
+                    out = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
+                } else {
+                    val dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir
+                    var f = File(dir, name)
+                    var n = 1
+                    while (f.exists()) { f = File(dir, name.substringBeforeLast('.') + " ($n)" + (if (name.contains('.')) "." + name.substringAfterLast('.') else "")); n++ }
+                    uri = FileProvider.getUriForFile(app, app.packageName + ".files", f)
+                    out = FileOutputStream(f)
+                }
+                var count = 0L
+                var last = 0L
+                body.use { input ->
+                    out.use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val r = input.read(buf)
+                            if (r < 0) break
+                            o.write(buf, 0, r)
+                            count += r
+                            val now = System.currentTimeMillis()
+                            if (now - last > 250) { last = now; val c = count; main.post { d.done = c } }
+                        }
+                    }
+                }
+                val written = uri
+                if (Build.VERSION.SDK_INT >= 29 && written != null) {
+                    app.contentResolver.update(written, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                }
+                val c = count
+                val u = uri
+                main.post {
+                    d.done = c; if (d.total <= 0) d.total = c
+                    d.uri = u; d.state = DState.DONE
+                    save(prefs)
+                    onDone(d)
+                }
+            } catch (e: Exception) {
+                val failed = uri
+                runCatching { if (Build.VERSION.SDK_INT >= 29 && failed != null) app.contentResolver.delete(failed, null, null) }
+                main.post { d.state = DState.FAILED }
+            }
+        }
+    }
+
+    /** Opens a finished file in the app that handles its type. False when no app can. */
+    fun open(ctx: Context, d: Download): Boolean {
+        val u = d.uri ?: return false
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, d.mime.ifBlank { "*/*" })
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { ctx.startActivity(i) }.isSuccess
+    }
+}
+
+fun sizeText(bytes: Long): String = when {
+    bytes < 0 -> ""
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+    else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
+}
+
+// ---- site icons ----
+
+/**
+ * Each site's own icon, asked from the site itself (its touch icon, else its favicon), without cookies, and kept on this
+ * device. Sites without one show a letter instead.
+ */
+object Favicons {
+    val icons = mutableStateMapOf<String, ImageBitmap>()
+    private val tried = HashSet<String>()
+
+    fun request(ctx: Context, host: String) {
+        if (host.isEmpty() || host in tried) return
+        tried += host
+        val f = File(File(ctx.filesDir, "icons").apply { mkdirs() }, host.replace(Regex("[^a-zA-Z0-9.-]"), "_") + ".png")
+        io.execute {
+            val saved = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()
+            if (saved != null) { val img = saved.asImageBitmap(); main.post { icons[host] = img }; return@execute }
+            main.post {
+                fetch(listOf("https://$host/apple-touch-icon.png", "https://$host/favicon.ico")) { bmp ->
+                    if (bmp != null) {
+                        icons[host] = bmp.asImageBitmap()
+                        io.execute { runCatching { FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetch(urls: List<String>, done: (Bitmap?) -> Unit) {
+        if (urls.isEmpty()) { done(null); return }
+        Net.get(urls[0], limit = 256 * 1024) { bytes ->
+            val bmp = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+            if (bmp != null && bmp.width >= 16) done(Bitmap.createScaledBitmap(bmp, 96, 96, true)) else fetch(urls.drop(1), done)
+        }
+    }
+}
+
+/** The icon of [host] once it is known; asks for it the first time. */
+@Composable
+fun favicon(host: String): ImageBitmap? {
+    val ctx = LocalContext.current
+    LaunchedEffect(host) { Favicons.request(ctx, host) }
+    return Favicons.icons[host]
+}
+
+// ---- search suggestions ----
+
+object Suggest {
+    /** The search engine's suggestions for [text], on the main thread. Empty when there are none. */
+    fun get(prefs: Prefs, text: String, done: (List<String>) -> Unit) {
+        val url = prefs.suggestUrl(text) ?: return done(emptyList())
+        Net.get(url, limit = 64 * 1024) { bytes ->
+            val list = runCatching {
+                val arr = JSONArray(String(bytes ?: ByteArray(0)))
+                val words = arr.getJSONArray(1)
+                (0 until words.length()).map { words.getString(it) }
+            }.getOrDefault(emptyList())
+            done(list.take(5))
+        }
+    }
+}
+
+// ---- updates ----
+
+/** Looks for a newer version on GitHub, once a day at most. Wildfire never installs anything by itself. */
+object Updater {
+    var available by mutableStateOf<String?>(null)
+    var page by mutableStateOf("https://github.com/robsretroroom/wildfire_browser/releases")
+    private var checked = 0L
+
+    private fun parts(v: String): Pair<List<Int>, Int> {
+        val clean = v.trimStart('v', 'V').removeSuffix("-debug")
+        val main = clean.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val pre = clean.substringAfter('-', "")
+        // a version without beta, rc or alpha comes after all of them
+        val rank = if (pre.isEmpty()) Int.MAX_VALUE else (Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0) + when {
+            pre.startsWith("rc") -> 2_000_000
+            pre.startsWith("beta") -> 1_000_000
+            else -> 0
+        }
+        return main to rank
+    }
+
+    fun isNewer(remote: String, current: String): Boolean {
+        val (a, ra) = parts(remote)
+        val (b, rb) = parts(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return ra > rb
+    }
+
+    fun check(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - checked < 24 * 3600_000L) return
+        checked = now
+        Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=10", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
+            runCatching {
+                val arr = JSONArray(String(bytes ?: return@runCatching))
+                for (i in 0 until arr.length()) {
+                    val r = arr.getJSONObject(i)
+                    val tag = r.optString("tag_name")
+                    if (!tag.startsWith("v")) continue
+                    if (isNewer(tag, BuildConfig.VERSION_NAME)) {
+                        available = tag.removePrefix("v")
+                        page = r.optString("html_url", page)
+                    }
+                    break
+                }
+            }
+        }
+    }
+}
+
+// ---- notifications of websites ----
+
+/** Shows a site's notification as an Android notification. Touching it opens Wildfire. */
+object SiteNotifications {
+    private const val CHANNEL = "sites"
+
+    fun show(ctx: Context, n: WebNotification) {
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Notifications of websites", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
+            .setContentTitle(n.title ?: "Wildfire")
+            .setContentText(n.text ?: "")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        runCatching { NotificationManagerCompat.from(ctx).notify(n.tag.hashCode(), b.build()) }
+    }
+
+    fun close(ctx: Context, n: WebNotification) {
+        runCatching { NotificationManagerCompat.from(ctx).cancel(n.tag.hashCode()) }
+    }
+}

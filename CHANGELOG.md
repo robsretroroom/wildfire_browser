@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-beta3
+
+Wildfire now looks and works like Hearth, on phones and on handhelds.
+
+- Hearth's design throughout: its icons, focus ring, buttons, hint keys, rows, dialogs and status bar. Every hint is also a touch target. Sizes follow Hearth and Cauldron (ScaleSpec), so it fits phone screens too.
+- Android's status bar is hidden on every device. Wildfire shows Hearth's clock and battery itself.
+- The top bar: tabs button, address bar and the menu button. A thin line under it shows a page loading; Reload turns into Stop.
+- On a phone used by touch: a bottom bar with Back, Forward, Reload and Bookmarks instead of hints.
+- The bars hide while scrolling down and come back when scrolling up. On a handheld they also come back when scrolling stops or a button is pressed.
+- Private tabs are easy to tell apart: a violet bar, a mask and the word Private.
+- The quick menu (Select, or the menu button) works like Hearth's: Page, Quick settings and Notifications. Settings is the first row of the Page tab.
+- Quick settings: brightness, volume, Wi-Fi, Bluetooth, Do not disturb, rotation lock, theme, keep awake, battery.
+- Notifications of your other apps, with their icons, as in Hearth. Tap opens, X or a swipe dismisses. Needs notification access.
+- Tabs: cards with a picture of the page and the site's icon. Close one with its X, by swiping it, or with X on the controller.
+- Bookmarks and tiles show each site's own icon, with a letter when a site has none.
+- History, with suggestions while typing in the address bar, and search suggestions from the search engine (never in private tabs).
+- Downloads, with progress, saved to Android's Download folder.
+- Find in page (hold X, or the quick menu), reader view, desktop site remembered for each site, share, add to home screen.
+- Sites can ask for the camera, microphone, location and notifications; Wildfire asks you first. Pages can ask for files to upload, and for text.
+- Links for other apps (mailto:, tel:, intent: …) open in those apps; pages with their own app get "Open in …" in the quick menu. Wildfire can be the default browser.
+- Videos in full screen: A pauses, the D-pad seeks, B leaves. Leaving Wildfire puts the video in a small window (picture-in-picture).
+- Controller to the page: for web games, a site can get the whole controller. Hold Select to take it back.
+- Settings like Hearth's: grouped pages, a list then a page on a phone, L1 and R1 switch pages, choices in Hearth's pick dialog (search engine included).
+- UI sounds and vibration as in Hearth, animations can be turned off, and the controls layout can be fixed to controller or touch.
+- A first-start tour, and a check for newer versions on GitHub (nothing is installed by itself).
+
 ## 0.1.0-beta2
 
 - The download is about 100 MB instead of 200 MB: Firefox's engine is now compressed in the APK.

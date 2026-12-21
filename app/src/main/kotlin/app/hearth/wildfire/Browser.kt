@@ -1,12 +1,17 @@
 package app.hearth.wildfire
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -14,11 +19,14 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebNotification
+import org.mozilla.geckoview.WebNotificationDelegate
 import org.mozilla.geckoview.WebResponse
 
 /** The one Firefox engine of the app. Android allows only one per process. */
 object Engine {
-    private var runtime: GeckoRuntime? = null
+    var runtime: GeckoRuntime? = null
+        private set
 
     /** uBlock Origin, put into the APK by the build (see .github/workflows/build.yml). */
     private const val UBLOCK_ID = "uBlock0@raymondhill.net"
@@ -39,6 +47,10 @@ object Engine {
             .build()
         val r = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = r
+        r.webNotificationDelegate = object : WebNotificationDelegate {
+            override fun onShowNotification(notification: WebNotification) { SiteNotifications.show(ctx.applicationContext, notification) }
+            override fun onCloseNotification(notification: WebNotification) { SiteNotifications.close(ctx.applicationContext, notification) }
+        }
         installAdBlocker(ctx, r)
         return r
     }
@@ -91,12 +103,19 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var blocked by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    /** A small picture of the page, for the tab panel. */
+    var thumb by mutableStateOf<ImageBitmap?>(null)
+    /** An app that can open this page, such as a video app: its name and how to start it. */
+    var app by mutableStateOf<Pair<String, Intent>?>(null)
+    /** How far down the page is scrolled, in pixels. */
+    var scrollY = 0
     /** Nothing loaded yet: the start page shows instead. */
     val isStart get() = url.isEmpty() || url == "about:blank"
+    val loading get() = progress < 100 && !isStart
     val label get() = title.ifBlank { host(url).ifBlank { "New tab" } }
 }
 
-fun host(url: String): String = runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+fun host(url: String): String = runCatching { Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
 
 /** What was typed in the address bar: an address, or words to search for. */
 fun toUrl(typed: String, prefs: Prefs): String {
@@ -107,12 +126,35 @@ fun toUrl(typed: String, prefs: Prefs): String {
     return if (looksLikeHost) "https://$t" else prefs.searchUrl(t)
 }
 
+/** Addresses that Firefox opens itself. Everything else (mailto:, tel:, intent:, market: …) goes to the app that handles it. */
+private val webSchemes = setOf("http", "https", "about", "data", "blob", "file", "javascript", "moz-extension", "resource", "view-source", "chrome")
+
+/** What a page can ask to use. */
+enum class SitePermission(val question: String) {
+    LOCATION("know your location"),
+    NOTIFICATIONS("send you notifications"),
+    CAMERA("use your camera"),
+    MICROPHONE("use your microphone"),
+    CAMERA_AND_MICROPHONE("use your camera and microphone"),
+    STORAGE("keep its data on this device"),
+    PROTECTED_MEDIA("play protected videos (DRM)"),
+    COOKIES("use its cookies on other sites"),
+    VR("use virtual reality devices"),
+}
+
 /** All open tabs, and which one is shown. */
 class Browser(private val ctx: Context, private val prefs: Prefs, private val events: Events) {
     interface Events {
         fun onPrompt(tab: Tab, prompt: PagePrompt)
         fun onMessage(text: String)
         fun onFullscreen(on: Boolean)
+        fun onDownload(tab: Tab, response: WebResponse)
+        fun onPermission(tab: Tab, what: SitePermission, answer: (Boolean) -> Unit)
+        fun onAndroidPermissions(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback)
+        fun onExternal(tab: Tab, uri: String)
+        fun onScroll(tab: Tab, y: Int)
+        fun onFiles(mimeTypes: Array<String>?, multiple: Boolean, done: (List<Uri>?) -> Unit)
+        fun context(): Context
     }
 
     val runtime: GeckoRuntime = Engine.get(ctx, prefs)
@@ -143,8 +185,10 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
 
     /** Opens a tab and, with [show], switches to it. An empty [url] shows the start page. */
     fun open(url: String, private: Boolean, show: Boolean = true, at: Int = tabs.size): Tab {
-        val s = newSession(private)
+        val desktop = prefs.isDesktop(host(url))
+        val s = newSession(private, desktop)
         val t = Tab(s, private)
+        t.desktop = desktop
         attach(t)
         s.open(runtime)
         val i = at.coerceIn(0, tabs.size)
@@ -170,16 +214,36 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         t.session.loadUri(url)
     }
 
-    fun setDesktop(t: Tab, on: Boolean) {
+    private fun applyDesktop(t: Tab, on: Boolean) {
         t.desktop = on
         t.session.settings.setUserAgentMode(if (on) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
         t.session.settings.setViewportMode(if (on) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+    }
+
+    /** Desktop site for this tab, remembered for the site. */
+    fun setDesktop(t: Tab, on: Boolean) {
+        applyDesktop(t, on)
+        if (!t.private) prefs.setDesktop(host(t.url), on)
         t.session.reload()
     }
 
     fun closeAll() {
         tabs.forEach { it.session.close() }
         tabs.clear()
+    }
+
+    /** The apps, other than browsers, that open [url] themselves. Empty for most pages. */
+    private fun appFor(url: String): Pair<String, Intent>? {
+        val pm = ctx.packageManager
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        val handlers = runCatching { pm.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull().orEmpty()
+        if (handlers.isEmpty()) return null
+        val browsers = runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull().orEmpty().map { it.activityInfo.packageName }.toSet()
+        val app = handlers.firstOrNull { it.activityInfo.packageName != ctx.packageName && it.activityInfo.packageName !in browsers } ?: return null
+        val name = runCatching { app.loadLabel(pm).toString() }.getOrDefault(app.activityInfo.packageName)
+        return name to Intent(view).setPackage(app.activityInfo.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun attach(t: Tab) {
@@ -197,9 +261,25 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { t.canBack = canGoBack }
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) { t.canForward = canGoForward }
 
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                val uri = request.uri
+                val scheme = uri.substringBefore(':').lowercase()
+                if (scheme !in webSchemes) {
+                    events.onExternal(t, uri)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                if (scheme == "http" || scheme == "https") {
+                    // a site shown as on a computer stays so; the setting goes with the site, not the tab
+                    val wantDesktop = prefs.isDesktop(host(uri))
+                    if (wantDesktop != t.desktop) applyDesktop(t, wantDesktop)
+                    t.app = if (prefs.openInApps && request.hasUserGesture && !request.isRedirect) appFor(uri) else null
+                }
+                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+
             // a link that wants a new window opens in a new tab next to this one
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                val s2 = newSession(t.private)
+                val s2 = newSession(t.private, prefs.isDesktop(host(uri)))
                 val t2 = Tab(s2, t.private)
                 attach(t2)
                 t2.url = uri
@@ -214,22 +294,79 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             override fun onProgressChange(session: GeckoSession, progress: Int) { t.progress = progress }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onTitleChange(session: GeckoSession, title: String?) { t.title = title.orEmpty() }
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                t.title = title.orEmpty()
+                if (!t.private) History.setTitle(t.url, t.title)
+            }
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
                 t.fullscreen = fullScreen
                 events.onFullscreen(fullScreen)
             }
-            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-                events.onMessage("Downloads come in a later version")
-            }
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) { events.onDownload(t, response) }
+            override fun onCloseRequest(session: GeckoSession) { close(t) }
             override fun onCrash(session: GeckoSession) {
                 events.onMessage("The page crashed")
                 session.open(runtime)
             }
         }
+        s.historyDelegate = object : GeckoSession.HistoryDelegate {
+            override fun onVisited(session: GeckoSession, url: String, lastVisitedURL: String?, flags: Int): GeckoResult<Boolean>? {
+                if (!t.private && flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0) History.add(url, t.title)
+                return GeckoResult.fromValue(true)
+            }
+        }
+        s.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) { events.onScroll(t, scrollY) }
+        }
         s.contentBlockingDelegate = object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) { t.blocked++ }
         }
+        s.permissionDelegate = Permissions(t, events)
         s.promptDelegate = Prompts(t, events)
+    }
+}
+
+/** A page's wishes to use the camera, the location and so on: Wildfire asks, Firefox remembers the answer for the site. */
+private class Permissions(private val tab: Tab, private val events: Browser.Events) : GeckoSession.PermissionDelegate {
+    override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: GeckoSession.PermissionDelegate.Callback) {
+        if (permissions.isNullOrEmpty()) { callback.grant(); return }
+        events.onAndroidPermissions(Array(permissions.size) { permissions[it] }, callback)
+    }
+
+    override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
+        val allow = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        val deny = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        val what = when (perm.permission) {
+            GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermission.LOCATION
+            GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermission.NOTIFICATIONS
+            GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> SitePermission.STORAGE
+            GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> SitePermission.PROTECTED_MEDIA
+            GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> SitePermission.COOKIES
+            GeckoSession.PermissionDelegate.PERMISSION_XR -> SitePermission.VR
+            // videos with sound wait for a tap; silent ones may play, as in Firefox
+            GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> return GeckoResult.fromValue(deny)
+            GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> return GeckoResult.fromValue(allow)
+            else -> return GeckoResult.fromValue(deny)
+        }
+        val r = GeckoResult<Int>()
+        events.onPermission(tab, what) { yes -> r.complete(if (yes) allow else deny) }
+        return r
+    }
+
+    override fun onMediaPermissionRequest(
+        session: GeckoSession, uri: String,
+        video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+        audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+        callback: GeckoSession.PermissionDelegate.MediaCallback,
+    ) {
+        val v: GeckoSession.PermissionDelegate.MediaSource? = video?.firstOrNull { it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
+        val a: GeckoSession.PermissionDelegate.MediaSource? = audio?.firstOrNull()
+        if (v == null && a == null) { callback.reject(); return }
+        val what = when {
+            v != null && a != null -> SitePermission.CAMERA_AND_MICROPHONE
+            v != null -> SitePermission.CAMERA
+            else -> SitePermission.MICROPHONE
+        }
+        events.onPermission(tab, what) { yes -> if (yes) callback.grant(v, a) else callback.reject() }
     }
 }

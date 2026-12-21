@@ -17,7 +17,20 @@ private val searchUrls = listOf(
     "https://www.google.com/search?q=",
 )
 
+/** Where the search engine suggests words while typing, or null when it has no such address. Each returns ["query", ["a", "b"]]. */
+val suggestUrls = listOf(
+    "https://duckduckgo.com/ac/?type=list&q=",
+    null,
+    "https://search.brave.com/api/suggest?q=",
+    "https://ac.ecosia.org/autocomplete?type=list&q=",
+    "https://suggestqueries.google.com/complete/search?client=firefox&q=",
+)
+
 val speedNames = listOf("Slow", "Normal", "Fast")
+/** How Wildfire is used: Auto follows the last input, as Hearth does. */
+val layoutNames = listOf("Auto", "Controller", "Touch")
+val soundNames = listOf("Ember wood", "Hearth glow", "Chime")
+val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
 val cursorModeNames = listOf("Auto", "Always", "Off")
 val protectionNames = listOf("Standard", "Strict")
@@ -32,6 +45,16 @@ class Prefs(ctx: Context) {
     var themeIndex by int("theme", 1)
     var accent by int("accent", 0)
     var showHints by bool("showHints", true)
+    var animations by bool("animations", true)
+    /** Hide the bars while scrolling down a page. */
+    var hideBars by bool("hideBars", true)
+    /** Auto, controller or touch layout. */
+    var layoutMode by int("layoutMode", 0)
+
+    // Sound and vibration
+    var sounds by bool("sounds", true)
+    var soundStyle by int("soundStyle", 0)
+    var haptics by bool("haptics", false)
     /** Ask sites for their dark design (prefers-color-scheme). */
     var darkSites by bool("darkSites", true)
 
@@ -50,6 +73,23 @@ class Prefs(ctx: Context) {
 
     // Search
     var search by int("search", 0)
+    /** Ask the search engine for suggestions while typing. Never in private tabs. */
+    var suggestions by bool("suggestions", true)
+
+    // Sites
+    /** Offer to open links in the app that handles them, such as a video app. */
+    var openInApps by bool("openInApps", true)
+    /** A playing video goes on in a small window when leaving Wildfire. */
+    var pip by bool("pip", true)
+    /** Sites shown as on a computer, and sites that get the whole controller: host names, one per line. */
+    var desktopHosts by str("desktopHosts", "")
+    var padHosts by str("padHosts", "")
+
+    // Updates and first start
+    var checkUpdates by bool("checkUpdates", true)
+    var tourDone by bool("tourDone", false)
+    /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
+    var downloads by str("downloads", "")
 
     /** Text size of pages, in percent (L2 / R2). */
     var textSize by int("textSize", 100)
@@ -72,6 +112,14 @@ class Prefs(ctx: Context) {
     var theme: ThemeMode
         get() = ThemeMode.entries.getOrElse(themeIndex) { ThemeMode.DARK }
         set(v) { themeIndex = v.ordinal }
+
+    fun hostSet(list: String): Set<String> = list.lines().filter { it.isNotBlank() }.toSet()
+    fun isDesktop(host: String) = host.isNotEmpty() && host in hostSet(desktopHosts)
+    fun isPad(host: String) = host.isNotEmpty() && host in hostSet(padHosts)
+    fun setDesktop(host: String, on: Boolean) { desktopHosts = (if (on) hostSet(desktopHosts) + host else hostSet(desktopHosts) - host).joinToString("\n") }
+    fun setPad(host: String, on: Boolean) { padHosts = (if (on) hostSet(padHosts) + host else hostSet(padHosts) - host).joinToString("\n") }
+
+    fun suggestUrl(query: String): String? = suggestUrls.getOrNull(search)?.let { it + android.net.Uri.encode(query) }
 
     fun searchUrl(query: String): String =
         searchUrls.getOrElse(search) { searchUrls[0] } + android.net.Uri.encode(query)

@@ -12,7 +12,7 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 |---|---|---|
 | A | Open the focused link (with the cursor showing: click) | Choose |
 | B | Back a page | Close |
-| X | Address bar | Close a tab (Tabs), remove a bookmark (Bookmarks) |
+| X | Address bar; held: find in page | Close a tab (Tabs), remove a bookmark, visit, download or notification |
 | Y | Bookmarks | New tab (Tabs) |
 | D-pad | Jump from link to link | Move |
 | Left stick | Cursor (tilt further to move faster) | Move, like the D-pad |
@@ -20,11 +20,14 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 | L3 | Click at the cursor | |
 | R3 | Back to the top of the page | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
-| L2 / R2 | Text size smaller / larger, both together reset it | Normal or private tabs (Tabs) |
+| L1 / R1 | | Normal or private tabs (Tabs), the quick menu's tabs, the pages of Settings |
+| L2 / R2 | Text size smaller / larger, both together reset it | |
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
 
-If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Controller).
+If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Controls). Holding A on an item does what a long press does.
+
+A video in full screen: A pauses, the D-pad seeks and changes the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
 
 ## Match Hearth
 
@@ -39,7 +42,7 @@ Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (S
 
 ## Not in this version yet
 
-Downloads, history, find in page, reader view, lists where several entries can be ticked, and a page's own pop-ups for text input. They are planned.
+Saved passwords and form filling of its own (Android's password managers can fill forms), page zoom other than pinching, translating pages, bookmark folders and import or export, and lists where several entries can be ticked. They are planned.
 
 ## Building
 

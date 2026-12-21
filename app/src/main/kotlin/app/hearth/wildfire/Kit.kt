@@ -1,0 +1,445 @@
+package app.hearth.wildfire
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.util.Date
+
+// ---- what every screen can read ----
+
+val LocalLook = staticCompositionLocalOf { Look(palette(ThemeMode.DARK, 0), false) }
+/** Narrow screen (a phone held upright): the touch layout, as in Hearth. See ScaleSpec. */
+val LocalCompact = staticCompositionLocalOf { false }
+/** The last input came from a controller, not from touch. */
+val LocalController = staticCompositionLocalOf { true }
+/** Presses a button by its name ("A", "B", "X", "Start" …), as if it came from the controller. Hint keys use it. */
+val LocalPress = staticCompositionLocalOf<(String) -> Unit> { {} }
+/** Animations are on: the focused item grows a little, as in Hearth. */
+val LocalAnim = staticCompositionLocalOf { true }
+/** Vibrate a little when the focus moves. */
+val LocalHaptics = staticCompositionLocalOf { false }
+
+/** The action of the item that has the focus when A is held, as in Hearth. */
+object LongPress {
+    @Volatile var current: (() -> Unit)? = null
+}
+
+// ---- icons: Hearth's line icons, drawn from SVG paths in a 24 by 24 grid ----
+
+object Icons {
+    val settings = listOf("M4 7h9M17 7h3M4 17h3M11 17h9", "M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")
+    val search = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4")
+    val plus = listOf("M12 5v14M5 12h14")
+    val star = listOf("M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z")
+    val close = listOf("M6 6l12 12M18 6L6 18")
+    val back = listOf("M15 5l-7 7 7 7")
+    val forward = listOf("M9 5l7 7-7 7")
+    val chevron = listOf("M9 5l7 7-7 7")
+    val up = listOf("M5 15l7-7 7 7")
+    val down = listOf("M5 9l7 7 7-7")
+    val cards = listOf("M9 5h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M3.5 8v8M20.5 8v8")
+    val lock = listOf("M7 11h10v9H7z", "M9 11V8a3 3 0 0 1 6 0v3")
+    val shield = listOf("M12 3l7 3v5c0 5-3 8-7 9.5C8 19 5 16 5 11V6z")
+    val page = listOf("M6 3h9l3 3v15H6z", "M9 10h6M9 14h6M9 18h4")
+    val quick = listOf("M13 2 4 14h7l-1 8 9-12h-7z")
+    val bell = listOf("M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0")
+    val sun = listOf("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4")
+    val volume = listOf("M4 9.5h3.5L12 6v12l-4.5-3.5H4z", "M15.5 9a4 4 0 0 1 0 6", "M18 6.5a8 8 0 0 1 0 11")
+    val wifi = listOf("M2 9a15 15 0 0 1 20 0", "M5 12.5a10 10 0 0 1 14 0", "M8.5 16a5 5 0 0 1 7 0", "M12 19.5h.01")
+    /** From Lucide (ISC License), credited in NOTICE.md. */
+    val bluetooth = listOf("M7 7l10 10-5 5V2l5 5L7 17")
+    val moon = listOf("M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z")
+    val rotate = listOf("M4 12a8 8 0 0 1 14-5.3", "M18 3v4h-4", "M20 12a8 8 0 0 1-14 5.3", "M6 21v-4h4")
+    val theme = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 3v18")
+    val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
+    val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
+    val battery = listOf("M8.5 4h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M10 4V2.5h4V4")
+    val reload = listOf("M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7")
+    val desktop = listOf("M3 4h18v12H3z", "M8 20h8M12 16v4")
+    val share = listOf("M12 15V3", "M7 8l5-5 5 5", "M5 13v6h14v-6")
+    val mask = listOf("M2.5 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M13.9 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M10.1 11.2c1.2-.8 2.6-.8 3.8 0", "M2.5 11l1.5-4.5M21.5 11L20 6.5")
+    val text = listOf("M4 19l5-14 5 14", "M6 14h6", "M16 19l2.5-7 2.5 7")
+    val history = listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2")
+    val download = listOf("M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
+    val find = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6")
+    val reader = listOf("M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z", "M20 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z")
+    val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
+    val pad = listOf("M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z", "M7 11v3M5.5 12.5h3", "M16 12h.01M18 13.5h.01")
+    val app = listOf("M4 4h16v16H4z", "M9 15l6-6M10 9h5v5")
+    val play = listOf("M8 5l11 7-11 7z")
+    val pause = listOf("M8 5v14M16 5v14")
+    val prev = listOf("M7 5v14", "M19 5l-9 7 9 7z")
+    val next = listOf("M17 5v14", "M5 5l9 7-9 7z")
+    val hearth = listOf("M5 21V11a7 7 0 0 1 14 0v10", "M12 8c.8 2.4 3 3.4 3 6.2a3 3 0 0 1-6 0c0-1.6.8-2.5 1.3-3.4.4.6.7.9.7 1.6.6-1.3.8-2.6 1-4.4z")
+    val flame = listOf("M12 3c1.5 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 1.5 3 3 4 0-3-1-5 0-8z")
+    val globe = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M3 12h18", "M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z")
+    val trash = listOf("M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13")
+    val minus = listOf("M5 12h14")
+    /** The cursor of the left stick, drawn filled. */
+    val cursor = listOf("M5 3l14 9-6 1.5 3.5 6.5-3 1.5-3.5-6.5L5 19z")
+}
+
+@Composable
+fun SvgIcon(paths: List<String>, modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = LocalPal.current.text, stroke: Float = 1.8f, filled: Boolean = false) {
+    val parsed = remember(paths) { paths.map { PathParser().parsePathString(it).toPath() } }
+    Canvas(modifier.size(size)) {
+        val k = this.size.minDimension / 24f
+        scale(k, k, pivot = Offset.Zero) {
+            parsed.forEach {
+                if (filled) drawPath(it, color)
+                drawPath(it, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+// ---- text ----
+
+@Composable
+fun T(
+    text: String,
+    modifier: Modifier = Modifier,
+    size: Int = 15,
+    color: Color = LocalPal.current.text,
+    weight: FontWeight = FontWeight.Normal,
+    maxLines: Int = Int.MAX_VALUE,
+    lineHeight: Int = 0,
+) = BasicText(
+    text, modifier,
+    style = TextStyle(color = color, fontSize = size.sp, fontWeight = weight, lineHeight = if (lineHeight > 0) lineHeight.sp else androidx.compose.ui.unit.TextUnit.Unspecified),
+    maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+)
+
+@Composable
+fun SubLabel(text: String, modifier: Modifier = Modifier, size: Int = 13, maxLines: Int = Int.MAX_VALUE) =
+    T(text, modifier, size, LocalPal.current.sub, maxLines = maxLines)
+
+// ---- focus ----
+
+/** A shadow that is a little stronger on dark themes, where shadows hardly show. Tinted for the focused item, as in Hearth. */
+@Composable
+fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modifier {
+    if (elevation <= 0.dp) return this
+    val e = if (LocalPal.current.dark) elevation * 1.6f else elevation
+    return this.shadow(e, shape, clip = false, ambientColor = tint, spotColor = tint)
+}
+
+/**
+ * The one building block for everything that can be focused with a controller, as in Hearth: focused, it gets the lighter fill,
+ * a 2-unit accent ring and a faint accent shadow; with animations on it grows a little. An accent-filled item keeps its fill and
+ * gets a ring in the text colour.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FocusBox(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    background: Color? = null,
+    focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
+    contentAlignment: Alignment = Alignment.CenterStart,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    elevate: Boolean = true,
+    enabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val p = LocalPal.current
+    val anim = LocalAnim.current
+    val haptics = LocalHaptics.current
+    val view = LocalView.current
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused && anim) 1.03f else 1f, tween(120), label = "focusScale")
+    val keepFill = background == p.accent || background == Danger
+    val rest = background ?: if (selected) p.accent.copy(alpha = 0.16f) else Color.Transparent
+    val raised = elevate && background != null && background != Color.Transparent
+    val lifted by animateDpAsState(if (!elevate) 0.dp else if (focused) 4.dp else if (raised) 3.dp else 0.dp, tween(if (anim) 120 else 0), label = "focusLift")
+    val elev = if (!focused && !raised) 0.dp else lifted
+    if (focused) LongPress.current = onLongClick
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .lift(elev, shape, if (focused && elevate) p.accent.copy(alpha = 0.45f) else Color.Black)
+            .clip(shape)
+            .background(if (focused && !keepFill) p.surface2 else rest, shape)
+            .then(if (focused) Modifier.border(2.dp, if (keepFill) p.text else p.accent, shape) else Modifier)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged {
+                val was = focused
+                focused = it.isFocused
+                if (it.isFocused && !was) {
+                    onFocus?.invoke()
+                    Sounds.move()
+                    if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                if (!it.isFocused && was && LongPress.current === onLongClick) LongPress.current = null
+            }
+            .combinedClickable(
+                remember { MutableInteractionSource() }, indication = null,
+                onLongClick = if (onLongClick != null) ({ onLongClick() }) else null,
+                onClick = { if (enabled) { Sounds.select(); onClick() } },
+            ),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
+}
+
+val Danger = Color(0xFFD93B3B)
+
+enum class Kind { Normal, Primary, Danger }
+
+/**
+ * Hearth's button: a pill with a word, a circle with only an icon, or, with [stacked], an icon above a small word, as in the
+ * bottom bar of a phone.
+ */
+@Composable
+fun HButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    icon: List<String>? = null,
+    kind: Kind = Kind.Normal,
+    focusRequester: FocusRequester? = null,
+    enabled: Boolean = true,
+    stacked: Boolean = false,
+    onFocus: (() -> Unit)? = null,
+) {
+    val p = LocalPal.current
+    val bg = when (kind) { Kind.Primary -> p.accent; Kind.Danger -> Danger; Kind.Normal -> p.btn }
+    val fg = when (kind) { Kind.Primary -> p.onAccent; Kind.Danger -> Color.White; Kind.Normal -> p.text }
+    val faded = if (enabled) 1f else 0.4f
+    val shape = RoundedCornerShape(50)
+    when {
+        stacked -> FocusBox(onClick, modifier.height(56.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
+            Column(Modifier.graphicsLayer { alpha = faded }, horizontalAlignment = Alignment.CenterHorizontally) {
+                if (icon != null) SvgIcon(icon, size = 20.dp, color = fg)
+                if (label != null) T(label, Modifier.padding(top = 3.dp), 12, p.sub, maxLines = 1)
+            }
+        }
+        label == null && icon != null -> FocusBox(onClick, modifier.size(40.dp), CircleShape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
+            SvgIcon(icon, Modifier.graphicsLayer { alpha = faded }, 20.dp, fg)
+        }
+        else -> FocusBox(onClick, modifier.heightIn(min = 40.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp).graphicsLayer { alpha = faded }, verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) { SvgIcon(icon, size = 18.dp, color = fg); Spacer(Modifier.width(8.dp)) }
+                T(label ?: "", size = 15, color = fg, weight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+// ---- hints ----
+
+/** Taps without taking the focus, so a hint can be touched without moving the focus away from what it acts on. */
+fun Modifier.tap(onClick: () -> Unit) = this
+    .focusProperties { canFocus = false }
+    .clickable(MutableInteractionSource(), indication = null, onClick = onClick)
+
+/** A grey round key with the button's name, as in Hearth. Touching it presses that button. */
+@Composable
+fun HintKey(key: String, shown: String = key) {
+    val p = LocalPal.current
+    val press = LocalPress.current
+    Box(
+        Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).lift(3.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(p.btn)
+            .tap { press(key) }.padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        T(shown, size = if (shown.length > 2) 12 else 14, color = p.text, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/**
+ * Hearth's hint bar: 56 units high, right-aligned, grey keys and grey words. "A" stands for the confirm button, "B" for back,
+ * whichever they are. Every hint is a touch target. A phone used by touch shows no hints, as in Hearth.
+ */
+@Composable
+fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, side: Dp = -1.dp, always: Boolean = false) {
+    val look = LocalLook.current
+    val press = LocalPress.current
+    val compact = LocalCompact.current
+    if (!always && compact && !LocalController.current) return
+    val pad = if (side >= 0.dp) side else if (compact) 16.dp else 28.dp
+    Row(
+        modifier.fillMaxWidth().height(56.dp).padding(horizontal = pad),
+        horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        hints.forEach { (k, v) ->
+            val keys = k.split("/")
+            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                keys.forEachIndexed { i, part ->
+                    if (i > 0) Spacer(Modifier.width(4.dp))
+                    val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; else -> part }
+                    HintKey(part, shown)
+                }
+                if (v.isNotEmpty()) {
+                    Box(Modifier.heightIn(min = 40.dp).tap { press(keys[0]) }.padding(start = 6.dp), contentAlignment = Alignment.Center) {
+                        T(v, size = 14, color = LocalPal.current.sub, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- clock and battery ----
+
+/** Hearth's StatusBar: the time, a battery outline that fills with the charge, and the percent. */
+@Composable
+fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
+    val ctx = LocalContext.current
+    val p = LocalPal.current
+    var time by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
+            level = batteryLevel(ctx)
+            delay(30_000)
+        }
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        T(time, size = size, maxLines = 1)
+        if (level >= 0) {
+            BatteryIcon(level, p.text)
+            T("$level%", size = size, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun BatteryIcon(level: Int, color: Color) {
+    val frac = (level / 100f).coerceIn(0f, 1f)
+    val fill = if (level <= 15) Color(0xFFFF6B6B) else color
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 26.dp, height = 13.dp).border(1.5.dp, color, RoundedCornerShape(3.dp)).padding(2.dp)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(fill, RoundedCornerShape(1.dp)))
+        }
+        Box(Modifier.size(width = 2.dp, height = 6.dp).background(color, RoundedCornerShape(topEnd = 1.dp, bottomEnd = 1.dp)))
+    }
+}
+
+fun batteryLevel(ctx: Context): Int {
+    val i: Intent = runCatching { ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull() ?: return -1
+    val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val s = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+    return if (l < 0 || s <= 0) -1 else l * 100 / s
+}
+
+// ---- rows ----
+
+@Composable
+fun Toggle(on: Boolean) {
+    val p = LocalPal.current
+    Box(
+        Modifier.size(width = 44.dp, height = 24.dp).clip(RoundedCornerShape(50)).background(if (on) p.accent else p.btn).padding(3.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) p.onAccent else p.sub))
+    }
+}
+
+/** Hearth's settings row: a title, an optional line under it, and a value, a switch or nothing on the right. */
+@Composable
+fun SettingRow(
+    title: String,
+    sub: String? = null,
+    value: String? = null,
+    toggle: Boolean? = null,
+    enabled: Boolean = true,
+    chevron: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val p = LocalPal.current
+    FocusBox(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), focusRequester = focusRequester, onFocus = onFocus, enabled = enabled) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(title, size = 16, color = if (enabled) p.text else p.sub, weight = FontWeight.Medium, maxLines = 2)
+                if (sub != null) T(sub, Modifier.padding(top = 2.dp), 13, p.sub, maxLines = 3)
+            }
+            if (value != null) T(value, Modifier.padding(start = 12.dp), 15, if (enabled) p.accent else p.sub, maxLines = 1)
+            if (toggle != null) { Spacer(Modifier.width(12.dp)); Toggle(toggle) }
+            if (chevron) { Spacer(Modifier.width(8.dp)); SvgIcon(Icons.chevron, size = 16.dp, color = p.sub) }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) =
+    T(text.uppercase(), modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp), 12, LocalPal.current.sub, FontWeight.SemiBold)
+
+/** Swallows touches, so a touch on a panel does not reach what is behind it. */
+fun Modifier.solid() = this.clickable(MutableInteractionSource(), indication = null) {}
+
+/** Takes the focus, but draws nothing. For a scrolling text that the controller has to be able to reach. */
+fun Modifier.stop() = this.focusable()
+
+/** Asks for the focus once the screen is drawn; quietly does nothing if the target is gone. */
+fun FocusRequester.tryFocus() { runCatching { requestFocus() } }
