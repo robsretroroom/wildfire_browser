@@ -418,7 +418,8 @@ private fun TabsPanel(a: MainActivity) {
         if (target != null) req(target).tryFocus() else newFocus.tryFocus()
     }
     val veil = if (p.dark) Color.Black.copy(alpha = 0.55f) else p.bg.copy(alpha = 0.6f)
-    Box(Modifier.fillMaxSize().background(veil).clickable(remember { MutableInteractionSource() }, indication = null) { a.close() }) {
+    val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.TABS }
+    Box(Modifier.fillMaxSize().then(trap).background(veil).tap { a.close() }) {
         Column(
             Modifier.fillMaxWidth().lift(16.dp, RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
                 .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(p.surface).solid()

@@ -208,7 +208,8 @@ fun SetupScreen(a: MainActivity) {
     LaunchedEffect(i) { first.tryFocus() }
     val fire by animateFloatAsState(0.32f + 0.68f * i / steps.lastIndex, tween(if (a.prefs.animations) 500 else 0), label = "setupFire")
     val markState = MarkState(fire = fire, embers = if (step == SetupStep.DONE) listOf(1f, 1f, 1f) else listOf(0f, 0f, 0f))
-    Box(Modifier.fillMaxSize().background(p.bg).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+    val trap = rememberTrap(hold = true) { a.dialog == null && a.setup }
+    Box(Modifier.fillMaxSize().then(trap).background(p.bg).solid()) {
         Row(Modifier.fillMaxSize()) {
             if (!compact) {
                 Column(

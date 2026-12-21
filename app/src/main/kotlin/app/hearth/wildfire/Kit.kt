@@ -15,6 +15,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,6 +224,7 @@ fun FocusBox(
     val haptics = LocalHaptics.current
     val view = LocalView.current
     var focused by remember { mutableStateOf(false) }
+    val self = remember { FocusRequester() }
     val scale by animateFloatAsState(if (focused && anim) 1.03f else 1f, tween(120), label = "focusScale")
     val keepFill = background == p.accent || background == Danger
     val rest = background ?: if (selected) p.accent.copy(alpha = 0.16f) else Color.Transparent
@@ -236,10 +240,12 @@ fun FocusBox(
             .background(if (focused && !keepFill) p.surface2 else rest, shape)
             .then(if (focused) Modifier.border(2.dp, if (keepFill) p.text else p.accent, shape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusRequester(self)
             .onFocusChanged {
                 val was = focused
                 focused = it.isFocused
                 if (it.isFocused && !was) {
+                    LastFocus.current = self
                     onFocus?.invoke()
                     Sounds.move()
                     if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
@@ -443,7 +449,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
     T(text.uppercase(), modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp), 12, LocalPal.current.sub, FontWeight.SemiBold)
 
 /** Swallows touches, so a touch on a panel does not reach what is behind it. */
-fun Modifier.solid() = this.clickable(MutableInteractionSource(), indication = null) {}
+fun Modifier.solid() = this.pointerInput(Unit) { detectTapGestures { } }
 
 /** Takes the focus, but draws nothing. For a scrolling text that the controller has to be able to reach. */
 fun Modifier.stop() = this.focusable()
@@ -470,4 +476,47 @@ object Rumble {
             }
         }
     }
+}
+
+
+// ---- focus, as in Hearth ----
+
+/** The item that had the focus last, so it can get it back when a dialog over it closes. */
+object LastFocus {
+    var current: FocusRequester? = null
+}
+
+/**
+ * Hearth's way for a panel or dialog to take the controller: it lets go of what had the focus, asks again and again until it
+ * really has it, and keeps the D-pad inside (it cannot leave the panel). With [hold] it also takes the focus back whenever it
+ * loses it, as the quick menu does when its focused row disappears. [active] says when it may ask (not while a dialog is over it).
+ */
+@Composable
+fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean = { true }): Modifier {
+    val fr = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(key) {
+        kotlinx.coroutines.delay(60)
+        var tries = 0
+        while (tries < 30) {
+            if (!has && active()) {
+                runCatching { fm.clearFocus(true) }
+                fr.tryFocus()
+            }
+            tries++
+            kotlinx.coroutines.delay(if (tries < 8) 80 else 200)
+        }
+    }
+    if (hold) LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60)
+            if (!has && active()) fr.tryFocus()
+        }
+    }
+    return Modifier
+        .focusProperties { exit = { FocusRequester.Cancel } }
+        .focusRequester(fr)
+        .onFocusChanged { has = it.hasFocus }
+        .focusGroup()
 }

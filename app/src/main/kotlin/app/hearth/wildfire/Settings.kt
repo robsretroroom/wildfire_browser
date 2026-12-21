@@ -57,7 +57,8 @@ fun SettingsScreen(a: MainActivity) {
     LaunchedEffect(a.settingsDetail, compact) {
         if (compact && a.settingsDetail) bodyFirst.tryFocus() else navFocus[page].tryFocus()
     }
-    Box(Modifier.fillMaxSize().background(p.bg).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+    val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.SETTINGS }
+    Box(Modifier.fillMaxSize().then(trap).background(p.bg).solid()) {
         Column(Modifier.fillMaxSize()) {
             val side = if (compact) 16.dp else 28.dp
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
@@ -288,6 +289,10 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             }
             SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
             SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
+            SectionTitle("Backup")
+            SettingRow("Back up now", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device") { a.backupNow() }
+            SettingRow("Restore a backup", "Picks a backup file. Its bookmarks are added, its settings replace these", chevron = true) { a.restoreBackup() }
+            SectionTitle("Help")
             SettingRow("Show the tour again", chevron = true) { a.startTour() }
             SettingRow("Run the setup again", chevron = true) { a.startSetup() }
             SettingRow("Licences", "Wildfire is free software under the GPL-3.0", chevron = true) { a.dialog = Dlg.Licences }

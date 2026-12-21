@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta6
+
+- The focus works as in Hearth in every dialog and panel (quick menu, tabs, Settings, setup, tour): it asks until it really has the controller, the D-pad cannot wander out to the page behind, the quick menu takes the focus back when its row disappears, and when a dialog closes the focus goes back to the row that opened it.
+- Backup: Settings › Updates and info saves bookmarks, folders and settings to Documents/Hearth/Wildfire, and restores them from there. Saved passwords stay on the device.
+- The setup's switches and choices show their new state at once.
+- The logo animation plays Hearth's splash sounds and shows "by Rob's Retro Room".
+- A tab on the start page shows the new logo instead of the old flame.
+
 ## 0.1.0-beta5
 
 - A first-time setup, in Hearth's and Cauldron's design: Welcome (button layout, learn the confirm button), Search and privacy, Hearth (all optional and off) or Make it yours, an optional Open links in Wildfire? step, and a summary. Settings › Updates and info can run it again.

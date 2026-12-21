@@ -92,7 +92,8 @@ fun TourOverlay(a: MainActivity) {
     // on a handheld the key in the hint bar gets a ring too, so the button and where it shows go together
     val keyRing: Rect? = if (hintsShown) step.key?.let { a.tourRects["hint-$it"] }?.translate(-origin) else null
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+    val trap = rememberTrap(hold = true) { a.dialog == null && a.touring }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.then(trap).solid()) {
         val pad = with(density) { 6.dp.toPx() }
         val edge = with(density) { 4.dp.toPx() }
         val screenW = with(density) { maxWidth.toPx() }

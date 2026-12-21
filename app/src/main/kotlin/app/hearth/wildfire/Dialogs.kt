@@ -88,14 +88,15 @@ fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight 
 @Composable
 fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, top: Boolean = false, content: @Composable () -> Unit) {
     val p = LocalPal.current
+    // as in Hearth: the dialog takes the controller until it really has it, and the D-pad cannot leave it
+    val trap = rememberTrap(a.dialog)
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
-            .clickable(remember { MutableInteractionSource() }, indication = null) { a.closeDialog() },
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).tap { a.closeDialog() },
         contentAlignment = if (top) Alignment.TopCenter else Alignment.Center,
     ) {
         Box(
             Modifier.padding(vertical = if (top) 24.dp else 12.dp).fillMaxWidth(0.94f).widthIn(max = maxWidth)
-                .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).solid().padding(20.dp),
+                .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).solid().then(trap).padding(20.dp),
         ) { content() }
     }
 }

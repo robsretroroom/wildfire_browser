@@ -66,7 +66,24 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     var look by mutableStateOf(Look(palette(ThemeMode.DARK, 0), false))
     var overlay by mutableStateOf(Overlay.NONE)
-    var dialog by mutableStateOf<Dlg?>(null)
+    private var dialogState by mutableStateOf<Dlg?>(null)
+    /** What had the focus when a dialog opened: it gets it back when the dialog closes, as in Hearth. */
+    private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
+    var dialog: Dlg?
+        get() = dialogState
+        set(v) {
+            if (v != null && dialogState == null) focusBeforeDialog = LastFocus.current
+            if (v == null && dialogState != null) {
+                val back = focusBeforeDialog
+                focusBeforeDialog = null
+                // asked at once, before the dialog leaves the screen, and once more when it has
+                if (back != null) {
+                    runCatching { back.requestFocus() }
+                    Handler(Looper.getMainLooper()).postDelayed({ if (dialogState == null) runCatching { back.requestFocus() } }, 160)
+                }
+            }
+            dialogState = v
+        }
     var message by mutableStateOf<String?>(null)
     private var messageUntil = 0L
     /** Bumped whenever a setting changes, so the screens draw the new values. */
@@ -388,6 +405,38 @@ class MainActivity : ComponentActivity(), Browser.Events {
         prefs.emptyFolders = prefs.emptyFolders.lines().filter { it.isNotBlank() && it != folder }.joinToString("\n")
         bookmarkFolder = null
         settingsVersion++
+    }
+
+    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) backupNow() else toast("Without storage access the backup cannot be saved") }
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val uri = r.data?.data ?: return@registerForActivityResult
+        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+        if (text == null) { toast("The file could not be read"); return@registerForActivityResult }
+        runCatching { Backup.restore(this, prefs, text) }
+            .onSuccess { n ->
+                Sounds.enabled = prefs.sounds; Sounds.style = prefs.soundStyle
+                Engine.applyLook(prefs); Engine.applyProtection(prefs); Engine.setAdBlock(prefs.adBlock)
+                updateController(); updateLook()
+                toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored")
+            }
+            .onFailure { toast(it.message?.take(80) ?: "That backup could not be read") }
+    }
+
+    /** Saves bookmarks and settings to Documents/Hearth/Wildfire. */
+    fun backupNow() {
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE); return
+        }
+        runCatching { Backup.write(this, prefs) }
+            .onSuccess { toast("Saved to ${Backup.FOLDER}: $it") }
+            .onFailure { toast("The backup could not be saved: " + (it.message?.take(60) ?: "")) }
+    }
+
+    /** Android's file picker, opened in Documents/Hearth/Wildfire. */
+    fun restoreBackup() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
+        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here") }
     }
 
     fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here") } }

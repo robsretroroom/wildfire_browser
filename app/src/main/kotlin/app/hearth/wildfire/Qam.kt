@@ -87,7 +87,9 @@ fun QuickMenu(a: MainActivity) {
     LaunchedEffect(Unit) { listFirst.tryFocus() }
     a.qamRail = { rail[a.qamTab]?.tryFocus() }
     val veil = if (p.dark) Color.Black.copy(alpha = 0.55f) else p.bg.copy(alpha = 0.6f)
-    BoxWithConstraints(Modifier.fillMaxSize().background(veil).clickable(remember { MutableInteractionSource() }, indication = null) { a.close() }) {
+    // as in Hearth's quick menu: pulls the controller in, keeps it inside, and takes it back when a row it was on disappears
+    val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.MENU }
+    BoxWithConstraints(Modifier.fillMaxSize().then(trap).background(veil).tap { a.close() }) {
         val railButtons: @Composable () -> Unit = {
             QamTab.entries.forEach { t ->
                 RailButton(t, t == a.qamTab, t == QamTab.NOTIFICATIONS && Notifs.items.isNotEmpty(), rail.getValue(t)) {
