@@ -1,21 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The flame in one colour, for themed icons. The heart of the fire is cut out. -->
+<!-- The logo in one colour, for themed icons: the fire, the mountains and the embers. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="100"
-    android:viewportHeight="100">
-    <group
-        android:pivotX="50"
-        android:pivotY="52"
-        android:scaleX="0.6"
-        android:scaleY="0.6">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M50,12 C58,26 72,34 72,56 C72,72 62,84 50,84 C38,84 28,72 28,58 C28,46 34,40 38,32 C40,40 44,44 48,44 C46,32 46,22 50,12 Z M50,46 C56,54 60,60 60,68 A10,10 0 0,1 40,68 C40,60 45,55 50,46 Z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M68,22 A4,4 0 1,0 76,22 A4,4 0 1,0 68,22 Z" />
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- scaled into the safe zone that every icon shape keeps -->
+    <group android:pivotX="54" android:pivotY="56" android:scaleX="0.74" android:scaleY="0.74">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 34.26,81.00 L 37.61,58.28 Q 39.10,62.01 43.57,63.50 Q 40.59,43.39 60.89,31.10 Q 59.59,38.54 63.31,43.01 Q 66.66,46.74 71.13,43.01 Q 72.25,53.44 77.83,59.77 L 67.41,81.00 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 13.78,90.68 L 30.54,58.28 L 46.92,90.68 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 59.03,90.68 L 77.09,59.03 L 94.41,90.68 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 33.52,90.68 L 51.58,50.83 L 69.64,90.68 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 70.94,24.58 A 1.30,1.30 0 1,0 73.55,24.58 A 1.30,1.30 0 1,0 70.94,24.58 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 76.53,31.84 A 2.05,2.05 0 1,0 80.63,31.84 A 2.05,2.05 0 1,0 76.53,31.84 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 83.98,40.78 A 1.30,1.30 0 1,0 86.59,40.78 A 1.30,1.30 0 1,0 83.98,40.78 Z" />
     </group>
 </vector>

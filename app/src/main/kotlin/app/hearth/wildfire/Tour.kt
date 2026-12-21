@@ -129,9 +129,11 @@ fun TourOverlay(a: MainActivity) {
                 }
             }
             if (i == 0) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A1A14)), contentAlignment = Alignment.Center) {
-                    SvgIcon(Icons.flame, size = 30.dp, color = Coral, filled = true)
-                }
+                // Wildfire's logo, as on the home screen
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null,
+                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2C211A)),
+                )
             }
             DTitle(step.title)
             SubLabel(if (a.controller) step.pad else step.touch, size = 15)

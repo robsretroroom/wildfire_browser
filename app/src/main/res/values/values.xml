@@ -10,4 +10,6 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
+    <!-- the warm dark behind the logo -->
+    <color name="launcher_bg">#2C211A</color>
 </resources>

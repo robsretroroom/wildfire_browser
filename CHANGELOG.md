@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta4
 
+- The new logo: three mountains with a fire behind them and embers flying off. It is the app icon, the themed icon and the mark of the tour.
 - The ad blocker works: uBlock Origin is now installed like a Firefox add-on (Firefox refused it as a built-in one), and Settings › Privacy can switch it on and off.
 - Upright, the bars start below the camera instead of under it.
 - The tour's rings always fit on the screen, and its card no longer covers what it points at.
