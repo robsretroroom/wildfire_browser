@@ -87,6 +87,8 @@ fun tileColor(i: Int): Color = accentColors[i % (accentColors.size - 1)]
 
 @Composable
 fun BrowserScreen(a: MainActivity) {
+    a.composeView = androidx.compose.ui.platform.LocalView.current
+    a.focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val p = LocalPal.current
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val tab = a.browser.tab

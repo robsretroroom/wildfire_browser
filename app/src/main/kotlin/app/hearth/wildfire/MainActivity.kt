@@ -905,7 +905,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> return true
             }
-            return super.dispatchKeyEvent(ev)
+            return uiKey(ev)
         }
 
         if (dialog != null) return dialogKey(ev, code, down, first, confirm, back)
@@ -916,7 +916,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 back -> { if (first) goBack(fromB = true); return true }
                 confirm -> return confirmKey(ev, down, first)
             }
-            if (isDpad) return super.dispatchKeyEvent(ev)
+            if (isDpad) return uiKey(ev)
             return true
         }
 
@@ -946,7 +946,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 back -> { if (first) closeFind(); return true }
                 confirm -> { if (!down) clickFocused(ev); return true }
             }
-            return super.dispatchKeyEvent(ev)
+            return uiKey(ev)
         }
 
         // the start page: Wildfire's own tiles, moved through like a panel
@@ -959,10 +959,37 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
                 KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
             }
-            return super.dispatchKeyEvent(ev)
+            return uiKey(ev)
         }
 
         return pageKey(ev, code, down, first, confirm, back, isDpad)
+    }
+
+    /** The Compose screen and its focus, so the D-pad can move through Wildfire's own screens directly. */
+    var composeView: android.view.View? = null
+    var focusManager: androidx.compose.ui.focus.FocusManager? = null
+
+    /**
+     * The D-pad on Wildfire's own screens (start page, setup, tour, panels, dialogs): it moves the focus itself instead of handing
+     * the key to Android, which on some handhelds gives it to the page view underneath, where it is lost. Other keys go on as before.
+     */
+    private fun uiKey(ev: KeyEvent): Boolean {
+        val dir = when (ev.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up
+            KeyEvent.KEYCODE_DPAD_DOWN -> androidx.compose.ui.focus.FocusDirection.Down
+            KeyEvent.KEYCODE_DPAD_LEFT -> androidx.compose.ui.focus.FocusDirection.Left
+            KeyEvent.KEYCODE_DPAD_RIGHT -> androidx.compose.ui.focus.FocusDirection.Right
+            else -> return super.dispatchKeyEvent(ev)
+        }
+        val fm = focusManager ?: return super.dispatchKeyEvent(ev)
+        if (ev.action != KeyEvent.ACTION_DOWN) return true
+        if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
+        composeView?.let { if (!it.hasFocus()) it.requestFocus() }
+        if (!runCatching { fm.moveFocus(dir) }.getOrDefault(false)) {
+            // nothing had the focus yet: the first item takes it, as a first D-pad press does in Hearth
+            runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }
+        }
+        return true
     }
 
     private fun forwardToPage(ev: KeyEvent) {
@@ -984,7 +1011,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }
-        return super.dispatchKeyEvent(ev)
+        return uiKey(ev)
     }
 
     private fun overlayKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int): Boolean {
@@ -1022,7 +1049,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }
-        return super.dispatchKeyEvent(ev)
+        return uiKey(ev)
     }
 
     private fun pageKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int, isDpad: Boolean): Boolean {
