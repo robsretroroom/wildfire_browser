@@ -51,24 +51,26 @@ import androidx.compose.ui.unit.min
 /** Marks a part of the screen that the tour can point at. */
 fun Modifier.tourTarget(key: String) = this.onGloballyPositioned { MainActivity.instance?.tourRects?.set(key, it.boundsInRoot()) }
 
-private class Step(val target: String?, val title: String, val pad: String, val touch: String)
+/** One card: what it rings ([target]), the controller key it explains ([key], outlined in the hint bar too), and its words. */
+private class Step(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
 
-private val steps = listOf(
-    Step(null, "Welcome to Wildfire",
-        "A browser for handhelds and phones, in Hearth's design. Firefox's engine and uBlock Origin are built in.",
-        "A browser for handhelds and phones, in Hearth's design. Firefox's engine and uBlock Origin are built in."),
-    Step("address", "The address bar",
-        "X opens it from anywhere. For typing with the controller, try Ember, the keyboard in the same design.",
+/** The setup already covered the settings: the tour only shows the buttons, five cards. */
+private fun tourSteps(ember: Boolean) = listOf(
+    Step("address", "X", "The address bar",
+        "X opens it from anywhere. Hold X to find something on the page." + if (ember) " For typing with the controller, try Ember, the keyboard in the same design." else "",
         "Tap it to search or to type an address."),
-    Step("page", "Moving around",
-        "The D-pad jumps from link to link, the left stick moves a cursor and the right stick scrolls. Hold L1 or R1 to steer the cursor with the D-pad.",
+    Step("page", null, "Moving around",
+        "The D-pad jumps from link to link, the left stick moves a cursor and the right stick scrolls. Hold L1 or R1 to steer the cursor with the D-pad. L2 and R2 zoom.",
         "Scroll and tap as usual. Scrolling down hides the bars, scrolling up brings them back."),
-    Step("tabs", "Tabs",
-        "Start slides your tabs down from the top. L1 and R1 switch between normal and private tabs.",
-        "This button slides your tabs down from the top. Swipe a tab sideways to close it."),
-    Step("menu", "The quick menu",
+    Step("tabs", "Start", "Tabs",
+        "Start slides your tabs down from the top, with a new tab there. R1 shows the private tabs, L1 the normal ones. Down from a tab reaches its X.",
+        "This button slides your tabs down from the top. Swipe a tab sideways, or touch its X, to close it."),
+    Step("menu", "Select", "The quick menu",
         "Select opens it: this page, quick settings, notifications and Wildfire's settings.",
         "This button opens it: this page, quick settings, notifications and Wildfire's settings."),
+    Step(null, "Y", "Bookmarks",
+        "Y opens your bookmarks and their folders. Save the page you are on from the quick menu.",
+        "This button opens your bookmarks and their folders. Save the page you are on from the quick menu.", touchTarget = "bookmarks"),
 )
 
 /** Hearth's tour: the screen darkened, a ring around what the card explains, "N OF M" and dots. */
@@ -76,13 +78,19 @@ private val steps = listOf(
 fun TourOverlay(a: MainActivity) {
     val p = LocalPal.current
     var i by remember { mutableIntStateOf(0) }
+    val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
+    val steps = remember(ember) { tourSteps(ember) }
     val step = steps[i]
+    val touchPhone = !a.controller
+    val hintsShown = a.controller && a.prefs.showHints
     val next = remember { FocusRequester() }
     LaunchedEffect(i) { next.tryFocus() }
     a.tourBack = { if (i > 0) i-- else a.endTour() }
     // the targets are measured from the window's corner, the overlay may start lower (below the camera)
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val ring: Rect? = step.target?.let { a.tourRects[it] }?.translate(-origin)
+    val ring: Rect? = (if (touchPhone) step.touchTarget else step.target)?.let { a.tourRects[it] }?.translate(-origin)
+    // on a handheld the key in the hint bar gets a ring too, so the button and where it shows go together
+    val keyRing: Rect? = if (hintsShown) step.key?.let { a.tourRects["hint-$it"] }?.translate(-origin) else null
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.clickable(remember { MutableInteractionSource() }, indication = null) {}) {
         val pad = with(density) { 6.dp.toPx() }
@@ -90,18 +98,19 @@ fun TourOverlay(a: MainActivity) {
         val screenW = with(density) { maxWidth.toPx() }
         val screenH = with(density) { maxHeight.toPx() }
         // the ring always fits on the screen, so all of it shows, also around something as wide as the page
-        val box: Rect? = ring?.let {
-            Rect(
-                (it.left - pad).coerceAtLeast(edge), (it.top - pad).coerceAtLeast(edge),
-                (it.right + pad).coerceAtMost(screenW - edge), (it.bottom + pad).coerceAtMost(screenH - edge),
-            )
-        }
+        fun fit(r: Rect) = Rect(
+            (r.left - pad).coerceAtLeast(edge), (r.top - pad).coerceAtLeast(edge),
+            (r.right + pad).coerceAtMost(screenW - edge), (r.bottom + pad).coerceAtMost(screenH - edge),
+        )
+        val keyBox: Rect? = keyRing?.let { fit(it) }
+        // the card keeps clear of the main ring; with only a key to show (Bookmarks on a handheld), of that key
+        val box: Rect? = ring?.let { fit(it) } ?: keyBox
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             drawRect(Color.Black.copy(alpha = 0.74f))
-            if (box != null) {
-                val corner = CornerRadius(minOf(box.height / 2f, 22.dp.toPx()))
-                drawRoundRect(Color.Transparent, Offset(box.left, box.top), Size(box.width, box.height), corner, blendMode = BlendMode.Clear)
-                drawRoundRect(p.accent, Offset(box.left, box.top), Size(box.width, box.height), corner, style = Stroke(2.dp.toPx()))
+            listOfNotNull(box, keyBox).distinct().forEach { r ->
+                val corner = CornerRadius(minOf(r.height / 2f, 22.dp.toPx()))
+                drawRoundRect(Color.Transparent, Offset(r.left, r.top), Size(r.width, r.height), corner, blendMode = BlendMode.Clear)
+                drawRoundRect(p.accent, Offset(r.left, r.top), Size(r.width, r.height), corner, style = Stroke(2.dp.toPx()))
             }
         }
         val w = min(360.dp, maxWidth - 24.dp)
@@ -128,20 +137,13 @@ fun TourOverlay(a: MainActivity) {
                     }
                 }
             }
-            if (i == 0) {
-                // Wildfire's logo, as on the home screen
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null,
-                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1511)),
-                )
-            }
             DTitle(step.title)
             SubLabel(if (a.controller) step.pad else step.touch, size = 15)
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth()) {
                 HButton({ if (i == 0) a.endTour() else i-- }, label = if (i == 0) "Skip" else "Back")
                 Spacer(Modifier.weight(1f))
-                HButton({ if (i == steps.lastIndex) a.endTour() else i++ }, label = when (i) { 0 -> "Start the tour"; steps.lastIndex -> "Start browsing"; else -> "Next" }, kind = Kind.Primary, focusRequester = next)
+                HButton({ if (i == steps.lastIndex) a.endTour() else i++ }, label = if (i == steps.lastIndex) "Start browsing" else "Next", kind = Kind.Primary, focusRequester = next)
             }
         }
     }

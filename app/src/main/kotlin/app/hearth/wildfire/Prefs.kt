@@ -5,8 +5,8 @@ import android.content.SharedPreferences
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-/** A saved page: on the start page and in Bookmarks (Y). */
-data class Bookmark(val title: String, val url: String)
+/** A saved page: on the start page and in Bookmarks (Y). [folder] is empty for a bookmark outside any folder. */
+data class Bookmark(val title: String, val url: String, val folder: String = "")
 
 val searchNames = listOf("DuckDuckGo", "Startpage", "Brave Search", "Ecosia", "Google")
 private val searchUrls = listOf(
@@ -79,7 +79,7 @@ class Prefs(ctx: Context) {
     // Search
     var search by int("search", 0)
     /** Ask the search engine for suggestions while typing. Never in private tabs. */
-    var suggestions by bool("suggestions", true)
+    var suggestions by bool("suggestions", false)
 
     // Sites
     /** Offer to open links in the app that handles them, such as a video app. */
@@ -93,10 +93,22 @@ class Prefs(ctx: Context) {
     // Updates and first start
     var checkUpdates by bool("checkUpdates", true)
     var tourDone by bool("tourDone", false)
+    /** The first-time setup is done. Someone who already took the tour of an earlier version skips it. */
+    var setupDone by bool("setupDone", p.getBoolean("tourDone", false))
+    /** The setup step to come back to, if Wildfire closes during the setup. */
+    var setupStep by int("setupStep", 0)
+    /** When uBlock Origin was last checked for a newer version, in milliseconds. */
+    var addonChecked by str("addonChecked", "0")
+
+    // Passwords
+    /** Offer to save a password after signing in, and fill it in next time. */
+    var savePasswords by bool("savePasswords", true)
+    /** Zoom any site, also those that turn zooming off (as Firefox's "Zoom on all websites"). */
+    var zoomEverywhere by bool("zoomEverywhere", true)
     /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
     var downloads by str("downloads", "")
 
-    /** Text size of pages, in percent (L2 / R2). */
+    /** Text size of pages, in percent (the quick menu and Settings). */
     var textSize by int("textSize", 100)
 
     /** The last look Hearth sent (see HearthLook.save) and its confirm button: "bottom", "right" or "". */
@@ -110,9 +122,19 @@ class Prefs(ctx: Context) {
     var bookmarks: List<Bookmark>
         get() = (p.getString("bookmarks", null) ?: defaultBookmarks).lines().mapNotNull { line ->
             val parts = line.split('\t')
-            if (parts.size == 2 && parts[1].isNotBlank()) Bookmark(parts[0], parts[1]) else null
+            if (parts.size >= 2 && parts[1].isNotBlank()) Bookmark(parts[0], parts[1], parts.getOrElse(2) { "" }) else null
         }
-        set(v) { p.edit().putString("bookmarks", v.joinToString("\n") { "${it.title.replace('\t', ' ').replace('\n', ' ')}\t${it.url}" }).apply() }
+        set(v) {
+            fun clean(t: String) = t.replace('\t', ' ').replace('\n', ' ')
+            p.edit().putString("bookmarks", v.joinToString("\n") { "${clean(it.title)}\t${it.url}\t${clean(it.folder)}" }).apply()
+        }
+
+    /** Folders without a bookmark in them yet, so a new folder shows up before anything is moved into it. */
+    var emptyFolders by str("emptyFolders", "")
+
+    /** Every folder, in the order they were made. */
+    val folders: List<String>
+        get() = (bookmarks.map { it.folder }.filter { it.isNotEmpty() } + emptyFolders.lines().filter { it.isNotBlank() }).distinct()
 
     var theme: ThemeMode
         get() = if (themeIndex == 3) {

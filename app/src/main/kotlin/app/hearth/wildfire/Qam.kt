@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -212,6 +213,12 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         QRow(if (saved) "Remove from bookmarks" else "Save to bookmarks", icon = Icons.star) { a.toggleBookmark() }
         QRow("Find in page", if (a.controller) "Or hold X on the page" else null, icon = Icons.find) { a.close(); a.openFind() }
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.close(); a.readerView() }
+        ZoomRow(a, tab)
+        QRow(
+            if (tab.translated) "Show the original" else "Translate page",
+            if (tab.translated) null else "On this device, nothing is sent anywhere",
+            tab.pageLang?.let { langName(it) }, Icons.translate,
+        ) { a.close(); a.browser.translate(tab) { a.toast(it) } }
         QRow("Desktop site", "Remembered for ${host(tab.url)}", if (tab.desktop) "On" else "Off", Icons.desktop) { a.browser.setDesktop(tab, !tab.desktop); a.close() }
         if (a.hasGamepad()) {
             QRow("Controller to the page", "For web games. Hold Select to get it back", if (a.prefs.isPad(host(tab.url))) "On" else "Off", Icons.pad) {
@@ -225,10 +232,34 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
     QRow("History", icon = Icons.history, chevron = true) { a.close(); a.dialog = Dlg.History }
     val running = Downloads.items.count { it.state == DState.RUNNING }
     QRow("Downloads", if (running > 0) "$running running" else null, icon = Icons.download, chevron = true) { a.close(); a.dialog = Dlg.Downloads }
-    QRow("Text size", if (a.controller) "L2 and R2 on any page" else null, "${a.prefs.textSize}%", Icons.text) {
+    QRow("Text size", "Of every page", "${a.prefs.textSize}%", Icons.text) {
         a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(a.prefs.textSize)) { i -> a.setTextSize(textSizes[i]) }
     }
 }
+
+/** The page's zoom: − and + beside the level, as L2 and R2 do on the controller. */
+@Composable
+private fun ZoomRow(a: MainActivity, tab: Tab) {
+    val p = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(p.btn).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SvgIcon(Icons.zoom, size = 20.dp)
+        Column(Modifier.weight(1f)) {
+            T("Zoom", size = 15, weight = FontWeight.Medium, maxLines = 1)
+            T(if (a.controller) "L2 and R2 on the page" else "Or pinch", size = 12, color = p.sub, maxLines = 1)
+        }
+        val hints = { a.qamInRail = false; a.qamHints = listOf("A" to "Select", "B" to "Back") }
+        HButton({ a.zoomTo(tab, (tab.zoom / 1.25f).coerceAtLeast(1f)) }, icon = Icons.minus, enabled = tab.zoom > 1.01f, onFocus = hints)
+        T("${(tab.zoom * 100).roundToInt()}%", Modifier.widthIn(min = 48.dp), 15, weight = FontWeight.Medium, maxLines = 1)
+        HButton({ a.zoomTo(tab, (tab.zoom * 1.25f).coerceAtMost(5f)) }, icon = Icons.plus, enabled = tab.zoom < 4.99f, onFocus = hints)
+    }
+}
+
+/** "de" → "German", in the phone's language. */
+fun langName(tag: String): String = runCatching { java.util.Locale.forLanguageTag(tag).getDisplayLanguage(java.util.Locale.getDefault()) }
+    .getOrNull()?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() } ?: tag
 
 // ---- Quick settings ----
 

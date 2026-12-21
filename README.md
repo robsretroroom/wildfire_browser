@@ -21,7 +21,7 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 | R3 | Back to the top of the page | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
 | L1 / R1 | | Normal or private tabs (Tabs), the quick menu's tabs, the pages of Settings |
-| L2 / R2 | Text size smaller / larger, both together reset it | |
+| L2 / R2 | Zoom the page out / in, both together back to 100% | |
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
 
@@ -42,7 +42,7 @@ Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (S
 
 ## Not in this version yet
 
-Saved passwords and form filling of its own (Android's password managers can fill forms), page zoom other than pinching, translating pages, bookmark folders and import or export, and lists where several entries can be ticked. They are planned.
+Filling in addresses and payment cards of its own (Android's password managers can fill them), and lists where several entries can be ticked. They are planned.
 
 ## Building
 

@@ -98,6 +98,13 @@ object Icons {
     val close = listOf("M6 6l12 12M18 6L6 18")
     val back = listOf("M15 5l-7 7 7 7")
     val forward = listOf("M9 5l7 7-7 7")
+    val arrowLeft = listOf("M19 12H5", "M11 6l-6 6 6 6")
+    val arrowRight = listOf("M5 12h14", "M13 6l6 6-6 6")
+    val bookmark = listOf("M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z")
+    val folder = listOf("M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z")
+    val key = listOf("M4 15.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0", "M10 13l9-9", "M16 7l2 2", "M14 9l2 2")
+    val translate = listOf("M4 5h8", "M8 3v2", "M5.5 5c.8 3 3 5.5 6 7", "M10.5 5c-.8 3-3 5.5-6 7", "M12 20l4-9 4 9", "M13.5 17h5")
+    val zoom = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6M11 8v6")
     val chevron = listOf("M9 5l7 7-7 7")
     val up = listOf("M5 15l7-7 7 7")
     val down = listOf("M5 9l7 7 7-7")
@@ -235,7 +242,7 @@ fun FocusBox(
                 if (it.isFocused && !was) {
                     onFocus?.invoke()
                     Sounds.move()
-                    if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
                 }
                 if (!it.isFocused && was && LongPress.current === onLongClick) LongPress.current = null
             }
@@ -331,7 +338,7 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, si
     ) {
         hints.forEach { (k, v) ->
             val keys = k.split("/")
-            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 12.dp).tourTarget("hint-${keys[0]}"), verticalAlignment = Alignment.CenterVertically) {
                 keys.forEachIndexed { i, part ->
                     if (i > 0) Spacer(Modifier.width(4.dp))
                     val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part }
@@ -443,3 +450,24 @@ fun Modifier.stop() = this.focusable()
 
 /** Asks for the focus once the screen is drawn; quietly does nothing if the target is gone. */
 fun FocusRequester.tryFocus() { runCatching { requestFocus() } }
+
+
+/** A short rumble on the controller, where it has a motor: with Vibration on, the controller ticks like the phone. */
+object Rumble {
+    private var last = 0L
+
+    fun tick(ms: Long = 14, strength: Int = 90) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - last < 40) return
+        last = now
+        runCatching {
+            for (id in android.view.InputDevice.getDeviceIds()) {
+                val d = android.view.InputDevice.getDevice(id) ?: continue
+                if (d.isVirtual || d.sources and android.view.InputDevice.SOURCE_GAMEPAD != android.view.InputDevice.SOURCE_GAMEPAD) continue
+                val v: android.os.Vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") d.vibrator
+                if (!v.hasVibrator()) continue
+                v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength.coerceIn(1, 255)))
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package app.hearth.wildfire
 
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
@@ -77,6 +78,41 @@ class Prompts(private val tab: Tab, private val events: Browser.Events) : Prompt
         events.onPrompt(tab, PagePrompt.Choice(prompt.title ?: "", options) { o ->
             val raw = o?.raw
             r.complete(if (raw != null) prompt.confirm(raw) else prompt.dismiss())
+        })
+        return r
+    }
+
+    /** After signing in: Wildfire asks before it keeps the password. Never in private tabs. */
+    override fun onLoginSave(
+        session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>,
+    ): GeckoResult<PromptResponse>? {
+        val option = request.options.firstOrNull() ?: return null
+        if (!Passwords.enabled || tab.private) return GeckoResult.fromValue(request.dismiss())
+        val login = option.value
+        val known = Passwords.items.firstOrNull { it.origin == login.origin && it.username == login.username }
+        if (known != null && known.password == login.password) return GeckoResult.fromValue(request.dismiss())
+        val site = host(login.origin).ifEmpty { host(tab.url) }
+        val r = GeckoResult<PromptResponse>()
+        val who = login.username.ifEmpty { "this sign-in" }
+        events.onPrompt(tab, PagePrompt.Question(
+            if (known != null) "Update the password for $site?" else "Save the password for $site?",
+            "For $who. Wildfire keeps it encrypted on this device and fills it in next time.",
+        ) { yes -> r.complete(if (yes) request.confirm(option) else request.dismiss()) })
+        return r
+    }
+
+    /** Several saved sign-ins fit the page: the person picks one. */
+    override fun onLoginSelect(
+        session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>,
+    ): GeckoResult<PromptResponse>? {
+        val opts = request.options
+        if (opts.isEmpty()) return null
+        if (opts.size == 1) return GeckoResult.fromValue(request.confirm(opts[0]))
+        val r = GeckoResult<PromptResponse>()
+        val list = opts.map { PagePrompt.Option(it.value.username.ifEmpty { "(no name)" }, false, true, false, null) }
+        events.onPrompt(tab, PagePrompt.Choice("Sign in as", list) { o ->
+            val i = list.indexOf(o)
+            r.complete(if (i >= 0) request.confirm(opts[i]) else request.dismiss())
         })
         return r
     }

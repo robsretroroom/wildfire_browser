@@ -158,8 +158,11 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             SettingRow("Prefer dark sites", "Asks sites for their dark design, where they have one", toggle = s.darkSites) {
                 s.darkSites = !s.darkSites; Engine.applyLook(s); a.changed()
             }
-            SettingRow("Text size", "L2 and R2 change it on any page, both together reset it", value = "${s.textSize}%") {
+            SettingRow("Text size", "Of every page. Also in the quick menu", value = "${s.textSize}%") {
                 pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(s.textSize)) { a.setTextSize(textSizes[it]) }
+            }
+            SettingRow("Zoom on every site", "Lets L2, R2 and pinching zoom sites that turn zooming off", toggle = s.zoomEverywhere) {
+                s.zoomEverywhere = !s.zoomEverywhere; Engine.applyLook(s); a.changed()
             }
             SectionTitle("Motion")
             SettingRow("Animations", "The focused item grows a little", toggle = s.animations) { s.animations = !s.animations; a.changed() }
@@ -190,14 +193,22 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             val ubSub = when {
                 err != null -> "uBlock Origin could not start: $err"
                 Engine.adBlocker == null -> "uBlock Origin, starting…"
-                else -> "uBlock Origin, built in. Blocks ads and trackers on every site"
+                else -> "uBlock Origin ${Engine.adBlockVersion ?: ""}, built in. Blocks ads and trackers on every site. Looks for a newer version once a day"
             }
             SettingRow("Ad blocker", ubSub, toggle = s.adBlock && err == null, enabled = err == null, focusRequester = first) {
                 if (err != null) a.toast("uBlock Origin is not running") else { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
             }
+            if (err == null && Engine.adBlocker != null) SettingRow("Look for a newer uBlock Origin", "Its filter lists update themselves") {
+                a.toast("Looking…"); Engine.checkAdBlockUpdate(s, force = true) { a.toast(it); a.changed() }
+            }
             SettingRow("Tracking protection", "Firefox's protection against trackers and fingerprinting", value = protectionNames[s.protection.coerceIn(0, 1)]) {
                 pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) }
             }
+            SectionTitle("Passwords")
+            SettingRow("Save passwords", "Offers to keep a password after you sign in, and fills it in next time. Encrypted, on this device only", toggle = s.savePasswords) {
+                s.savePasswords = !s.savePasswords; Engine.applyLook(s); a.changed()
+            }
+            SettingRow("Saved passwords", "${Passwords.items.size} saved", chevron = true) { a.dialog = Dlg.Passwords }
             SectionTitle("Data")
             SettingRow("History", "${History.items.size} pages", chevron = true) { a.dialog = Dlg.History }
             SettingRow("Clear data on exit", "Cookies, site data, cache, history and open tabs when Wildfire closes", toggle = s.clearOnExit) {
@@ -239,7 +250,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             SettingRow("Confirm button from Hearth", if (HearthTheme.status == HearthTheme.Status.FOUND) "Uses Hearth's button layout" else "Hearth's button layout, once Hearth is found", toggle = s.hearthLayout) {
                 s.hearthLayout = !s.hearthLayout; a.changed()
             }
-            SettingRow("Vibration", "A short tick when the focus moves", toggle = s.haptics) { s.haptics = !s.haptics; a.changed() }
+            SettingRow("Vibration", "A short tick when the focus moves, on the phone and on a controller with rumble", toggle = s.haptics) { s.haptics = !s.haptics; a.changed() }
             SectionTitle("Pointer")
             SettingRow("D-pad cursor", "Hold L1 or R1 · Auto turns it on without sticks", value = cursorModeNames[s.cursorMode.coerceIn(0, 2)]) {
                 pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }
@@ -263,14 +274,22 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
         "Updates and info" -> {
             SectionTitle("Wildfire")
             val upd = Updater.available
-            if (upd != null) SettingRow("Version $upd is available", "Opens the release page on GitHub", chevron = true, focusRequester = first) { a.openUrlInNewTab(Updater.page) }
+            if (upd != null) {
+                val pc = Updater.progress
+                SettingRow(
+                    if (pc >= 0) "Downloading version $upd… $pc%" else "Install version $upd",
+                    "Downloads it from GitHub, checks it and opens Android's installer, which asks first", focusRequester = first,
+                ) { Updater.install(a) { a.toast(it) } }
+                SettingRow("What's new in $upd", "Opens the release page on GitHub", chevron = true) { a.openUrlInNewTab(Updater.page) }
+            }
             SettingRow("Version", value = BuildConfig.VERSION_NAME + if (BuildConfig.UPDATE_NAME.isNotEmpty()) " “${BuildConfig.UPDATE_NAME}”" else "", focusRequester = if (upd == null) first else null) {}
-            SettingRow("Check for updates", "Looks for a newer version on GitHub once a day. Nothing is installed by itself", toggle = s.checkUpdates) {
+            SettingRow("Check for updates", "Looks for a newer version on GitHub once a day. Nothing is installed without asking", toggle = s.checkUpdates) {
                 s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(force = true); a.changed()
             }
             SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
             SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
             SettingRow("Show the tour again", chevron = true) { a.startTour() }
+            SettingRow("Run the setup again", chevron = true) { a.startSetup() }
             SettingRow("Licences", "Wildfire is free software under the GPL-3.0", chevron = true) { a.dialog = Dlg.Licences }
             SettingRow("Source code", "github.com/robsretroroom/wildfire_browser", chevron = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
             T("Copyright © 2026 Paul Ghimboasa", Modifier.padding(14.dp), 12, LocalPal.current.sub)

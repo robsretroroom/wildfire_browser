@@ -74,6 +74,11 @@ sealed class Dlg {
     /** Waits for the button that should confirm, as in Hearth. */
     object LearnConfirm : Dlg()
     class Prompt(val tab: Tab, val prompt: PagePrompt) : Dlg()
+    /** A line of text to type, such as a folder's name. */
+    class TextEntry(val title: String, val value: String, val ok: String = "OK", val onDone: (String) -> Unit) : Dlg()
+    object Passwords : Dlg()
+    /** What went wrong the last time Wildfire closed by itself. */
+    class Crash(val report: String) : Dlg()
 }
 
 @Composable
@@ -108,6 +113,9 @@ fun DialogHost(a: MainActivity) {
         is Dlg.Downloads -> DownloadsDialog(a)
         is Dlg.LearnConfirm -> LearnConfirmDialog(a)
         is Dlg.Prompt -> PromptDialog(a, d.prompt)
+        is Dlg.TextEntry -> TextEntryDialog(a, d)
+        is Dlg.Passwords -> PasswordsDialog(a)
+        is Dlg.Crash -> CrashDialog(a, d)
     }
 }
 
@@ -228,12 +236,12 @@ fun SiteIcon(host: String, label: String, size: Dp, tint: Color) {
 
 /** A row of a list dialog: the row opens, the round X beside it removes, and X on the controller removes the focused one. */
 @Composable
-private fun RemovableRow(
+fun RemovableRow(
     title: String, sub: String, onOpen: () -> Unit, onRemove: () -> Unit,
-    focusRequester: FocusRequester? = null, leading: @Composable () -> Unit,
+    focusRequester: FocusRequester? = null, onHold: (() -> Unit)? = null, leading: @Composable () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusBox(onOpen, Modifier.weight(1f).heightIn(min = 52.dp), focusRequester = focusRequester, onFocus = { MainActivity.removeFocused = onRemove }, onLongClick = onRemove) {
+        FocusBox(onOpen, Modifier.weight(1f).heightIn(min = 52.dp), focusRequester = focusRequester, onFocus = { MainActivity.removeFocused = onRemove }, onLongClick = onHold ?: onRemove) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 leading()
                 Column(Modifier.padding(start = 12.dp)) {
@@ -243,27 +251,6 @@ private fun RemovableRow(
             }
         }
         HButton(onRemove, icon = Icons.close, onFocus = { MainActivity.removeFocused = onRemove })
-    }
-}
-
-@Composable
-private fun BookmarksDialog(a: MainActivity) {
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val marks = a.prefs.bookmarks
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a) {
-        Column {
-            DTitle("Bookmarks")
-            if (marks.isEmpty()) SubLabel("No bookmarks yet. Save a page in the quick menu: Save to bookmarks.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                itemsIndexed(marks) { i, b ->
-                    RemovableRow(b.title, host(b.url), { a.openUrl(b.url) }, { a.removeBookmark(b) }, if (i == 0) first else null) {
-                        SiteIcon(host(b.url), b.title, 28.dp, tileColor(i))
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -431,6 +418,99 @@ private fun LearnConfirmDialog(a: MainActivity) {
             )
             Spacer(Modifier.height(18.dp))
             HButton({ a.closeDialog() }, label = "Cancel", focusRequester = cancel)
+        }
+    }
+}
+
+@Composable
+private fun TextEntryDialog(a: MainActivity, d: Dlg.TextEntry) {
+    val p = LocalPal.current
+    val first = remember(d) { FocusRequester() }
+    LaunchedEffect(d) { first.tryFocus() }
+    var value by remember(d) { mutableStateOf(TextFieldValue(d.value, TextRange(0, d.value.length))) }
+    fun done() { val v = value.text.trim(); if (v.isNotEmpty()) { a.dialog = null; d.onDone(v) } }
+    DialogBox(a) {
+        Column {
+            DTitle(d.title)
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
+                BasicTextField(
+                    value, { value = it }, Modifier.fillMaxWidth().focusRequester(first),
+                    textStyle = TextStyle(color = p.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(p.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }),
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HButton({ a.closeDialog() }, label = "Cancel")
+                HButton({ done() }, label = d.ok, kind = Kind.Primary)
+            }
+        }
+    }
+}
+
+/** The saved sign-ins: the row copies the password, X or the round X removes it. */
+@Composable
+private fun PasswordsDialog(a: MainActivity) {
+    val list = Passwords.items
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.tryFocus() }
+    DialogBox(a, maxWidth = 560.dp) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { DTitle("Passwords") }
+                if (list.isNotEmpty()) HButton({
+                    a.dialog = Dlg.Confirm("Remove every password?", "Wildfire forgets all ${list.size} saved sign-ins.", "Remove all", danger = true, onNo = { a.dialog = Dlg.Passwords }) {
+                        Passwords.clear(); a.toast("Passwords removed")
+                    }
+                }, label = "Remove all", kind = Kind.Danger)
+            }
+            if (list.isEmpty()) SubLabel("After you sign in on a site, Wildfire offers to keep the password. Saved ones show up here.", size = 15)
+            else SubLabel("Press one to copy its password. They are kept encrypted on this device only.", Modifier.padding(bottom = 6.dp), 14)
+            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                itemsIndexed(list.sortedBy { it.host }, key = { _, l -> l.guid }) { i, l ->
+                    RemovableRow(l.host, l.username.ifEmpty { "(no name)" }, {
+                        val cm = a.getSystemService(android.content.ClipboardManager::class.java)
+                        val clip = android.content.ClipData.newPlainText("Password", l.password)
+                        if (android.os.Build.VERSION.SDK_INT >= 24) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        cm?.setPrimaryClip(clip)
+                        a.toast("Password for ${l.host} copied")
+                    }, { Passwords.remove(l) }, if (i == 0) first else null) {
+                        SiteIcon(l.host, l.host, 28.dp, tileColor(i))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Shown once after Wildfire closed by itself: what happened, to copy or to report. */
+@Composable
+private fun CrashDialog(a: MainActivity, d: Dlg.Crash) {
+    val p = LocalPal.current
+    val first = remember(d) { FocusRequester() }
+    LaunchedEffect(d) { first.tryFocus() }
+    DialogBox(a, maxWidth = 640.dp) {
+        Column {
+            DTitle("Wildfire closed unexpectedly")
+            SubLabel("This is what went wrong. Copying it into a report on GitHub helps to fix it. Your pages are not in it.", Modifier.padding(bottom = 10.dp), 15)
+            Box(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)).background(p.surface2).verticalScroll(rememberScrollState()).padding(12.dp)) {
+                T(d.report, size = 12, color = p.sub)
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HButton({ a.closeDialog() }, label = "Close", focusRequester = first)
+                HButton({
+                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
+                    a.toast("Copied")
+                }, label = "Copy")
+                HButton({
+                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
+                    a.dialog = null
+                    a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
+                    a.toast("The report is copied: paste it into the issue")
+                }, label = "Report", kind = Kind.Primary)
+            }
         }
     }
 }

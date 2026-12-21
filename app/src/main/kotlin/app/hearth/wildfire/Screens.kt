@@ -53,6 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -171,7 +174,9 @@ fun BrowserScreen(a: MainActivity) {
             Overlay.SETTINGS -> SettingsScreen(a)
             Overlay.NONE -> {}
         }
+        if (a.setup) SetupScreen(a)
         DialogHost(a)
+        if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
 
         a.message?.let { m ->
@@ -232,8 +237,9 @@ private fun TopBar(a: MainActivity, tab: Tab?) {
     val compact = LocalCompact.current
     val private = tab?.private == true
     val side = if (compact) 16.dp else 28.dp
-    Box(Modifier.fillMaxWidth().height(56.dp).background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // on a phone the clock row sits above the buttons: the bar is a little taller, the extra room goes below them
+    Box(Modifier.fillMaxWidth().height(if (compact) 62.dp else 56.dp).background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg)) {
+        Row(Modifier.fillMaxSize().padding(start = side, end = side, bottom = if (compact) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FocusBox({ a.openTabs() }, Modifier.height(40.dp).tourTarget("tabs"), PillShape, p.btn, contentAlignment = Alignment.Center) {
                 Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     SvgIcon(Icons.cards, size = 20.dp)
@@ -288,24 +294,51 @@ private fun TopBar(a: MainActivity, tab: Tab?) {
     }
 }
 
-/** The bottom bar on a phone used by touch: Hearth's stacked buttons. */
+/**
+ * The bottom bar on a phone used by touch: one rounded panel holding Back, Forward, Reload and Bookmarks. Only the item being
+ * pressed (or reached with the D-pad) gets a pill, so a dimmed Back or Forward reads as an unused spot, not a broken button.
+ */
 @Composable
 private fun TouchBar(a: MainActivity, tab: Tab?) {
     val p = LocalPal.current
     val private = tab?.private == true
     val loading = tab?.loading == true
-    Row(
-        Modifier.fillMaxWidth().background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        Modifier.fillMaxWidth().background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
     ) {
-        HButton({ a.press("B") }, Modifier.weight(1f), "Back", Icons.back, enabled = tab?.canBack == true || tab?.fullscreen == true, stacked = true)
-        HButton({ if (tab?.canForward == true) tab.session.goForward() }, Modifier.weight(1f), "Forward", Icons.forward, enabled = tab?.canForward == true, stacked = true)
-        HButton(
-            { if (tab != null && !tab.isStart) { if (loading) tab.session.stop() else tab.session.reload() } },
-            Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload,
-            enabled = tab != null && !tab.isStart, stacked = true,
-        )
-        HButton({ a.dialog = Dlg.Bookmarks }, Modifier.weight(1f), "Bookmarks", Icons.star, stacked = true)
+        Row(
+            Modifier.fillMaxWidth().clip(PillShape).background(if (private) lerp(p.surface, PrivateViolet, 0.12f) else p.surface).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, tab?.canBack == true || tab?.fullscreen == true) { a.press("B") }
+            BarItem(Modifier.weight(1f), "Forward", Icons.arrowRight, tab?.canForward == true) { if (tab?.canForward == true) tab.session.goForward() }
+            BarItem(Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload, tab != null && !tab.isStart) {
+                if (tab != null && !tab.isStart) { if (loading) tab.session.stop() else tab.session.reload() }
+            }
+            BarItem(Modifier.weight(1f).tourTarget("bookmarks"), "Bookmarks", Icons.bookmark, true) { a.dialog = Dlg.Bookmarks }
+        }
+    }
+}
+
+/** One item of the phone's bottom bar: an icon over its word, a pill only while pressed or focused. */
+@Composable
+private fun BarItem(modifier: Modifier, label: String, icon: List<String>, enabled: Boolean, onClick: () -> Unit) {
+    val p = LocalPal.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    var focused by remember { mutableStateOf(false) }
+    val lit = (pressed || focused) && enabled
+    Box(
+        modifier.height(52.dp).clip(PillShape).background(if (lit) p.btn else Color.Transparent)
+            .then(if (focused) Modifier.border(2.dp, p.accent, PillShape) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(source, indication = null) { if (enabled) { Sounds.select(); onClick() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally) {
+            SvgIcon(icon, size = 22.dp, color = p.text)
+            T(label, Modifier.padding(top = 2.dp), 12, if (lit) p.text else p.sub, maxLines = 1)
+        }
     }
 }
 

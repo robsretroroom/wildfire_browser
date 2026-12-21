@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-beta5
+
+- A first-time setup, in Hearth's and Cauldron's design: Welcome (button layout, learn the confirm button), Search and privacy, Hearth (all optional and off) or Make it yours, an optional Open links in Wildfire? step, and a summary. Settings › Updates and info can run it again.
+- After the setup, the new logo plays: the mountains rise, the fire lights behind them, the embers fly off, then it fades into the start page. Any button skips it; with animations off it is left out.
+- The tour shows only the buttons now, in five cards: address bar, moving around, tabs, quick menu and bookmarks. On a handheld the key in the hint bar is outlined too.
+- Page zoom: L2 and R2 zoom the whole page, both together go back to 100%. The quick menu has a Zoom row with − and +, Settings › Appearance a switch to zoom every site. Text size is in the quick menu and Settings.
+- Saved passwords: after signing in, Wildfire offers to keep the password and fills it in next time. They are encrypted on the device (Settings › Privacy › Saved passwords).
+- Translating pages on the device, with Firefox's own translation: Translate page in the quick menu. Nothing is sent to a server; the first time, the language is downloaded.
+- Bookmark folders: make, rename and remove them in Bookmarks; hold A on a bookmark (or touch and hold it) to move it. Import and export as an HTML file, the format every browser reads.
+- Updates install from inside the app: Settings › Updates and info downloads the new version, checks it and opens Android's installer.
+- uBlock Origin updates between Wildfire versions: once a day Wildfire looks for a newer one on its GitHub releases.
+- When Wildfire closes by itself, the next start shows what went wrong, to copy or to report on GitHub.
+- With Vibration on, a controller with rumble ticks too.
+- On a phone: the bottom bar is one panel, with a pill only on the button being pressed, arrows instead of thin chevrons and a bookmark icon. More room below the top bar's buttons and above the bottom bar's.
+- Search suggestions are off on a new install.
+
 ## 0.1.0-beta4
 
 - The new logo: three mountains with a fire behind them and embers flying off. It is the app icon, the themed icon and the mark of the tour.

@@ -303,11 +303,75 @@ object Suggest {
 
 // ---- updates ----
 
-/** Looks for a newer version on GitHub, once a day at most. Wildfire never installs anything by itself. */
+/**
+ * Looks for a newer version on GitHub, once a day at most. Asked to, it downloads the APK, checks it against the release's
+ * SHA-256 and hands it to Android's installer, which asks before installing. Nothing is installed by itself.
+ */
 object Updater {
     var available by mutableStateOf<String?>(null)
     var page by mutableStateOf("https://github.com/robsretroroom/wildfire_browser/releases")
     private var checked = 0L
+    private var apkUrl: String? = null
+    private var shaUrl: String? = null
+    /** Download progress from 0 to 100, or -1 when no download runs. */
+    var progress by mutableStateOf(-1)
+
+    /** Downloads the new version and opens Android's installer. [say] gets lines to show. */
+    fun install(ctx: Context, say: (String) -> Unit) {
+        val url = apkUrl ?: return say("No download found: opening the release page")
+        if (progress >= 0) return say("The update is already downloading")
+        if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
+            say("Allow Wildfire to install updates, then press Install again")
+            runCatching {
+                ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
+        val sha = shaUrl
+        val dir = File(ctx.filesDir, "update").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val out = File(dir, "Wildfire-${available ?: "update"}.apk")
+        progress = 0
+        say("Downloading the update…")
+        io.execute {
+            val result = runCatching {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 15_000; c.readTimeout = 30_000; c.instanceFollowRedirects = true
+                val total = c.contentLengthLong
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                c.inputStream.use { input ->
+                    FileOutputStream(out).use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        var shown = -1
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            o.write(buf, 0, n); md.update(buf, 0, n)
+                            done += n
+                            val pc = if (total > 0) (done * 100 / total).toInt() else 0
+                            if (pc != shown) { shown = pc; main.post { progress = pc } }
+                        }
+                    }
+                }
+                val got = md.digest().joinToString("") { "%02x".format(it) }
+                if (sha != null) {
+                    val want = java.net.URL(sha).readText().trim().substringBefore(' ').lowercase()
+                    if (want.length == 64 && want != got) error("The download does not match its checksum")
+                }
+            }
+            main.post {
+                progress = -1
+                result.onFailure { out.delete(); say(it.message?.take(100) ?: "The download failed") }
+                result.onSuccess {
+                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
+                    val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open") }
+                }
+            }
+        }
+    }
 
     private fun parts(v: String): Pair<List<Int>, Int> {
         val clean = v.trimStart('v', 'V').removeSuffix("-debug")
@@ -347,6 +411,13 @@ object Updater {
                     if (isNewer(tag, BuildConfig.VERSION_NAME)) {
                         available = tag.removePrefix("v")
                         page = r.optString("html_url", page)
+                        val assets = r.optJSONArray("assets")
+                        if (assets != null) for (j in 0 until assets.length()) {
+                            val name = assets.getJSONObject(j).optString("name")
+                            val link = assets.getJSONObject(j).optString("browser_download_url")
+                            if (name.endsWith(".apk") && !name.contains("debug")) apkUrl = link
+                            if (name.endsWith(".apk.sha256")) shaUrl = link
+                        }
                     }
                     break
                 }

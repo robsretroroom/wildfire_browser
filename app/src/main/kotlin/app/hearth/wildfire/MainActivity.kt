@@ -43,6 +43,7 @@ import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebResponse
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 enum class Overlay { NONE, TABS, MENU, SETTINGS }
@@ -89,6 +90,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
     // tabs
     var tabsPrivate by mutableStateOf(false)
     var focusedTab: Tab? = null
+
+    /** The folder open in Bookmarks, or null for the top. */
+    var bookmarkFolder by mutableStateOf<String?>(null)
+    /** The first-time setup is showing, then the logo animation after it. */
+    var setup by mutableStateOf(false)
+    var splash by mutableStateOf(false)
+    var setupBack: (() -> Unit)? = null
+    /** Open Ember's page once the setup is done. */
+    var emberAfterSetup by mutableStateOf(false)
 
     var findOpen by mutableStateOf(false)
     /** The bars are hidden while scrolling down a page. */
@@ -145,9 +155,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
         pendingFiles?.invoke(uri?.let { listOf(it) }); pendingFiles = null
     }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bookmarksHtml(prefs.bookmarks).toByteArray()) } }
+            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported") }.onFailure { toast("The bookmarks could not be saved there") }
+    }
+    private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val found = runCatching { contentResolver.openInputStream(uri)?.use { parseBookmarksHtml(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
+        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file"); return@registerForActivityResult }
+        val have = prefs.bookmarks
+        val add = found.filter { f -> have.none { it.url == f.url && it.folder == f.folder } }.distinctBy { it.url + "\t" + it.folder }
+        prefs.bookmarks = have + add
+        settingsVersion++
+        toast(if (add.isEmpty()) "All of them were already there" else "${add.size} bookmarks imported")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Crash.install(this)
         instance = this
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= 28) {
@@ -166,13 +192,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
         browser.restore()
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
         HearthTheme.addListener(themeListener)
-        if (!prefs.tourDone) touring = true
+        if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
         if (prefs.checkUpdates) Updater.check()
         setContent {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
                 BrowserScreen(this)
             }
         }
+        if (!setup) Crash.take(this)?.let { dialog = Dlg.Crash(it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -296,6 +323,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         when (val d = dialog) {
             is Dlg.Prompt -> answerPrompt(null)
             is Dlg.Confirm -> { dialog = null; d.onNo() }
+            is Dlg.Bookmarks -> if (bookmarkFolder != null) bookmarkFolder = null else dialog = null
             else -> dialog = null
         }
         dialogScroll = null
@@ -347,6 +375,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
         settingsVersion++
     }
 
+    fun setFolder(b: Bookmark, folder: String) {
+        prefs.bookmarks = prefs.bookmarks.map { if (it == b) it.copy(folder = folder) else it }
+        if (folder.isNotEmpty()) prefs.emptyFolders = prefs.emptyFolders.lines().filter { it.isNotBlank() && it != folder }.joinToString("\n")
+        toast(if (folder.isEmpty()) "Moved out of the folder" else "Moved to $folder")
+        settingsVersion++
+    }
+
+    /** Removes the folder; its bookmarks stay, outside any folder. */
+    fun removeFolder(folder: String) {
+        prefs.bookmarks = prefs.bookmarks.map { if (it.folder == folder) it.copy(folder = "") else it }
+        prefs.emptyFolders = prefs.emptyFolders.lines().filter { it.isNotBlank() && it != folder }.joinToString("\n")
+        bookmarkFolder = null
+        settingsVersion++
+    }
+
+    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here") } }
+
+    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here") } }
+
     fun share() {
         val t = browser.tab ?: return
         if (t.isStart) return
@@ -395,11 +442,49 @@ class MainActivity : ComponentActivity(), Browser.Events {
         settingsVersion++
     }
 
-    /** L2 and R2: one step smaller or bigger; both together go back to 100%. */
-    private fun textStep(dir: Int) {
-        if (dir == 0) { setTextSize(100); return }
-        val i = textSizes.indexOfFirst { it >= prefs.textSize }.let { if (it < 0) textSizes.lastIndex else it }
-        setTextSize(textSizes[(i + dir).coerceIn(0, textSizes.lastIndex)])
+    /** L2 and R2: the page one step smaller or bigger; both together go back to 100%. */
+    private fun zoomStep(dir: Int) {
+        val t = browser.tab ?: return
+        when {
+            dir == 0 -> zoomTo(t, 1f)
+            dir > 0 -> zoomTo(t, (t.zoom * 1.25f).coerceAtMost(5f))
+            else -> zoomTo(t, (t.zoom / 1.25f).coerceAtLeast(1f))
+        }
+    }
+
+    /**
+     * Zooms the page as pinching does: Wildfire hands GeckoView the same two-finger gesture, centred on the cursor when it
+     * shows, else on the middle of the page. The page reflows as it would for fingers.
+     */
+    fun zoomTo(t: Tab, target: Float) {
+        val v = geckoView ?: return
+        if (t.isStart || v.width == 0) return
+        val goal = target.coerceIn(1f, 5f)
+        val factor = goal / t.zoom
+        if (kotlin.math.abs(factor - 1f) < 0.01f) { toast("Zoom ${(goal * 100).roundToInt()}%"); return }
+        val cx = if (cursorVisible) cursorX else v.width / 2f
+        val cy = if (cursorVisible) cursorY else v.height / 2f
+        // the fingers start apart and spread (zoom in) or close (zoom out), so the page scales by [factor]
+        val start = minOf(v.width, v.height) * (if (factor > 1f) 0.18f else 0.36f)
+        val end = start * factor
+        val down = SystemClock.uptimeMillis()
+        val steps = 8
+        fun event(time: Long, action: Int, d: Float, count: Int): MotionEvent {
+            val props = Array(count) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = Array(count) { i ->
+                MotionEvent.PointerCoords().apply { x = (cx + (if (i == 0) -d else d) / 2f).coerceIn(1f, v.width - 1f); y = cy; pressure = 1f; size = 1f }
+            }
+            return MotionEvent.obtain(down, time, action, count, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        }
+        fun send(e: MotionEvent) { v.dispatchTouchEvent(e); e.recycle() }
+        send(event(down, MotionEvent.ACTION_DOWN, start, 1))
+        send(event(down, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), start, 2))
+        for (i in 1..steps) send(event(down + i * 16L, MotionEvent.ACTION_MOVE, start + (end - start) * i / steps, 2))
+        val last = down + (steps + 1) * 16L
+        send(event(last, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), end, 2))
+        send(event(last, MotionEvent.ACTION_UP, end, 1))
+        t.zoom = goal
+        toast("Zoom ${(goal * 100).roundToInt()}%")
     }
 
     /** Hands every button and stick to the page, for web games. Select held for a second takes them back. */
@@ -414,6 +499,33 @@ class MainActivity : ComponentActivity(), Browser.Events {
         overlay = Overlay.NONE
         dialog = null
         touring = true
+    }
+
+    fun startSetup() {
+        overlay = Overlay.NONE
+        dialog = null
+        prefs.setupStep = 0
+        setup = true
+    }
+
+    /** The setup's last button: the logo animation plays (unless animations are off), then the tour starts. */
+    fun finishSetup() {
+        setup = false
+        setupBack = null
+        prefs.setupDone = true
+        prefs.setupStep = 0
+        if (prefs.animations) splash = true else afterSplash()
+    }
+
+    fun endSplash() {
+        if (!splash) return
+        splash = false
+        afterSplash()
+    }
+
+    private fun afterSplash() {
+        if (emberAfterSetup) { emberAfterSetup = false; browser.open("https://github.com/robsretroroom/ember_keyboard/releases", private = false) }
+        if (!prefs.tourDone) touring = true
     }
 
     fun endTour() {
@@ -500,7 +612,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     override fun context() = this
 
     /** Only the shown tab may ask, and only one thing at a time: everything else is answered as if Back was pressed. */
-    private fun canAsk(tab: Tab) = tab == browser.tab && dialog == null && !touring
+    private fun canAsk(tab: Tab) = tab == browser.tab && dialog == null && !touring && !setup && !splash
 
     override fun onPrompt(tab: Tab, prompt: PagePrompt) {
         if (!canAsk(tab)) {
@@ -595,7 +707,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     // ---- the controller ----
 
     /** Whether the page is on screen and takes the buttons: nothing open over it and not the start page. */
-    private val onPage get() = overlay == Overlay.NONE && dialog == null && !touring && browser.tab?.isStart == false
+    private val onPage get() = overlay == Overlay.NONE && dialog == null && !touring && !setup && !splash && browser.tab?.isStart == false
 
     /** The page has the whole controller (web games). */
     private fun padActive(): Boolean {
@@ -625,9 +737,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Goes one step back: whatever is open closes first. False when there is nothing to go back to. */
     private fun goBack(fromB: Boolean): Boolean {
+        if (splash) { endSplash(); return true }
         if (touring) { tourBack?.invoke(); return true }
         sliderCancel?.let { it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
+        if (setup) { setupBack?.invoke(); return true }
         when (overlay) {
             Overlay.MENU -> { if (!qamInRail && controller) { qamRail?.invoke(); qamInRail = true } else close(); return true }
             Overlay.SETTINGS -> { settingsBack(); return true }
@@ -709,6 +823,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             return super.dispatchKeyEvent(ev)
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
+        // the logo animation: any button skips it
+        if (splash) { if (first) endSplash(); return true }
         if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
         if (first && !isDpad) barsHidden = false
 
@@ -736,6 +852,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
 
         if (dialog != null) return dialogKey(ev, code, down, first, confirm, back)
+
+        // the setup moves like a panel: the D-pad and A, B goes one step back
+        if (setup) {
+            when (code) {
+                back -> { if (first) goBack(fromB = true); return true }
+                confirm -> return confirmKey(ev, down, first)
+            }
+            if (isDpad) return super.dispatchKeyEvent(ev)
+            return true
+        }
 
         when (code) {
             KeyEvent.KEYCODE_BUTTON_START -> {
@@ -792,8 +918,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         when (code) {
             back -> { if (first) goBack(fromB = true); return true }
             confirm -> return confirmKey(ev, down, first)
-            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads)) removeFocused?.invoke(); return true }
-            KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) closeDialog(); return true }
+            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) removeFocused?.invoke(); return true }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
                 if (d is Dlg.Licences && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
@@ -895,7 +1021,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 val left = code == KeyEvent.KEYCODE_BUTTON_L2
                 if (left) l2Down = down else r2Down = down
                 if (first) {
-                    if (l2Down && r2Down) textStep(0) else textStep(if (left) -1 else 1)
+                    if (l2Down && r2Down) zoomStep(0) else zoomStep(if (left) -1 else 1)
                 }
                 return true
             }

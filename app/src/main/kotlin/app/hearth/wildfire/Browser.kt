@@ -19,6 +19,7 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebNotification
@@ -53,6 +54,10 @@ object Engine {
             .build()
         val r = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = r
+        r.settings.setForceUserScalableEnabled(prefs.zoomEverywhere)
+        r.settings.setLoginAutofillEnabled(prefs.savePasswords)
+        Passwords.load(ctx.applicationContext, prefs)
+        r.autocompleteStorageDelegate = Passwords
         r.webNotificationDelegate = object : WebNotificationDelegate {
             override fun onShowNotification(notification: WebNotification) { SiteNotifications.show(ctx.applicationContext, notification) }
             override fun onCloseNotification(notification: WebNotification) { SiteNotifications.close(ctx.applicationContext, notification) }
@@ -83,6 +88,9 @@ object Engine {
         val r = runtime ?: return
         r.settings.setPreferredColorScheme(if (prefs.darkSites) GeckoRuntimeSettings.COLOR_SCHEME_DARK else GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
         r.settings.setFontSizeFactor(prefs.textSize / 100f)
+        r.settings.setForceUserScalableEnabled(prefs.zoomEverywhere)
+        r.settings.setLoginAutofillEnabled(prefs.savePasswords)
+        Passwords.enabled = prefs.savePasswords
     }
 
     /**
@@ -96,6 +104,11 @@ object Engine {
                 extension: WebExtension, permissions: Array<String>, origins: Array<String>, dataCollectionPermissions: Array<String>,
             ): GeckoResult<WebExtension.PermissionPromptResponse>? =
                 GeckoResult.fromValue(WebExtension.PermissionPromptResponse(extension.id == UBLOCK_ID, true, false))
+
+            // a newer uBlock Origin may ask for new permissions; only uBlock Origin is ever updated
+            override fun onUpdatePrompt(
+                extension: WebExtension, permissions: Array<String>, origins: Array<String>, dataCollectionPermissions: Array<String>,
+            ): GeckoResult<AllowOrDeny>? = GeckoResult.fromValue(if (extension.id == UBLOCK_ID) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
         }
         val bundled = runCatching { ctx.assets.open("extensions/ublock.xpi").close(); true }.getOrDefault(false)
         val want = runCatching { ctx.assets.open("extensions/ublock.version").bufferedReader().use { it.readText().trim() } }.getOrDefault("")
@@ -123,6 +136,39 @@ object Engine {
         if (!ext.metaData.allowedInPrivateBrowsing) c.setAllowedInPrivateBrowsing(ext, true).accept({ it?.let { e -> ublock = e } }, { })
         val on = ext.metaData.enabled
         if (on != prefs.adBlock) setAdBlock(prefs.adBlock) else adBlocker = on
+        checkAdBlockUpdate(prefs)
+    }
+
+    /** The installed uBlock Origin version, for Settings. */
+    val adBlockVersion: String? get() = ublock?.metaData?.version
+
+    /**
+     * Between Wildfire versions: once a day, looks for a newer uBlock Origin on its GitHub releases (where the build takes it
+     * from) and installs it the same way. Its filter lists update themselves anyway.
+     */
+    fun checkAdBlockUpdate(prefs: Prefs, force: Boolean = false, done: ((String) -> Unit)? = null) {
+        val now = System.currentTimeMillis()
+        if (!force && now - (prefs.addonChecked.toLongOrNull() ?: 0L) < 24 * 3600_000L) return
+        val have = ublock ?: run { done?.invoke("uBlock Origin is not running"); return }
+        prefs.addonChecked = now.toString()
+        Net.get("https://api.github.com/repos/gorhill/uBlock/releases/latest", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
+            val rel = runCatching { org.json.JSONObject(String(bytes ?: ByteArray(0))) }.getOrNull()
+            if (rel == null) { done?.invoke("Could not reach GitHub"); return@get }
+            val tag = rel.optString("tag_name")
+            val assets = rel.optJSONArray("assets")
+            var url: String? = null
+            if (assets != null) for (i in 0 until assets.length()) {
+                val name = assets.getJSONObject(i).optString("name")
+                if (name.endsWith(".firefox.signed.xpi")) { url = assets.getJSONObject(i).optString("browser_download_url"); break }
+            }
+            val c = runtime?.webExtensionController
+            if (url == null || c == null || tag.isEmpty() || !Updater.isNewer(tag, have.metaData.version)) {
+                done?.invoke("uBlock Origin ${have.metaData.version} is the newest"); return@get
+            }
+            c.install(url).accept({ ext ->
+                if (ext != null) { ready(c, ext, prefs); done?.invoke("uBlock Origin updated to ${ext.metaData.version}") }
+            }, { e -> Log.w("Wildfire", "uBlock Origin update failed", e); done?.invoke("The update failed") })
+        }
     }
 
     /** Turns uBlock Origin on or off, as Firefox's add-on switch does. */
@@ -154,6 +200,13 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var app by mutableStateOf<Pair<String, Intent>?>(null)
     /** How far down the page is scrolled, in pixels. */
     var scrollY = 0
+    /** How far Wildfire has zoomed the page (L2 and R2), 1 = as the page comes. Pinching is not counted. */
+    var zoom by mutableStateOf(1f)
+    /** The page's language as Firefox detected it, and the language to translate into ("en", "de" …). */
+    var pageLang by mutableStateOf<String?>(null)
+    var userLang by mutableStateOf<String?>(null)
+    /** Shown in [userLang] instead of its own language. */
+    var translated by mutableStateOf(false)
     /** Nothing loaded yet: the start page shows instead. */
     val isStart get() = url.isEmpty() || url == "about:blank"
     val loading get() = progress < 100 && !isStart
@@ -272,6 +325,28 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         t.session.reload()
     }
 
+    /**
+     * Translates the page on this device with Firefox's own translation models: nothing is sent to a server. The first
+     * time a language is used, its model is downloaded (a few MB). [done] gets a line to show.
+     */
+    fun translate(t: Tab, done: (String) -> Unit) {
+        val st = t.session.sessionTranslation ?: return done("This page cannot be translated")
+        if (t.translated) {
+            st.restoreOriginalPage().accept({ t.translated = false; done("Showing the original") }, { done("The original could not be restored") })
+            return
+        }
+        val from = t.pageLang
+        val to = t.userLang ?: java.util.Locale.getDefault().language
+        if (from == null) return done("Wildfire cannot tell the language of this page yet")
+        if (from.substringBefore('-') == to.substringBefore('-')) return done("This page is already in your language")
+        val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
+        done("Translating… the first time, the language is downloaded")
+        st.translate(from, to, options).accept({ t.translated = true; done("Translated") }, { e ->
+            Log.w("Wildfire", "Translation failed", e)
+            done("Translation failed: " + (e?.message?.take(80) ?: "unknown error"))
+        })
+    }
+
     fun closeAll() {
         tabs.forEach { it.session.close() }
         tabs.clear()
@@ -334,7 +409,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             }
         }
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { t.progress = 5; t.blocked = 0 }
+            override fun onPageStart(session: GeckoSession, url: String) { t.progress = 5; t.blocked = 0; t.zoom = 1f; t.translated = false; t.pageLang = null }
             override fun onPageStop(session: GeckoSession, success: Boolean) { t.progress = 100 }
             override fun onProgressChange(session: GeckoSession, progress: Int) { t.progress = progress }
         }
@@ -365,6 +440,13 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         }
         s.contentBlockingDelegate = object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) { t.blocked++ }
+        }
+        s.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
+            override fun onTranslationStateChange(session: GeckoSession, translationState: TranslationsController.SessionTranslation.TranslationState?) {
+                val d = translationState?.detectedLanguages ?: return
+                t.pageLang = d.docLangTag
+                t.userLang = d.userLangTag
+            }
         }
         s.permissionDelegate = Permissions(t, events)
         s.promptDelegate = Prompts(t, events)

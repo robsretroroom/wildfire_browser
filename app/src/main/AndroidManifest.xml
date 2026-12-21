@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <!-- only when you press Install in Settings › Updates: Android's installer then asks once more -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -24,6 +26,9 @@
     <queries>
         <!-- to ask Hearth for its theme and button layout; Wildfire only reads them -->
         <package android:name="app.hearth.home" />
+        <!-- to suggest Ember, the controller keyboard, only when it is not installed yet -->
+        <package android:name="app.hearth.ember" />
+        <package android:name="app.hearth.ember.debug" />
         <!-- to offer the app of a page (Open in …) and to hand mailto:, tel: and intent: links to their apps -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
