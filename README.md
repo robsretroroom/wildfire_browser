@@ -50,6 +50,13 @@ Every push to `main` builds the APK on GitHub (see `.github/workflows/build.yml`
 
 Firefox's engine comes as a ready-made library, so the build takes minutes. To move to a new Firefox version, raise `geckoviewVersion` in `app/build.gradle.kts`.
 
+## Firelight
+
+This app uses Firelight, the design shared by Hearth, Cauldron, Ember and Wildfire. How every screen should look and
+behave is written down in [docs/FIRELIGHT.md](docs/FIRELIGHT.md); the shared building blocks (sizes, colours, focus,
+surfaces, hints and logos) are the Firelight kit in `app/src/main/kotlin/app/hearth/wildfire/firelight`. Both are the same in all four apps. Change them in
+Hearth first, then copy them unchanged to the others: the build checks this and fails when a copy differs.
+
 ## Licence
 
 Wildfire is free software under the GNU General Public License, version 3. See `LICENSE`, and `NOTICE.md` for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 (`MPL-2.0.txt`).
