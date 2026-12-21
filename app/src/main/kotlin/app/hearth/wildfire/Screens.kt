@@ -492,7 +492,9 @@ private fun TabsPanel(a: MainActivity) {
             }
             // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
             val other = if (a.tabsPrivate) ("L1" to "Normal tabs") else ("R1" to "Private tabs")
-            HintBar(listOf("A" to (if (onX) "Close tab" else "Switch"), "X" to "Close tab", "Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
+            // on a card's X, A and X do the same: one hint, "A X Close tab"
+            val close = if (onX) listOf("A/X" to "Close tab") else listOf("A" to "Switch", "X" to "Close tab")
+            HintBar(close + listOf("Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
             if (compact && !a.controller) Spacer(Modifier.height(12.dp))
         }
     }
