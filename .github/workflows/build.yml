@@ -78,6 +78,14 @@ jobs:
             echo "::error::${line//%/%25}"
           done
 
+      # What takes the space in the release APK, on the run's page
+      - name: Show what is in the APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "::notice::APK $(du -h "$APK" | cut -f1)"
+          unzip -lv "$APK" | sort -k1 -n -r | head -12 | awk '{printf "::notice::%s MB raw, %s MB packed: %s\n", int($1/1048576), int($3/1048576), $8}'
+          grep -iE 'strip|ndk' build.log | sort -u | head -8 | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
+
       - uses: actions/upload-artifact@v4
         with:
           name: wildfire-apk
