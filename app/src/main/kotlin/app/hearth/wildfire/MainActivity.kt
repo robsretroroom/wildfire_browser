@@ -229,6 +229,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
+        // once instead of after the first button press
+        if (controller && !onPage) window.decorView.post { leaveTouchMode() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
