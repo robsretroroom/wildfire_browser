@@ -20,8 +20,8 @@ android {
         applicationId = "app.hearth.wildfire"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "9").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta9"
+        versionCode = (System.getenv("VERSION_CODE") ?: "10").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta10"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
         // arm64 only: handhelds and phones of the last years. One copy of the engine keeps the APK around 100 MB.

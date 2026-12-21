@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta10
+
+- Dialogs opened from the setup, Settings, the tab panel or the quick menu take the focus, so they can be used with the controller.
+- Choices open the pick dialog instead of switching on each press: Button layout (setup and Settings), Controller, and Tracking protection in the setup.
+- The focus ring is never cut off: a focused row is scrolled into view with room around it, and Settings leaves space around its rows.
+- With the bars showing, the cursor moves over them too, and A presses their buttons (tabs, address, reload, menu, hints).
+- The right stick scrolls what is under the cursor, like a mouse wheel: pop-ups with their own scrolling (such as YouTube's) scroll too.
+
 ## 0.1.0-beta9
 
 - The D-pad and the left stick move through the setup, the tour, the start page, the quick menu, the tab panel, Settings and every dialog on the Retroid Pocket. Its D-pad comes as hat movement, so Android never left touch mode, and in touch mode nothing on Wildfire's screens could take the focus. Any controller button outside a page now ends touch mode, and with a controller in use Wildfire starts out of it, so the focus ring shows at once.
