@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+# put in by the build
+app/src/main/assets/extensions/

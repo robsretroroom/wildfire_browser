@@ -1,0 +1,54 @@
+# Wildfire
+
+A controller-first web browser for Android handhelds, in [Hearth](https://github.com/robsretroroom/hearth_frontend)'s design.
+
+Wildfire runs on Firefox's engine (GeckoView) and comes with uBlock Origin built in. Every part of it works with the controller: the D-pad jumps from link to link, the left stick moves a cursor, the right stick scrolls. Touch works too.
+
+Wildfire is in beta and has not been tested on a device yet. Please report what works and what does not.
+
+## Buttons
+
+| Button | On a page | In Wildfire's panels |
+|---|---|---|
+| A | Open the focused link (with the cursor showing: click) | Choose |
+| B | Back a page | Close |
+| X | Address bar | Close a tab (Tabs), remove a bookmark (Bookmarks) |
+| Y | Bookmarks | New tab (Tabs) |
+| D-pad | Jump from link to link | Move |
+| Left stick | Cursor (tilt further to move faster) | Move, like the D-pad |
+| Right stick | Scroll (tilt further to scroll faster) | |
+| L3 | Click at the cursor | |
+| R3 | Back to the top of the page | |
+| L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
+| L2 / R2 | Text size smaller / larger, both together reset it | Normal or private tabs (Tabs) |
+| Select | Quick menu | Close the quick menu |
+| Start | Tabs, sliding down from the top | Close the tabs |
+
+If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Controller).
+
+## Match Hearth
+
+Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (Settings › Appearance › Match Hearth). It needs Hearth 0.2.0 or newer. While it is on, Wildfire's own theme and accent are locked; they stay saved for when you turn it off.
+
+## Privacy
+
+- uBlock Origin blocks ads and trackers. It comes with the app and needs no setup.
+- Firefox's tracking protection is set to Strict. Settings › Privacy can set it to Standard for sites that break.
+- Private tabs keep no history, and their cookies are gone when they close.
+- Wildfire has no account, no sync and no telemetry of its own.
+
+## Not in this version yet
+
+Downloads, history, find in page, reader view, lists where several entries can be ticked, and a page's own pop-ups for text input. They are planned.
+
+## Building
+
+Every push to `main` builds the APK on GitHub (see `.github/workflows/build.yml`). The build puts uBlock Origin's latest Firefox release into the app. Builds are arm64 only, about 40 MB.
+
+Firefox's engine comes as a ready-made library, so the build takes minutes. To move to a new Firefox version, raise `geckoviewVersion` in `app/build.gradle.kts`.
+
+## Licence
+
+Wildfire is free software under the GNU General Public License, version 3. See `LICENSE`, and `NOTICE.md` for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 (`MPL-2.0.txt`).
+
+Copyright © 2026 Paul Ghimboasa

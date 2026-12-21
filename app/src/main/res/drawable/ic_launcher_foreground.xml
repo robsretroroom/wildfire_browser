@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A flame: a coral outer fire with an amber heart and one spark, in Ember's colours. The grey of the icon's background shows around it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <group
+        android:pivotX="50"
+        android:pivotY="52"
+        android:scaleX="0.6"
+        android:scaleY="0.6">
+        <!-- outer fire -->
+        <path
+            android:fillColor="#FF7A45"
+            android:pathData="M50,12 C58,26 72,34 72,56 C72,72 62,84 50,84 C38,84 28,72 28,58 C28,46 34,40 38,32 C40,40 44,44 48,44 C46,32 46,22 50,12 Z" />
+        <!-- heart of the fire -->
+        <path
+            android:fillColor="#FFB454"
+            android:pathData="M50,46 C56,54 60,60 60,68 A10,10 0 0,1 40,68 C40,60 45,55 50,46 Z" />
+        <!-- spark -->
+        <path
+            android:fillColor="#FFB454"
+            android:pathData="M68,22 A4,4 0 1,0 76,22 A4,4 0 1,0 68,22 Z" />
+    </group>
+</vector>
