@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta7
+
+- The D-pad and the left stick work again on the start page, in the setup, the tour, the quick menu, the tab panel, Settings and every dialog. On some handhelds (the Retroid Pocket) Android gave those presses to the page underneath, where they were lost; Wildfire now moves the focus itself.
+- The page can only hold the focus while you are on it with nothing over it.
+
 ## 0.1.0-beta6
 
 - The focus works as in Hearth in every dialog and panel (quick menu, tabs, Settings, setup, tour): it asks until it really has the controller, the D-pad cannot wander out to the page behind, the quick menu takes the focus back when its row disappears, and when a dialog closes the focus goes back to the row that opened it.
