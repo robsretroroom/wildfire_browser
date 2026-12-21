@@ -125,7 +125,7 @@ private fun ease(x: Float) = FastOutSlowInEasing.transform(x)
 
 /**
  * The splash values Hearth uses, so the three splashes match: length, background, glow, logo and text sizes, fade timing.
- * Times are in percent of the whole splash. (To move into the shared Firelight kit with Hearth and Cauldron.)
+ * Times are in percent of the whole splash.
  */
 object SplashSpec {
     const val MS = 5200
