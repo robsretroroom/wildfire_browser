@@ -173,7 +173,7 @@ private fun Modifier.graphicsAlpha(v: Float) = this.graphicsLayer { alpha = v.co
 
 // ---- the setup ----
 
-private enum class Step(val label: String) { WELCOME("Welcome"), SEARCH("Search"), HEARTH("Hearth"), LINKS("Links"), DONE("Done") }
+private enum class SetupStep(val label: String) { WELCOME("Welcome"), SEARCH("Search"), HEARTH("Hearth"), LINKS("Links"), DONE("Done") }
 
 /** Ember, the controller keyboard, or another keyboard of the family, is installed. */
 private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug").any {
@@ -193,7 +193,7 @@ fun SetupScreen(a: MainActivity) {
     val p = LocalPal.current
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val compact = LocalCompact.current
-    val steps = Step.entries
+    val steps = SetupStep.entries
     val i = a.prefs.setupStep.coerceIn(0, steps.lastIndex)
     val step = steps[i]
     fun go(n: Int) { a.prefs.setupStep = n.coerceIn(0, steps.lastIndex); a.settingsVersion++ }
@@ -201,7 +201,7 @@ fun SetupScreen(a: MainActivity) {
     val first = remember(i) { FocusRequester() }
     LaunchedEffect(i) { first.tryFocus() }
     val fire by animateFloatAsState(0.32f + 0.68f * i / steps.lastIndex, tween(if (a.prefs.animations) 500 else 0), label = "setupFire")
-    val markState = MarkState(fire = fire, embers = if (step == Step.DONE) listOf(1f, 1f, 1f) else listOf(0f, 0f, 0f))
+    val markState = MarkState(fire = fire, embers = if (step == SetupStep.DONE) listOf(1f, 1f, 1f) else listOf(0f, 0f, 0f))
     Box(Modifier.fillMaxSize().background(p.bg).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
         Row(Modifier.fillMaxSize()) {
             if (!compact) {
@@ -225,18 +225,18 @@ fun SetupScreen(a: MainActivity) {
                 ) {
                     if (compact) WildfireMark(64.dp, markState)
                     val label = when (step) {
-                        Step.DONE -> "ALL SET"
-                        Step.LINKS -> "OPTIONAL STEP"
+                        SetupStep.DONE -> "ALL SET"
+                        SetupStep.LINKS -> "OPTIONAL STEP"
                         else -> "STEP ${i + 1} OF 4"
                     }
                     T(label, Modifier.padding(top = 6.dp), 13, p.accent, FontWeight.SemiBold, 1)
                     Spacer(Modifier.height(6.dp))
                     when (step) {
-                        Step.WELCOME -> Welcome(a, first) { go(1) }
-                        Step.SEARCH -> Search(a, first) { go(2) }
-                        Step.HEARTH -> if (HearthTheme.installed) HearthStep(a, first) { go(3) } else LookStep(a, first) { go(3) }
-                        Step.LINKS -> Links(a, first) { go(4) }
-                        Step.DONE -> Done(a, first) { n -> go(n) }
+                        SetupStep.WELCOME -> Welcome(a, first) { go(1) }
+                        SetupStep.SEARCH -> Search(a, first) { go(2) }
+                        SetupStep.HEARTH -> if (HearthTheme.installed) HearthStep(a, first) { go(3) } else LookStep(a, first) { go(3) }
+                        SetupStep.LINKS -> Links(a, first) { go(4) }
+                        SetupStep.DONE -> Done(a, first) { n -> go(n) }
                     }
                 }
                 HintBar(if (i > 0) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))

@@ -52,23 +52,23 @@ import androidx.compose.ui.unit.min
 fun Modifier.tourTarget(key: String) = this.onGloballyPositioned { MainActivity.instance?.tourRects?.set(key, it.boundsInRoot()) }
 
 /** One card: what it rings ([target]), the controller key it explains ([key], outlined in the hint bar too), and its words. */
-private class Step(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
+private class TourStep(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
 
 /** The setup already covered the settings: the tour only shows the buttons, five cards. */
 private fun tourSteps(ember: Boolean) = listOf(
-    Step("address", "X", "The address bar",
+    TourStep("address", "X", "The address bar",
         "X opens it from anywhere. Hold X to find something on the page." + if (ember) " For typing with the controller, try Ember, the keyboard in the same design." else "",
         "Tap it to search or to type an address."),
-    Step("page", null, "Moving around",
+    TourStep("page", null, "Moving around",
         "The D-pad jumps from link to link, the left stick moves a cursor and the right stick scrolls. Hold L1 or R1 to steer the cursor with the D-pad. L2 and R2 zoom.",
         "Scroll and tap as usual. Scrolling down hides the bars, scrolling up brings them back."),
-    Step("tabs", "Start", "Tabs",
+    TourStep("tabs", "Start", "Tabs",
         "Start slides your tabs down from the top, with a new tab there. R1 shows the private tabs, L1 the normal ones. Down from a tab reaches its X.",
         "This button slides your tabs down from the top. Swipe a tab sideways, or touch its X, to close it."),
-    Step("menu", "Select", "The quick menu",
+    TourStep("menu", "Select", "The quick menu",
         "Select opens it: this page, quick settings, notifications and Wildfire's settings.",
         "This button opens it: this page, quick settings, notifications and Wildfire's settings."),
-    Step(null, "Y", "Bookmarks",
+    TourStep(null, "Y", "Bookmarks",
         "Y opens your bookmarks and their folders. Save the page you are on from the quick menu.",
         "This button opens your bookmarks and their folders. Save the page you are on from the quick menu.", touchTarget = "bookmarks"),
 )
