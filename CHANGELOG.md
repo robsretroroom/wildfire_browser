@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta9
+
+- The D-pad and the left stick move through the setup, the tour, the start page, the quick menu, the tab panel, Settings and every dialog on the Retroid Pocket. Its D-pad comes as hat movement, so Android never left touch mode, and in touch mode nothing on Wildfire's screens could take the focus. Any controller button outside a page now ends touch mode, and with a controller in use Wildfire starts out of it, so the focus ring shows at once.
+- The diagnostic line also shows whether Android is in touch mode.
+
 ## 0.1.0-beta8
 
 - A diagnostic line at the bottom of the screen shows each button press, where it came from, which part of Wildfire handled it and what had the focus, to find out why the D-pad does not move through Wildfire's own screens on the Retroid Pocket. On by default; Settings › Updates and info › Diagnostic line turns it off.
