@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-beta4
+
+- The ad blocker works: uBlock Origin is now installed like a Firefox add-on (Firefox refused it as a built-in one), and Settings › Privacy can switch it on and off.
+- Upright, the bars start below the camera instead of under it.
+- The tour's rings always fit on the screen, and its card no longer covers what it points at.
+- The tab panel shows only the shoulder button that leads to the other list: R1 for private tabs, L1 back to normal ones.
+- Theme and accent colour are chosen as in Hearth and Cauldron: the themes as a list (with Follow system), the accent colours as round swatches.
+- Switches and choices in Settings show their new state at once.
+- The confirm button as in Hearth and Cauldron: Controller (Auto, On, Off), Button layout (Standard or Swapped, which swaps X and Y too), and Learn the confirm button.
+
 ## 0.1.0-beta3
 
 Wildfire now looks and works like Hearth, on phones and on handhelds.

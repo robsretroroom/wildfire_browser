@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +37,7 @@ import androidx.compose.ui.unit.dp
 val settingsGroups = listOf(
     "Look" to listOf("Appearance", "Layout"),
     "Browsing" to listOf("Search", "Privacy", "Sites"),
-    "Device" to listOf("Controls", "Sound and vibration"),
+    "Device" to listOf("Controls", "Sound"),
     "About" to listOf("Updates and info"),
 )
 val settingsPages = settingsGroups.flatMap { it.second }
@@ -110,25 +111,49 @@ private fun MainActivity.changed() = updateLook()
 
 @Composable
 private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
+    // read here, so a switch shows its new state at once (the page is not drawn again otherwise)
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
+    val p = LocalPal.current
     fun pick(title: String, options: List<String>, current: Int, set: (Int) -> Unit) {
         a.dialog = Dlg.Pick(title, options, current) { set(it); a.changed() }
     }
     when (name) {
         "Appearance" -> {
-            SectionTitle("Theme")
+            // as in Hearth and Cauldron: the themes as a list, the accent colours as round swatches
             val hearth = when (HearthTheme.status) {
                 HearthTheme.Status.FOUND -> "Uses Hearth's colours · own theme locked"
                 HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Hearth is not installed"
                 HearthTheme.Status.UNKNOWN -> "Looking for Hearth…"
             }
+            val locked = s.matchHearth && HearthTheme.status == HearthTheme.Status.FOUND
+            SectionTitle("Hearth")
             SettingRow("Match Hearth", hearth, toggle = s.matchHearth, focusRequester = first) { s.matchHearth = !s.matchHearth; a.changed() }
-            SettingRow("Theme", value = themeNames[s.themeIndex.coerceIn(0, 2)], enabled = !s.matchHearth) {
-                pick("Theme", themeNames, s.themeIndex) { s.themeIndex = it }
+            SectionTitle("Theme")
+            themeNames.forEachIndexed { i, t ->
+                SettingRow(t, themeSubs[i], if (s.themeIndex == i) "Selected" else null, enabled = !locked) {
+                    if (locked) a.toast("Match Hearth is on: Hearth sets the theme") else { s.themeIndex = i; a.changed() }
+                }
             }
-            SettingRow("Accent colour", value = accentNames[s.accent.coerceIn(0, accentNames.lastIndex)], enabled = !s.matchHearth) {
-                pick("Accent colour", accentNames, s.accent) { s.accent = it }
+            SectionTitle("Accent colour")
+            accentColors.chunked(5).forEachIndexed { r, row ->
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEachIndexed { c, color ->
+                        val i = r * 5 + c
+                        FocusBox({
+                            if (locked) a.toast("Match Hearth is on: Hearth sets the accent colour") else { s.accent = i; a.changed() }
+                        }, Modifier, androidx.compose.foundation.shape.CircleShape) {
+                            Box(
+                                Modifier.padding(6.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (s.accent == i) T("✓", size = 20, color = p.onAccent, weight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
+            SubLabel(accentNames[s.accent.coerceIn(0, accentNames.lastIndex)] + if (locked) " · Hearth's accent is used" else "", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), 15)
             SectionTitle("Pages")
             SettingRow("Prefer dark sites", "Asks sites for their dark design, where they have one", toggle = s.darkSites) {
                 s.darkSites = !s.darkSites; Engine.applyLook(s); a.changed()
@@ -141,10 +166,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
         }
         "Layout" -> {
             SectionTitle("Screen")
-            SettingRow("Controls layout", "Auto shows the hints with a controller and the touch bar without one", value = layoutNames[s.layoutMode.coerceIn(0, 2)], focusRequester = first) {
-                pick("Controls layout", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() }
-            }
-            SettingRow("Hide bars while scrolling", "Scrolling down gives the page the whole screen, scrolling up brings the bars back", toggle = s.hideBars) {
+            SettingRow("Hide bars while scrolling", "Scrolling down gives the page the whole screen, scrolling up brings the bars back", toggle = s.hideBars, focusRequester = first) {
                 s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
             }
             SettingRow("Button hints", "The row of buttons at the bottom", toggle = s.showHints) { s.showHints = !s.showHints; a.changed() }
@@ -164,8 +186,15 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
         }
         "Privacy" -> {
             SectionTitle("Blocking")
-            val ub = when (Engine.adBlocker) { true -> "On"; false -> "Not running"; null -> "Starting…" }
-            SettingRow("Ad blocker", "uBlock Origin, built in", value = ub, focusRequester = first) {}
+            val err = Engine.adBlockError
+            val ubSub = when {
+                err != null -> "uBlock Origin could not start: $err"
+                Engine.adBlocker == null -> "uBlock Origin, starting…"
+                else -> "uBlock Origin, built in. Blocks ads and trackers on every site"
+            }
+            SettingRow("Ad blocker", ubSub, toggle = s.adBlock && err == null, enabled = err == null, focusRequester = first) {
+                if (err != null) a.toast("uBlock Origin is not running") else { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
+            }
             SettingRow("Tracking protection", "Firefox's protection against trackers and fingerprinting", value = protectionNames[s.protection.coerceIn(0, 1)]) {
                 pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) }
             }
@@ -192,13 +221,25 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             pad.forEach { h -> SettingRow(h, "Controller to the page · press to forget", value = "On") { s.setPad(h, false); a.changed() } }
         }
         "Controls" -> {
+            // as in Hearth and Cauldron: which button confirms, and a way to learn it from a press
             SectionTitle("Buttons")
-            SettingRow("Confirm button from Hearth", if (HearthTheme.status == HearthTheme.Status.FOUND) "Uses Hearth's A/B choice · own setting locked" else "Hearth's A/B choice, once Hearth is found", toggle = s.hearthLayout, focusRequester = first) {
+            SettingRow(
+                "Controller", "Auto shows the button hints when a controller is found and touch buttons without one. Switch it on or off if Wildfire guesses wrong",
+                value = layoutNames[s.layoutMode.coerceIn(0, 2)], focusRequester = first,
+            ) { s.layoutMode = (s.layoutMode + 1) % layoutNames.size; a.updateController() }
+            val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
+            SettingRow(
+                "Button layout",
+                if (fromHearth) "Taken from Hearth · switch off Confirm button from Hearth to set it here" else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button",
+                value = if (a.look.confirmRight) "Swapped: the button labeled B confirms" else "Standard: the button labeled A confirms", enabled = !fromHearth,
+            ) {
+                if (fromHearth) a.toast("The button layout comes from Hearth") else { s.confirmRight = !s.confirmRight; a.changed() }
+            }
+            SettingRow("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", value = "Start") { a.dialog = Dlg.LearnConfirm }
+            SettingRow("Confirm button from Hearth", if (HearthTheme.status == HearthTheme.Status.FOUND) "Uses Hearth's button layout" else "Hearth's button layout, once Hearth is found", toggle = s.hearthLayout) {
                 s.hearthLayout = !s.hearthLayout; a.changed()
             }
-            SettingRow("Confirm button", "The other one goes back. B (right) is the Nintendo layout", value = if (a.look.confirmRight) "B (right)" else "A (bottom)", enabled = !s.hearthLayout) {
-                s.confirmRight = !s.confirmRight; a.changed()
-            }
+            SettingRow("Vibration", "A short tick when the focus moves", toggle = s.haptics) { s.haptics = !s.haptics; a.changed() }
             SectionTitle("Pointer")
             SettingRow("D-pad cursor", "Hold L1 or R1 · Auto turns it on without sticks", value = cursorModeNames[s.cursorMode.coerceIn(0, 2)]) {
                 pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }
@@ -210,7 +251,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
                 pick("Scroll speed", speedNames, s.scrollSpeed) { s.scrollSpeed = it }
             }
         }
-        "Sound and vibration" -> {
+        "Sound" -> {
             SectionTitle("Sound")
             SettingRow("UI sounds", "The same sounds as Hearth, at the system's volume for touch sounds", toggle = s.sounds, focusRequester = first) {
                 s.sounds = !s.sounds; Sounds.enabled = s.sounds; a.changed()
@@ -218,8 +259,6 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             SettingRow("Sound style", value = soundNames[s.soundStyle.coerceIn(0, 2)], enabled = s.sounds) {
                 pick("Sound style", soundNames, s.soundStyle) { s.soundStyle = it; Sounds.style = it; Sounds.select() }
             }
-            SectionTitle("Vibration")
-            SettingRow("Vibrate when moving", "A short tick when the focus moves", toggle = s.haptics) { s.haptics = !s.haptics; a.changed() }
         }
         "Updates and info" -> {
             SectionTitle("Wildfire")

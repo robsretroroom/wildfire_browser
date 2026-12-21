@@ -187,6 +187,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (prefs.themeIndex == 3) updateLook()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
@@ -461,8 +466,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val code = when (key.uppercase()) {
             "A" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
             "B" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-            "X" -> KeyEvent.KEYCODE_BUTTON_X
-            "Y" -> KeyEvent.KEYCODE_BUTTON_Y
+            "X" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
+            "Y" -> if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
             "L1" -> KeyEvent.KEYCODE_BUTTON_L1
             "R1" -> KeyEvent.KEYCODE_BUTTON_R1
             "L2" -> KeyEvent.KEYCODE_BUTTON_L2
@@ -671,7 +676,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
-        val code = ev.keyCode
+        // while "Press the confirm button" is open, the next A or B press decides the layout, as in Hearth
+        if (dialog is Dlg.LearnConfirm && (ev.keyCode == KeyEvent.KEYCODE_BUTTON_A || ev.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
+            if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
+                val swapped = ev.keyCode == KeyEvent.KEYCODE_BUTTON_B
+                prefs.confirmRight = swapped
+                prefs.hearthLayout = false
+                dialog = null
+                updateLook()
+                toast(if (swapped) "Confirm set to the right button (Nintendo layout)" else "Confirm set to the bottom button (Xbox layout)")
+            }
+            return true
+        }
+        // the swapped layout swaps X and Y too, as in Hearth
+        val code = when {
+            !look.confirmRight -> ev.keyCode
+            ev.keyCode == KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
+            ev.keyCode == KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
+            else -> ev.keyCode
+        }
         val down = ev.action == KeyEvent.ACTION_DOWN
         val first = down && ev.repeatCount == 0
         val confirm = if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A

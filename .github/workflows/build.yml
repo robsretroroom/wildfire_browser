@@ -29,7 +29,8 @@ jobs:
         with:
           gradle-version: "9.5.0"
 
-      # uBlock Origin's latest Firefox release goes into the app unchanged. Without it the app still builds, with Firefox's tracking protection only.
+      # uBlock Origin's latest signed Firefox release goes into the app unchanged, as one file. Wildfire installs it on first start the
+      # way Firefox installs an add-on (as a built-in extension it is refused). Without it the app still builds, with Firefox's tracking protection only.
       - name: Put uBlock Origin into the app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,9 +40,11 @@ jobs:
           if gh release download --repo gorhill/uBlock --pattern '*.firefox.signed.xpi' --dir ubo || gh release download --repo gorhill/uBlock --pattern '*.firefox.xpi' --dir ubo; then
             XPI=$(ls ubo/*.xpi | head -1)
             echo "uBlock Origin: $XPI"
-            mkdir -p app/src/main/assets/extensions/ublock
-            unzip -q -o "$XPI" -d app/src/main/assets/extensions/ublock
-            grep -o '"version": *"[^"]*"' app/src/main/assets/extensions/ublock/manifest.json || true
+            mkdir -p app/src/main/assets/extensions
+            cp "$XPI" app/src/main/assets/extensions/ublock.xpi
+            VER=$(unzip -p "$XPI" manifest.json | grep -o '"version": *"[^"]*"' | head -1 | grep -o '[0-9][0-9.]*' || true)
+            echo "$VER" > app/src/main/assets/extensions/ublock.version
+            echo "::notice::uBlock Origin $VER is in the app"
           else
             echo "::warning::uBlock Origin could not be downloaded; this build has no ad blocker"
           fi

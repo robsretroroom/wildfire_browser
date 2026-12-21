@@ -28,7 +28,7 @@ val suggestUrls = listOf(
 
 val speedNames = listOf("Slow", "Normal", "Fast")
 /** How Wildfire is used: Auto follows the last input, as Hearth does. */
-val layoutNames = listOf("Auto", "Controller", "Touch")
+val layoutNames = listOf("Auto", "On", "Off")
 val soundNames = listOf("Ember wood", "Hearth glow", "Chime")
 val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
@@ -37,6 +37,7 @@ val protectionNames = listOf("Standard", "Strict")
 
 /** Wildfire's own settings. */
 class Prefs(ctx: Context) {
+    private val app: Context = ctx.applicationContext
     private val p: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire", Context.MODE_PRIVATE)
 
     // Look
@@ -70,6 +71,10 @@ class Prefs(ctx: Context) {
     // Privacy
     var protection by int("protection", 1)
     var clearOnExit by bool("clearOnExit", false)
+
+    // Privacy
+    /** uBlock Origin on or off. */
+    var adBlock by bool("adBlock", true)
 
     // Search
     var search by int("search", 0)
@@ -110,7 +115,10 @@ class Prefs(ctx: Context) {
         set(v) { p.edit().putString("bookmarks", v.joinToString("\n") { "${it.title.replace('\t', ' ').replace('\n', ' ')}\t${it.url}" }).apply() }
 
     var theme: ThemeMode
-        get() = ThemeMode.entries.getOrElse(themeIndex) { ThemeMode.DARK }
+        get() = if (themeIndex == 3) {
+            val night = app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            if (night == android.content.res.Configuration.UI_MODE_NIGHT_YES) ThemeMode.DARK else ThemeMode.LIGHT
+        } else ThemeMode.entries.getOrElse(themeIndex) { ThemeMode.DARK }
         set(v) { themeIndex = v.ordinal }
 
     fun hostSet(list: String): Set<String> = list.lines().filter { it.isNotBlank() }.toSet()
@@ -151,6 +159,9 @@ class Prefs(ctx: Context) {
 data class Look(val pal: Pal, val confirmRight: Boolean) {
     val confirmLetter get() = if (confirmRight) "B" else "A"
     val backLetter get() = if (confirmRight) "A" else "B"
+    /** In the swapped layout X and Y swap too, as in Hearth. */
+    val xLetter get() = if (confirmRight) "Y" else "X"
+    val yLetter get() = if (confirmRight) "X" else "Y"
 }
 
 /** From Wildfire's settings alone, so it is quick; HearthTheme keeps what Hearth sent there. */

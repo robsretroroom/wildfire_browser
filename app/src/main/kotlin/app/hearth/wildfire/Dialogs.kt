@@ -71,6 +71,8 @@ sealed class Dlg {
     object Bookmarks : Dlg()
     object History : Dlg()
     object Downloads : Dlg()
+    /** Waits for the button that should confirm, as in Hearth. */
+    object LearnConfirm : Dlg()
     class Prompt(val tab: Tab, val prompt: PagePrompt) : Dlg()
 }
 
@@ -104,6 +106,7 @@ fun DialogHost(a: MainActivity) {
         is Dlg.Bookmarks -> BookmarksDialog(a)
         is Dlg.History -> HistoryDialog(a)
         is Dlg.Downloads -> DownloadsDialog(a)
+        is Dlg.LearnConfirm -> LearnConfirmDialog(a)
         is Dlg.Prompt -> PromptDialog(a, d.prompt)
     }
 }
@@ -411,6 +414,23 @@ private fun LicencesDialog(a: MainActivity) {
             }
             Spacer(Modifier.height(16.dp))
             HButton({ a.closeDialog() }, label = "Close", kind = Kind.Primary, focusRequester = close)
+        }
+    }
+}
+
+@Composable
+private fun LearnConfirmDialog(a: MainActivity) {
+    val cancel = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancel.tryFocus() }
+    DialogBox(a) {
+        Column {
+            DTitle("Press the confirm button")
+            SubLabel(
+                "Press the button on your controller that should confirm, the one labeled A on the controller. Wildfire sets the layout from what the controller reports. Close this window to cancel.",
+                size = 16,
+            )
+            Spacer(Modifier.height(18.dp))
+            HButton({ a.closeDialog() }, label = "Cancel", focusRequester = cancel)
         }
     }
 }

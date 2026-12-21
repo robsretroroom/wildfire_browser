@@ -19,6 +19,8 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebNotificationDelegate
 import org.mozilla.geckoview.WebResponse
@@ -28,12 +30,16 @@ object Engine {
     var runtime: GeckoRuntime? = null
         private set
 
-    /** uBlock Origin, put into the APK by the build (see .github/workflows/build.yml). */
+    /** uBlock Origin, put into the APK by the build as its signed release (see .github/workflows/build.yml). */
     private const val UBLOCK_ID = "uBlock0@raymondhill.net"
-    private const val UBLOCK_PATH = "resource://android/assets/extensions/ublock/"
+    private const val UBLOCK_XPI = "resource://android/assets/extensions/ublock.xpi"
+    private var ublock: WebExtension? = null
 
     /** Whether uBlock Origin is running: null while it is starting, then true or false. */
     var adBlocker by mutableStateOf<Boolean?>(null)
+        private set
+    /** Why uBlock Origin is not running, when it could not start. */
+    var adBlockError by mutableStateOf<String?>(null)
         private set
 
     fun get(ctx: Context, prefs: Prefs): GeckoRuntime {
@@ -51,7 +57,7 @@ object Engine {
             override fun onShowNotification(notification: WebNotification) { SiteNotifications.show(ctx.applicationContext, notification) }
             override fun onCloseNotification(notification: WebNotification) { SiteNotifications.close(ctx.applicationContext, notification) }
         }
-        installAdBlocker(ctx, r)
+        installAdBlocker(ctx, r, prefs)
         return r
     }
 
@@ -79,13 +85,52 @@ object Engine {
         r.settings.setFontSizeFactor(prefs.textSize / 100f)
     }
 
-    private fun installAdBlocker(ctx: Context, r: GeckoRuntime) {
-        val bundled = runCatching { ctx.assets.list("extensions/ublock")?.isNotEmpty() == true }.getOrDefault(false)
-        if (!bundled) { adBlocker = false; return }
-        r.webExtensionController.ensureBuiltIn(UBLOCK_PATH, UBLOCK_ID).accept(
-            { adBlocker = true },
-            { e -> Log.w("Wildfire", "uBlock Origin did not start", e); adBlocker = false },
-        )
+    /**
+     * Installs uBlock Origin the way Firefox installs an add-on, from its signed file in the app, once; later starts find it
+     * installed. A newer copy in a newer Wildfire replaces the older one. (As a built-in extension Firefox refuses it as invalid.)
+     */
+    private fun installAdBlocker(ctx: Context, r: GeckoRuntime, prefs: Prefs) {
+        val c = r.webExtensionController
+        c.promptDelegate = object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(
+                extension: WebExtension, permissions: Array<String>, origins: Array<String>, dataCollectionPermissions: Array<String>,
+            ): GeckoResult<WebExtension.PermissionPromptResponse>? =
+                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(extension.id == UBLOCK_ID, true, false))
+        }
+        val bundled = runCatching { ctx.assets.open("extensions/ublock.xpi").close(); true }.getOrDefault(false)
+        val want = runCatching { ctx.assets.open("extensions/ublock.version").bufferedReader().use { it.readText().trim() } }.getOrDefault("")
+        fun fail(e: Throwable?) {
+            Log.w("Wildfire", "uBlock Origin did not start", e)
+            adBlocker = false
+            adBlockError = e?.message?.removePrefix("Unexpected error: ")?.take(120) ?: "Unknown error"
+        }
+        fun install() {
+            c.install(UBLOCK_XPI).accept({ ext -> if (ext != null) ready(c, ext, prefs) else fail(null) }, { e -> fail(e) })
+        }
+        c.list().accept({ list ->
+            val have = list?.firstOrNull { it.id == UBLOCK_ID }
+            when {
+                have != null && (!bundled || want.isEmpty() || !Updater.isNewer(want, have.metaData.version)) -> ready(c, have, prefs)
+                bundled -> install()
+                else -> { adBlocker = false; adBlockError = "Not in this build" }
+            }
+        }, { e -> if (bundled) install() else fail(e) })
+    }
+
+    private fun ready(c: WebExtensionController, ext: WebExtension, prefs: Prefs) {
+        ublock = ext
+        adBlockError = null
+        if (!ext.metaData.allowedInPrivateBrowsing) c.setAllowedInPrivateBrowsing(ext, true).accept({ it?.let { e -> ublock = e } }, { })
+        val on = ext.metaData.enabled
+        if (on != prefs.adBlock) setAdBlock(prefs.adBlock) else adBlocker = on
+    }
+
+    /** Turns uBlock Origin on or off, as Firefox's add-on switch does. */
+    fun setAdBlock(on: Boolean) {
+        val c = runtime?.webExtensionController ?: return
+        val ext = ublock ?: return
+        val r = if (on) c.enable(ext, WebExtensionController.EnableSource.USER) else c.disable(ext, WebExtensionController.EnableSource.USER)
+        r.accept({ e -> if (e != null) ublock = e; adBlocker = on }, { e -> Log.w("Wildfire", "uBlock Origin switch failed", e); adBlockError = e?.message?.take(120) })
     }
 
     /** Cookies, site data, cache and history: everything a site could remember. */

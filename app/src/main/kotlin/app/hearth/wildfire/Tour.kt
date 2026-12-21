@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,11 +39,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.min
 
 /** Marks a part of the screen that the tour can point at. */
@@ -77,30 +80,43 @@ fun TourOverlay(a: MainActivity) {
     val next = remember { FocusRequester() }
     LaunchedEffect(i) { next.tryFocus() }
     a.tourBack = { if (i > 0) i-- else a.endTour() }
-    val ring: Rect? = step.target?.let { a.tourRects[it] }
+    // the targets are measured from the window's corner, the overlay may start lower (below the camera)
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val ring: Rect? = step.target?.let { a.tourRects[it] }?.translate(-origin)
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.clickable(remember { MutableInteractionSource() }, indication = null) {}) {
         val pad = with(density) { 6.dp.toPx() }
+        val edge = with(density) { 4.dp.toPx() }
+        val screenW = with(density) { maxWidth.toPx() }
+        val screenH = with(density) { maxHeight.toPx() }
+        // the ring always fits on the screen, so all of it shows, also around something as wide as the page
+        val box: Rect? = ring?.let {
+            Rect(
+                (it.left - pad).coerceAtLeast(edge), (it.top - pad).coerceAtLeast(edge),
+                (it.right + pad).coerceAtMost(screenW - edge), (it.bottom + pad).coerceAtMost(screenH - edge),
+            )
+        }
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             drawRect(Color.Black.copy(alpha = 0.74f))
-            if (ring != null) {
-                val r = Rect(ring.left - pad, ring.top - pad, ring.right + pad, ring.bottom + pad)
-                val corner = CornerRadius(minOf(r.height / 2f, 24.dp.toPx()))
-                drawRoundRect(Color.Transparent, Offset(r.left, r.top), Size(r.width, r.height), corner, blendMode = BlendMode.Clear)
-                drawRoundRect(p.accent, Offset(r.left, r.top), Size(r.width, r.height), corner, style = Stroke(2.dp.toPx()))
+            if (box != null) {
+                val corner = CornerRadius(minOf(box.height / 2f, 22.dp.toPx()))
+                drawRoundRect(Color.Transparent, Offset(box.left, box.top), Size(box.width, box.height), corner, blendMode = BlendMode.Clear)
+                drawRoundRect(p.accent, Offset(box.left, box.top), Size(box.width, box.height), corner, style = Stroke(2.dp.toPx()))
             }
         }
         val w = min(360.dp, maxWidth - 24.dp)
-        val ringTop = ring?.let { with(density) { it.top.toDp() } }
-        val ringBottom = ring?.let { with(density) { it.bottom.toDp() } }
-        val below = ring != null && ringBottom!! < maxHeight * 0.5f
+        val cardH = 250.dp
+        val top = box?.let { with(density) { it.top.toDp() } }
+        val bottom = box?.let { with(density) { it.bottom.toDp() } }
+        // the card never covers what it explains: below it, else above it, else (a target as big as the page) low inside it
         val y = when {
-            ring == null -> (maxHeight - 260.dp) / 2
-            below -> ringBottom!! + 16.dp
-            else -> (ringTop!! - 276.dp).coerceAtLeast(12.dp)
+            box == null -> (maxHeight - cardH) / 2
+            bottom!! + 16.dp + cardH <= maxHeight -> bottom + 16.dp
+            top!! - 16.dp - cardH >= 0.dp -> top - 16.dp - cardH
+            else -> (bottom - cardH - 24.dp).coerceAtLeast(12.dp)
         }
         Column(
-            Modifier.offset(x = (maxWidth - w) / 2, y = y.coerceAtLeast(12.dp)).width(w)
+            Modifier.offset(x = (maxWidth - w) / 2, y = y.coerceIn(12.dp, (maxHeight - cardH).coerceAtLeast(12.dp))).width(w)
                 .lift(24.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(p.surface).solid().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

@@ -334,7 +334,7 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, si
             Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 keys.forEachIndexed { i, part ->
                     if (i > 0) Spacer(Modifier.width(4.dp))
-                    val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; else -> part }
+                    val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part }
                     HintKey(part, shown)
                 }
                 if (v.isNotEmpty()) {

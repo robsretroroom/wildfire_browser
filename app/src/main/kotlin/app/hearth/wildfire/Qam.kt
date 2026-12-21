@@ -270,9 +270,9 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
             a.requestedOrientation = if (locked) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_LOCKED
             tick++
         }
-        Tile(Icons.theme, "Theme", if (a.prefs.matchHearth) "From Hearth" else themeNames[a.prefs.themeIndex.coerceIn(0, 2)], false, Modifier.weight(1f)) {
+        Tile(Icons.theme, "Theme", if (a.prefs.matchHearth) "From Hearth" else themeNames[a.prefs.themeIndex.coerceIn(0, 3)], false, Modifier.weight(1f)) {
             if (a.prefs.matchHearth) a.toast("Match Hearth is on: Hearth sets the theme")
-            else { a.prefs.themeIndex = (a.prefs.themeIndex + 1) % 3; a.updateLook() }
+            else { a.prefs.themeIndex = (a.prefs.themeIndex + 1) % themeNames.size; a.updateLook() }
         }
         val awake = a.keepAwake
         Tile(Icons.eye, "Keep awake", if (awake) "On" else "Off", awake, Modifier.weight(1f)) {

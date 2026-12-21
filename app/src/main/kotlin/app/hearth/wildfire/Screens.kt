@@ -98,7 +98,8 @@ fun BrowserScreen(a: MainActivity) {
     val full = tab?.fullscreen == true || a.pip
     Box(
         Modifier.fillMaxSize().background(p.bg)
-            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).imePadding()),
+            // keep clear of the camera: upright the bars start below it, sideways they start beside it
+            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout).imePadding()),
     ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
@@ -311,6 +312,7 @@ private fun TouchBar(a: MainActivity, tab: Tab?) {
 
 @Composable
 private fun StartPage(a: MainActivity) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val p = LocalPal.current
     val compact = LocalCompact.current
     val first = remember { FocusRequester() }
@@ -414,7 +416,9 @@ private fun TabsPanel(a: MainActivity) {
                     list.forEach { t -> TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.width(170.dp), sideways = false) }
                 }
             }
-            HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "L1/R1" to "Private", "B" to "Hide"), side = 0.dp)
+            // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
+            val other = if (a.tabsPrivate) ("L1" to "Normal tabs") else ("R1" to "Private tabs")
+            HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
             if (compact && !a.controller) Spacer(Modifier.height(12.dp))
         }
     }
