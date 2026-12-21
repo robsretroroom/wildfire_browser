@@ -20,8 +20,8 @@ android {
         applicationId = "app.hearth.wildfire"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta1"
+        versionCode = (System.getenv("VERSION_CODE") ?: "2").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta2"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
         // arm64 only: handhelds and phones of the last years. One engine copy keeps the APK around 40 MB.
@@ -66,8 +66,9 @@ android {
     }
 
     packaging {
-        // GeckoView's native libraries stay uncompressed in the APK, so Android can load them in place
-        jniLibs { useLegacyPackaging = false }
+        // Firefox's engine is compressed in the APK: about 45 MB to download instead of 200 MB.
+        // Android unpacks it once when installing.
+        jniLibs { useLegacyPackaging = true }
     }
 }
 

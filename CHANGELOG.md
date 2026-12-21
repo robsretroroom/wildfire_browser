@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta2
+
+- The download is about 45 MB instead of 200 MB: Firefox's engine is now compressed in the APK.
+
 ## 0.1.0-beta1
 
 The first build of Wildfire.
