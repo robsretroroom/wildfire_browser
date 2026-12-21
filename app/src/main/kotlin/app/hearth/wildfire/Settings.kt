@@ -289,6 +289,10 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             }
             SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
             SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
+            SectionTitle("Diagnostics")
+            SettingRow("Diagnostic line", "Shows each button press at the bottom of the screen, and where it went", toggle = s.diag) {
+                s.diag = !s.diag; a.changed()
+            }
             SectionTitle("Backup")
             SettingRow("Back up now", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device") { a.backupNow() }
             SettingRow("Restore a backup", "Picks a backup file. Its bookmarks are added, its settings replace these", chevron = true) { a.restoreBackup() }

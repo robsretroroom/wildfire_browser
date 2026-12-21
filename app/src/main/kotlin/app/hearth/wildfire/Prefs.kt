@@ -105,6 +105,8 @@ class Prefs(ctx: Context) {
     var savePasswords by bool("savePasswords", true)
     /** Zoom any site, also those that turn zooming off (as Firefox's "Zoom on all websites"). */
     var zoomEverywhere by bool("zoomEverywhere", true)
+    /** A line at the bottom that shows each button press and where it went, to find controller problems. */
+    var diag by bool("diag", true)
     /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
     var downloads by str("downloads", "")
 

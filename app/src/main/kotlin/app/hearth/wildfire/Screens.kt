@@ -188,6 +188,7 @@ fun BrowserScreen(a: MainActivity) {
         DialogHost(a)
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
+        if (a.prefs.diag) DiagLine(a)
 
         a.message?.let { m ->
             Box(
@@ -607,5 +608,16 @@ private fun FindBar(a: MainActivity) {
         HButton({ tab.session.finder.find(null, GeckoSession.FINDER_FIND_BACKWARDS).accept({ show(it) }, { }) }, icon = Icons.up)
         HButton({ tab.session.finder.find(null, 0).accept({ show(it) }, { }) }, icon = Icons.down)
         HButton({ a.closeFind() }, icon = Icons.close)
+    }
+}
+
+
+/** The diagnostic line at the very bottom: the last button press and where it went. Settings › Updates and info turns it off. */
+@Composable
+private fun DiagLine(a: MainActivity) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            T(a.diagLine, size = 11, color = Color(0xFFFFE08A), maxLines = 3)
+        }
     }
 }

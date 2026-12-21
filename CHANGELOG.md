@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta8
+
+- A diagnostic line at the bottom of the screen shows each button press, where it came from, which part of Wildfire handled it and what had the focus, to find out why the D-pad does not move through Wildfire's own screens on the Retroid Pocket. On by default; Settings › Updates and info › Diagnostic line turns it off.
+
 ## 0.1.0-beta7
 
 - The D-pad and the left stick work again on the start page, in the setup, the tour, the quick menu, the tab panel, Settings and every dialog. On some handhelds (the Retroid Pocket) Android gave those presses to the page underneath, where they were lost; Wildfire now moves the focus itself.

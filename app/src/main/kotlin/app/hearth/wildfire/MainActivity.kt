@@ -838,7 +838,45 @@ class MainActivity : ComponentActivity(), Browser.Events {
         super.dispatchKeyEvent(translated(ev, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP))
     }
 
+    /** The diagnostic line: the last button press, where it went and what had the focus. */
+    var diagLine by mutableStateOf("Diagnostic line: press a button")
+    private var diagMove = ""
+    private var diagHat = false
+
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (!prefs.diag) return handleKey(ev)
+        val branch = when {
+            splash -> "splash"
+            padActive() -> "page (controller to the page)"
+            touring -> "tour"
+            dialog != null -> "dialog " + dialog!!::class.simpleName
+            setup -> "setup"
+            overlay != Overlay.NONE -> "panel " + overlay.name.lowercase()
+            findOpen -> "find bar"
+            browser.tab?.isStart != false -> "start page"
+            else -> "page"
+        }
+        diagMove = ""
+        val hat = diagHat
+        diagHat = false
+        val r = handleKey(ev)
+        if (ev.action == KeyEvent.ACTION_DOWN) {
+            val d = ev.device
+            val from = when {
+                hat -> "hat (D-pad as axes)"
+                d == null -> "no device"
+                else -> d.name + " src=0x" + Integer.toHexString(ev.source)
+            }
+            val focus = currentFocus?.javaClass?.simpleName ?: "none"
+            diagLine = KeyEvent.keyCodeToString(ev.keyCode).removePrefix("KEYCODE_") + " from " + from + " · " + branch +
+                " · handled=" + r + (if (diagMove.isNotEmpty()) " · move=$diagMove" else "") +
+                " · view focus=" + focus + " · compose has focus=" + (composeView?.hasFocus() ?: false) +
+                " · page view has focus=" + (geckoView?.hasFocus() ?: false)
+        }
+        return r
+    }
+
+    private fun handleKey(ev: KeyEvent): Boolean {
         // while "Press the confirm button" is open, the next A or B press decides the layout, as in Hearth
         if (dialog is Dlg.LearnConfirm && (ev.keyCode == KeyEvent.KEYCODE_BUTTON_A || ev.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
@@ -986,9 +1024,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
         composeView?.let { if (!it.hasFocus()) it.requestFocus() }
-        if (!runCatching { fm.moveFocus(dir) }.getOrDefault(false)) {
+        val moved = runCatching { fm.moveFocus(dir) }
+        diagMove = moved.exceptionOrNull()?.let { "error " + it.javaClass.simpleName } ?: if (moved.getOrDefault(false)) "yes" else "no"
+        if (!moved.getOrDefault(false)) {
             // nothing had the focus yet: the first item takes it, as a first D-pad press does in Hearth
-            runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }
+            val entered = runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)
+            diagMove += if (entered) ", enter=yes" else ", enter=no"
         }
         return true
     }
@@ -1143,6 +1184,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun hatKey(v: Int, neg: Int, pos: Int, down: Boolean) {
         if (v == 0) return
+        diagHat = true
         val now = SystemClock.uptimeMillis()
         dispatchKeyEvent(KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, if (v < 0) neg else pos, 0))
     }
