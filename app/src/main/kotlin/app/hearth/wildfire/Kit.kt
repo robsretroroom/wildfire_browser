@@ -496,15 +496,13 @@ object LastFocus {
 fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean = { true }): Modifier {
     val fr = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
-    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(key) {
         kotlinx.coroutines.delay(60)
         var tries = 0
         while (tries < 30) {
-            if (!has && active()) {
-                runCatching { fm.clearFocus(true) }
-                fr.tryFocus()
-            }
+            // unlike Hearth, no clearFocus first: in Wildfire that hands Android's focus to the page view (GeckoView), which then
+            // swallows the D-pad. Asking for the focus moves it anyway.
+            if (!has && active()) fr.tryFocus()
             tries++
             kotlinx.coroutines.delay(if (tries < 8) 80 else 200)
         }

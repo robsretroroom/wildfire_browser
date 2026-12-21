@@ -872,6 +872,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
             return super.dispatchKeyEvent(ev)
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
+        // off a page (start page, setup, panels, dialogs) the D-pad belongs to Wildfire's own screen: if the page view still holds
+        // Android's focus, it would swallow the D-pad, so it lets go and the screen takes the focus back
+        if (isDpad && !onPage && geckoView?.hasFocus() == true) {
+            geckoView?.clearFocus()
+            window.decorView.findViewById<android.view.View>(android.R.id.content)?.let { root ->
+                (root as? android.view.ViewGroup)?.getChildAt(0)?.requestFocus()
+            }
+        }
         // the logo animation: any button skips it
         if (splash) { if (first) endSplash(); return true }
         if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
