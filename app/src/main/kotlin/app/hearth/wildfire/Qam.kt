@@ -281,7 +281,7 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val wifi = wifiState(ctx)
         Tile(Icons.wifi, "Wi-Fi", wifi ?: "Off", wifi != null, Modifier.weight(1f)) {
-            a.startSafe(if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS))
+            a.startSafe(Intent(Settings.Panel.ACTION_WIFI))
         }
         val bt = bluetoothOn(ctx)
         Tile(Icons.bluetooth, "Bluetooth", if (bt) "On" else "Off", bt, Modifier.weight(1f)) { a.startSafe(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
@@ -403,7 +403,7 @@ private fun BatteryCard(ctx: Context) {
     val level = batteryLevel(ctx)
     val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
     val charging = bm?.isCharging == true
-    val left = if (charging && Build.VERSION.SDK_INT >= 28) bm?.computeChargeTimeRemaining() ?: -1L else -1L
+    val left = if (charging) bm?.computeChargeTimeRemaining() ?: -1L else -1L
     val text = when {
         !charging -> "On battery"
         left > 0 -> "Charging · full in ${(left / 60000).coerceAtLeast(1)} min"

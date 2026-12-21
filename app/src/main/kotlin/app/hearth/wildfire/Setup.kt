@@ -186,7 +186,7 @@ private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.h
     runCatching { packageManager.getPackageInfo(it, 0) }.isSuccess
 }
 
-private fun MainActivity.isDefaultBrowser(): Boolean = Build.VERSION.SDK_INT >= 29 &&
+private fun MainActivity.isDefaultBrowser(): Boolean =
     runCatching { getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_BROWSER) == true }.getOrDefault(false)
 
 /**

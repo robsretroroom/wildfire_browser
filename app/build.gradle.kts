@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "app.hearth.wildfire"
-        minSdk = 26
+        minSdk = 31
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "7").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta7"

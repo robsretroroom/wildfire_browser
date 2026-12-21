@@ -473,7 +473,7 @@ private fun PasswordsDialog(a: MainActivity) {
                     RemovableRow(l.host, l.username.ifEmpty { "(no name)" }, {
                         val cm = a.getSystemService(android.content.ClipboardManager::class.java)
                         val clip = android.content.ClipData.newPlainText("Password", l.password)
-                        if (android.os.Build.VERSION.SDK_INT >= 24) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                         cm?.setPrimaryClip(clip)
                         a.toast("Password for ${l.host} copied")
                     }, { Passwords.remove(l) }, if (i == 0) first else null) {

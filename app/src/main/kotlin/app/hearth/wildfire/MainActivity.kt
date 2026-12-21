@@ -193,9 +193,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         Crash.install(this)
         instance = this
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= 28) {
-            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        }
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         hideSystemBars()
         prefs = Prefs(this)
         Sounds.init(this)
@@ -261,7 +259,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** A video in full screen goes on in a small window when leaving Wildfire. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (prefs.pip && browser.tab?.fullscreen == true && Build.VERSION.SDK_INT >= 26) {
+        if (prefs.pip && browser.tab?.fullscreen == true) {
             runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
         }
     }
@@ -407,7 +405,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         settingsVersion++
     }
 
-    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) backupNow() else toast("Without storage access the backup cannot be saved") }
     private val pickBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@registerForActivityResult
         val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
@@ -424,9 +421,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Saves bookmarks and settings to Documents/Hearth/Wildfire. */
     fun backupNow() {
-        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE); return
-        }
         runCatching { Backup.write(this, prefs) }
             .onSuccess { toast("Saved to ${Backup.FOLDER}: $it") }
             .onFailure { toast("The backup could not be saved: " + (it.message?.take(60) ?: "")) }
@@ -435,7 +429,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Android's file picker, opened in Documents/Hearth/Wildfire. */
     fun restoreBackup() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
+        i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
         runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here") }
     }
 

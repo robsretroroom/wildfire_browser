@@ -470,7 +470,7 @@ object Rumble {
             for (id in android.view.InputDevice.getDeviceIds()) {
                 val d = android.view.InputDevice.getDevice(id) ?: continue
                 if (d.isVirtual || d.sources and android.view.InputDevice.SOURCE_GAMEPAD != android.view.InputDevice.SOURCE_GAMEPAD) continue
-                val v: android.os.Vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") d.vibrator
+                val v: android.os.Vibrator = d.vibratorManager.defaultVibrator
                 if (!v.hasVibrator()) continue
                 v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength.coerceIn(1, 255)))
             }

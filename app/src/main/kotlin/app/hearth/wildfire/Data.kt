@@ -169,24 +169,14 @@ object Downloads {
         io.execute {
             var uri: Uri? = null
             try {
-                val out: java.io.OutputStream
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val cv = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val target = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no place to save")
-                    uri = target
-                    out = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
-                } else {
-                    val dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir
-                    var f = File(dir, name)
-                    var n = 1
-                    while (f.exists()) { f = File(dir, name.substringBeforeLast('.') + " ($n)" + (if (name.contains('.')) "." + name.substringAfterLast('.') else "")); n++ }
-                    uri = FileProvider.getUriForFile(app, app.packageName + ".files", f)
-                    out = FileOutputStream(f)
+                val cv = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
+                val target = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no place to save")
+                uri = target
+                val out: java.io.OutputStream = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
                 var count = 0L
                 var last = 0L
                 body.use { input ->
@@ -203,7 +193,7 @@ object Downloads {
                     }
                 }
                 val written = uri
-                if (Build.VERSION.SDK_INT >= 29 && written != null) {
+                if (written != null) {
                     app.contentResolver.update(written, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
                 }
                 val c = count
@@ -216,7 +206,7 @@ object Downloads {
                 }
             } catch (e: Exception) {
                 val failed = uri
-                runCatching { if (Build.VERSION.SDK_INT >= 29 && failed != null) app.contentResolver.delete(failed, null, null) }
+                runCatching { if (failed != null) app.contentResolver.delete(failed, null, null) }
                 main.post { d.state = DState.FAILED }
             }
         }
@@ -320,7 +310,7 @@ object Updater {
     fun install(ctx: Context, say: (String) -> Unit) {
         val url = apkUrl ?: return say("No download found: opening the release page")
         if (progress >= 0) return say("The update is already downloading")
-        if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
+        if (!ctx.packageManager.canRequestPackageInstalls()) {
             say("Allow Wildfire to install updates, then press Install again")
             runCatching {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -435,7 +425,7 @@ object SiteNotifications {
     fun show(ctx: Context, n: WebNotification) {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Notifications of websites", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Notifications of websites", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

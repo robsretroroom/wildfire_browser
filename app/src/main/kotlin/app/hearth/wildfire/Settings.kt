@@ -304,12 +304,10 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
 
 /** Asks Android to make Wildfire the browser for links. */
 fun MainActivity.askDefaultBrowser() {
-    if (Build.VERSION.SDK_INT >= 29) {
-        val rm = getSystemService(RoleManager::class.java)
-        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
-            if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) { toast("Wildfire is already the default browser"); return }
-            @Suppress("DEPRECATION") runCatching { startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 7) }.onSuccess { return }
-        }
+    val rm = getSystemService(RoleManager::class.java)
+    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+        if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) { toast("Wildfire is already the default browser"); return }
+        @Suppress("DEPRECATION") runCatching { startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 7) }.onSuccess { return }
     }
     startSafe(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
 }

@@ -11,14 +11,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- notifications of sites you allow -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- the quick settings: Do not disturb, Bluetooth on Android 11 and older -->
+    <!-- the quick settings: Do not disturb -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <!-- only when you press Install in Settings › Updates: Android's installer then asks once more -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Android 8 and 9 only: the backup in Documents/Hearth/Wildfire. Newer Android needs no permission for it -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
