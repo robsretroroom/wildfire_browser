@@ -16,9 +16,6 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
-    // The NDK strips the debug symbols from Firefox's engine. The build uses the one on GitHub's machine (NDK_VERSION, set by the workflow).
-    System.getenv("NDK_VERSION")?.let { ndkVersion = it }
-
     defaultConfig {
         applicationId = "app.hearth.wildfire"
         minSdk = 26
@@ -27,7 +24,7 @@ android {
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0-beta2"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
-        // arm64 only: handhelds and phones of the last years. One engine copy keeps the APK around 40 MB.
+        // arm64 only: handhelds and phones of the last years. One copy of the engine keeps the APK around 100 MB.
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -69,7 +66,7 @@ android {
     }
 
     packaging {
-        // Firefox's engine is compressed in the APK: about 45 MB to download instead of 200 MB.
+        // Firefox's engine is compressed in the APK: about 100 MB to download instead of 200 MB.
         // Android unpacks it once when installing.
         jniLibs { useLegacyPackaging = true }
     }

@@ -43,7 +43,7 @@ Downloads, history, find in page, reader view, lists where several entries can b
 
 ## Building
 
-Every push to `main` builds the APK on GitHub (see `.github/workflows/build.yml`). The build puts uBlock Origin's latest Firefox release into the app. Builds are arm64 only, about 40 MB.
+Every push to `main` builds the APK on GitHub (see `.github/workflows/build.yml`). The build puts uBlock Origin's latest Firefox release into the app. Builds are arm64 only. The APK is about 100 MB, nearly all of it Firefox's engine, about the same as Firefox Focus.
 
 Firefox's engine comes as a ready-made library, so the build takes minutes. To move to a new Firefox version, raise `geckoviewVersion` in `app/build.gradle.kts`.
 

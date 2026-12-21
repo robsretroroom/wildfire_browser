@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta2
 
-- The download is about 45 MB instead of 200 MB: Firefox's engine is now compressed in the APK.
+- The download is about 100 MB instead of 200 MB: Firefox's engine is now compressed in the APK.
 
 ## 0.1.0-beta1
 

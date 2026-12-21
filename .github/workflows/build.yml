@@ -24,11 +24,6 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          # the NDK already on the machine, used to strip the debug symbols from Firefox's engine
-          if [ -n "$ANDROID_NDK_LATEST_HOME" ]; then
-            echo "NDK_VERSION=$(basename "$ANDROID_NDK_LATEST_HOME")" >> "$GITHUB_ENV"
-            echo "::notice::NDK $(basename "$ANDROID_NDK_LATEST_HOME")"
-          fi
 
       - uses: gradle/actions/setup-gradle@v4
         with:
