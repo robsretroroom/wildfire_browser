@@ -5,8 +5,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- scaled into the safe zone that every icon shape keeps -->
-    <group android:pivotX="54" android:pivotY="56" android:scaleX="0.74" android:scaleY="0.74">
+    <!-- scaled into the safe zone that every icon shape keeps, the circle included -->
+    <group android:pivotX="54" android:pivotY="56" android:scaleX="0.64" android:scaleY="0.64">
         <path android:fillColor="#2A1E16" android:pathData="M 26.07,60.52 A 27.93,27.93 0 1,0 81.93,60.52 A 27.93,27.93 0 1,0 26.07,60.52 Z" />
         <path android:fillColor="#FF7A45" android:pathData="M 34.26,81.00 L 37.61,58.28 Q 39.10,62.01 43.57,63.50 Q 40.59,43.39 60.89,31.10 Q 59.59,38.54 63.31,43.01 Q 66.66,46.74 71.13,43.01 Q 72.25,53.44 77.83,59.77 L 67.41,81.00 Z" />
         <path android:fillColor="#FFB454" android:pathData="M 42.46,67.97 L 44.13,56.61 Q 44.88,58.47 47.11,59.21 Q 45.62,49.16 55.77,43.01 Q 55.12,46.74 56.98,48.97 Q 58.66,50.83 60.89,48.97 Q 61.45,54.19 64.24,57.35 L 59.03,67.97 Z" />
