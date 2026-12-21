@@ -207,7 +207,6 @@ fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modif
  * gets a ring in the text colour.
  */
 @OptIn(ExperimentalFoundationApi::class)
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FocusBox(
     onClick: () -> Unit,
