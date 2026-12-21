@@ -430,7 +430,7 @@ private fun NotifRow(a: MainActivity, n: NItem, focus: FocusRequester?) {
         BoxWithConstraints(Modifier.weight(1f)) {
             val width = constraints.maxWidth.toFloat()
             FocusBox(
-                { Notifs.open(n); a.close() },
+                { if (!Notifs.open(a, n)) a.toast("${n.app} could not be opened"); a.close() },
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).offset { IntOffset(drag.roundToInt(), 0) }
                     .pointerInput(n.key) {
                         detectHorizontalDragGestures(

@@ -811,7 +811,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         when (overlay) {
             Overlay.TABS -> when (code) {
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first) focusedTab?.let { browser.close(it) }; return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first) removeFocused?.invoke(); return true }
                 KeyEvent.KEYCODE_BUTTON_Y -> { if (first) newTab(tabsPrivate); return true }
                 KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) tabsPrivate = false; return true }
                 KeyEvent.KEYCODE_BUTTON_R1 -> { if (first) tabsPrivate = true; return true }

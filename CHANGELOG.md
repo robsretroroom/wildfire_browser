@@ -5,7 +5,8 @@
 - The ad blocker works: uBlock Origin is now installed like a Firefox add-on (Firefox refused it as a built-in one), and Settings › Privacy can switch it on and off.
 - Upright, the bars start below the camera instead of under it.
 - The tour's rings always fit on the screen, and its card no longer covers what it points at.
-- Each tab's X is a stop of its own for the controller: right from a card goes to its X, A there closes the tab. Holding A on a card no longer closes it.
+- Closing tabs with the controller: on a handheld the X sits under each tab, so left and right go tab to tab in one step and down reaches the X; on a phone the X stays in the card's corner. After closing, the next tab gets the focus. Holding A on a tab no longer closes it.
+- Touching or pressing a notification in the quick menu opens its app again (Android 14 and newer had blocked it).
 - The tab panel shows only the shoulder button that leads to the other list: R1 for private tabs, L1 back to normal ones.
 - Theme and accent colour are chosen as in Hearth and Cauldron: the themes as a list (with Follow system), the accent colours as round swatches.
 - Switches and choices in Settings show their new state at once.

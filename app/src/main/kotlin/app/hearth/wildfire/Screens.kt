@@ -363,12 +363,26 @@ private fun TabsPanel(a: MainActivity) {
     val compact = LocalCompact.current
     val list = a.browser.tabs.filter { it.private == a.tabsPrivate }
     val current = a.browser.tab
-    val currentFocus = remember { FocusRequester() }
+    val reqs = remember { HashMap<Tab, FocusRequester>() }
+    fun req(t: Tab) = reqs.getOrPut(t) { FocusRequester() }
     val newFocus = remember { FocusRequester() }
     // a card's X has the focus: A closes that tab
     var onX by remember { mutableStateOf(false) }
+    // after a tab closes, the card that takes its place gets the focus
+    var refocus by remember { mutableIntStateOf(-1) }
+    fun closeAt(t: Tab) {
+        refocus = list.indexOf(t)
+        a.browser.close(t)
+    }
     LaunchedEffect(a.tabsPrivate, list.size) {
-        if (current != null && current in list) currentFocus.tryFocus() else newFocus.tryFocus()
+        val target = when {
+            refocus >= 0 -> list.getOrNull(refocus.coerceAtMost(list.lastIndex))
+            current != null && current in list -> current
+            else -> null
+        }
+        refocus = -1
+        onX = false
+        if (target != null) req(target).tryFocus() else newFocus.tryFocus()
     }
     val veil = if (p.dark) Color.Black.copy(alpha = 0.55f) else p.bg.copy(alpha = 0.6f)
     Box(Modifier.fillMaxSize().background(veil).clickable(remember { MutableInteractionSource() }, indication = null) { a.close() }) {
@@ -387,7 +401,7 @@ private fun TabsPanel(a: MainActivity) {
                     Segment("Private · ${a.browser.tabs.count { it.private }}", a.tabsPrivate) { a.tabsPrivate = true }
                 }
             }
-            val cards: @Composable (Modifier) -> Unit = { m ->
+            val newCard: @Composable (Modifier) -> Unit = { m ->
                 FocusBox(
                     { a.newTab(a.tabsPrivate) }, m.height(124.dp), RoundedCornerShape(14.dp), null, newFocus,
                     onFocus = { a.focusedTab = null; onX = false; MainActivity.removeFocused = null }, contentAlignment = Alignment.Center,
@@ -400,23 +414,28 @@ private fun TabsPanel(a: MainActivity) {
                 }
             }
             if (compact) {
-                // two columns that scroll down; a card swiped sideways closes
+                // a phone: two columns that scroll down, the X in each card's corner; a card swiped sideways closes
                 val all: List<Tab?> = listOf<Tab?>(null) + list
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     all.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { t ->
-                                if (t == null) cards(Modifier.weight(1f))
-                                else TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.weight(1f), sideways = true) { onX = it }
+                                if (t == null) newCard(Modifier.weight(1f))
+                                else TabCard(a, t, t == current, req(t), Modifier.weight(1f), below = false, prev = null, next = null, onX = { onX = it }) { closeAt(t) }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             } else {
+                // a handheld: one row; left and right go card to card, down reaches the X under a card
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    cards(Modifier.width(110.dp))
-                    list.forEach { t -> TabCard(a, t, t == current, if (t == current) currentFocus else null, Modifier.width(170.dp), sideways = false) { onX = it } }
+                    newCard(Modifier.width(110.dp))
+                    list.forEachIndexed { i, t ->
+                        val prev = if (i == 0) newFocus else req(list[i - 1])
+                        val next = list.getOrNull(i + 1)?.let { req(it) }
+                        TabCard(a, t, t == current, req(t), Modifier.width(170.dp), below = true, prev = prev, next = next, onX = { onX = it }) { closeAt(t) }
+                    }
                 }
             }
             // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
@@ -438,51 +457,68 @@ private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
 /** A tab: a small picture of the page, the site's icon and title, and an X. Swiping it away closes it too. */
 @Composable
 private fun TabCard(
-    a: MainActivity, t: Tab, isCurrent: Boolean, focus: FocusRequester?, modifier: Modifier, sideways: Boolean, onX: (Boolean) -> Unit,
+    a: MainActivity, t: Tab, isCurrent: Boolean, cardFocus: FocusRequester, modifier: Modifier,
+    below: Boolean, prev: FocusRequester?, next: FocusRequester?, onX: (Boolean) -> Unit, close: () -> Unit,
 ) {
     val p = LocalPal.current
     var drag by remember(t) { mutableFloatStateOf(0f) }
-    val own = remember { FocusRequester() }
-    val cardFocus = focus ?: own
     val xFocus = remember { FocusRequester() }
     BoxWithConstraints(modifier) {
+        // a phone swipes a card sideways, a handheld row swipes it up
+        val sideways = !below
         val limit = with(LocalDensity.current) { (if (sideways) maxWidth else 124.dp).toPx() } * 0.4f
         val moved = Modifier.offset { if (sideways) IntOffset(drag.roundToInt(), 0) else IntOffset(0, drag.roundToInt()) }
-        FocusBox(
-            { a.switchTo(t) },
-            Modifier.fillMaxWidth().height(124.dp).then(moved)
-                // right from the card goes to its X, then on to the next card
-                .focusProperties { right = xFocus }
-                .pointerInput(t) {
-                    if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
-                    else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) a.browser.close(t) else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
-                },
-            RoundedCornerShape(14.dp), p.btn, cardFocus,
-            onFocus = { a.focusedTab = t; onX(false); MainActivity.removeFocused = { a.browser.close(t) } },
-            contentAlignment = Alignment.TopStart,
-        ) {
-            Column(Modifier.padding(8.dp)) {
-                Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
-                    val thumb = t.thumb
-                    if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                    else if (t.isStart) SvgIcon(Icons.flame, size = 22.dp, color = p.sub)
-                    else T(t.label.take(1).uppercase(), size = 20, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.SemiBold)
+        val focusCard: @Composable () -> Unit = {
+            FocusBox(
+                { a.switchTo(t) },
+                Modifier.fillMaxWidth().height(124.dp).then(moved)
+                    .focusProperties { if (below) down = xFocus else right = xFocus }
+                    .pointerInput(t) {
+                        if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) close() else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
+                        else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) close() else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
+                    },
+                RoundedCornerShape(14.dp), p.btn, cardFocus,
+                onFocus = { a.focusedTab = t; onX(false); MainActivity.removeFocused = close },
+                contentAlignment = Alignment.TopStart,
+            ) {
+                Column(Modifier.padding(8.dp)) {
+                    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
+                        val thumb = t.thumb
+                        if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                        else if (t.isStart) SvgIcon(Icons.flame, size = 22.dp, color = p.sub)
+                        else T(t.label.take(1).uppercase(), size = 20, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!t.isStart) { SiteIcon(host(t.url), t.label, 16.dp, tileColor(t.label.length)); Spacer(Modifier.width(6.dp)) }
+                        T(t.label, Modifier.weight(1f), 13, if (isCurrent) p.accent else p.text, FontWeight.SemiBold, 1)
+                    }
+                    T(if (t.isStart) "Start page" else host(t.url), Modifier.padding(top = 1.dp), 12, p.sub, maxLines = 1)
                 }
-                Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!t.isStart) { SiteIcon(host(t.url), t.label, 16.dp, tileColor(t.label.length)); Spacer(Modifier.width(6.dp)) }
-                    T(t.label, Modifier.weight(1f), 13, if (isCurrent) p.accent else p.text, FontWeight.SemiBold, 1)
-                }
-                T(if (t.isStart) "Start page" else host(t.url), Modifier.padding(top = 1.dp), 12, p.sub, maxLines = 1)
             }
         }
-        // the X is a stop of its own for the controller: left goes back to the card, A closes the tab
-        FocusBox(
-            { a.browser.close(t) },
-            Modifier.align(Alignment.TopEnd).padding(10.dp).then(moved).size(32.dp).focusProperties { left = cardFocus },
-            CircleShape, p.btn, xFocus, contentAlignment = Alignment.Center,
-            onFocus = { a.focusedTab = t; onX(true); MainActivity.removeFocused = { a.browser.close(t) } },
-        ) {
-            SvgIcon(Icons.close, size = 16.dp)
+        val xButton: @Composable (Modifier) -> Unit = { m ->
+            FocusBox(
+                close, m.size(if (below) 36.dp else 32.dp), CircleShape, p.btn, xFocus, contentAlignment = Alignment.Center,
+                onFocus = { a.focusedTab = t; onX(true); MainActivity.removeFocused = close },
+            ) {
+                SvgIcon(Icons.close, size = 16.dp)
+            }
+        }
+        if (below) {
+            // the X centered under the card: up goes back to it, left and right go on to the neighbouring cards
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                focusCard()
+                Spacer(Modifier.height(8.dp))
+                xButton(Modifier.focusProperties {
+                    up = cardFocus
+                    if (prev != null) left = prev
+                    if (next != null) right = next
+                })
+            }
+        } else {
+            // a phone: the X in the card's corner; right from the card reaches it, left goes back
+            focusCard()
+            xButton(Modifier.align(Alignment.TopEnd).padding(10.dp).then(moved).focusProperties { left = cardFocus })
         }
     }
 }

@@ -141,10 +141,27 @@ object Notifs {
     fun dismiss(key: String) { runCatching { service?.cancelNotification(key) } }
     fun clearAll() { items.forEach { dismiss(it.key) } }
 
-    /** Starts what the notification points to. A notification that removes itself when tapped is removed. */
-    fun open(i: NItem) {
-        runCatching { i.intent?.send() }
-        if (i.autoCancel) dismiss(i.key)
+    /**
+     * Starts what the notification points to. Since Android 14 an app may only start another app's activity this way when it
+     * says so, so Wildfire does (it is in front, the player touched the notification). Without anything to start, the app opens.
+     * A notification that removes itself when tapped is removed.
+     */
+    fun open(ctx: Context, i: NItem): Boolean {
+        val pi = i.intent
+        val sent = pi != null && runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                val opts = android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                pi.send(ctx, 0, null, null, null, null, opts.toBundle())
+            } else pi.send()
+        }.isSuccess
+        val ok = sent || runCatching {
+            val launch = ctx.packageManager.getLaunchIntentForPackage(i.pkg) ?: return@runCatching false
+            ctx.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        if (ok && i.autoCancel) dismiss(i.key)
+        return ok
     }
 }
 
