@@ -132,7 +132,7 @@ fun TourOverlay(a: MainActivity) {
                 // Wildfire's logo, as on the home screen
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null,
-                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2C211A)),
+                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1511)),
                 )
             }
             DTitle(step.title)
