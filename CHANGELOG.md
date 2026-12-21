@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0
+
+Wildfire's first release beside Hearth, Cauldron and Ember 0.2 "Kindling".
+
+- A held D-pad keeps moving: after a short pause, then faster the longer it is held (the Retroid Pocket sends its D-pad as a hat, which does not repeat by itself).
+- The diagnostic line is off for everyone, also where it was on; Settings › Updates and info › Diagnostic line turns it on.
+- A long-press menu for links, pictures, videos and sounds, in Hearth's style and usable with the controller: touch and hold, hold A on the cursor, or hold A on a link reached with the D-pad (a short press still opens it). Links: open in a new or private tab, copy, share, download, save to bookmarks. Pictures: open in a new tab, save, copy the address, share.
+- Focus rings are no longer cut off at the edges of the handheld tab row, the bookmark buttons and scrolling lists.
+- On the X under a tab card, one hint: A X Close tab.
+- The splash matches Hearth's: 5.2 seconds, the theme's background, the warm glow behind the logo, Hearth's fade timing, and the same text sizes for the name and "by Rob's Retro Room".
+- Everything from the betas: Hearth's design and focus, the quick menu, tabs, bookmarks with folders, history, downloads, saved passwords, translating pages, page zoom, uBlock Origin, backup, updates from inside the app, and the D-pad and sticks on every screen.
+
+## 0.1.0-beta10
+
+- Dialogs opened from the setup, Settings, the tab panel or the quick menu take the focus, so they can be used with the controller.
+- Choices open the pick dialog instead of switching on each press: Button layout (setup and Settings), Controller, and Tracking protection in the setup.
+- The focus ring is never cut off: a focused row is scrolled into view with room around it, and Settings leaves space around its rows.
+- With the bars showing, the cursor moves over them too, and A presses their buttons (tabs, address, reload, menu, hints).
+- The right stick scrolls what is under the cursor, like a mouse wheel: pop-ups with their own scrolling (such as YouTube's) scroll too.
+
+## 0.1.0-beta9
+
+- The D-pad and the left stick move through the setup, the tour, the start page, the quick menu, the tab panel, Settings and every dialog on the Retroid Pocket. Its D-pad comes as hat movement, so Android never left touch mode, and in touch mode nothing on Wildfire's screens could take the focus. Any controller button outside a page now ends touch mode, and with a controller in use Wildfire starts out of it, so the focus ring shows at once.
+- The diagnostic line also shows whether Android is in touch mode.
+
+## 0.1.0-beta8
+
+- A diagnostic line at the bottom of the screen shows each button press, where it came from, which part of Wildfire handled it and what had the focus, to find out why the D-pad does not move through Wildfire's own screens on the Retroid Pocket. On by default; Settings › Updates and info › Diagnostic line turns it off.
+
 ## 0.1.0-beta7
 
 - The D-pad and the left stick work again on the start page, in the setup, the tour, the quick menu, the tab panel, Settings and every dialog. On some handhelds (the Retroid Pocket) Android gave those presses to the page underneath, where they were lost; Wildfire now moves the focus itself.

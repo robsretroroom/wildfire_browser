@@ -68,7 +68,7 @@ fun SettingsScreen(a: MainActivity) {
                 if (!compact) StatusBar()
             }
             val nav: @Composable (Modifier) -> Unit = { m ->
-                Column(m.verticalScroll(rememberScrollState())) {
+                Column(m.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     var n = 0
                     settingsGroups.forEach { (group, names) ->
                         SectionTitle(group)
@@ -88,7 +88,7 @@ fun SettingsScreen(a: MainActivity) {
                 }
             }
             val body: @Composable (Modifier) -> Unit = { m ->
-                Column(m.clip(RoundedCornerShape(16.dp)).background(p.surface.copy(alpha = 0.5f)).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Column(m.clip(RoundedCornerShape(16.dp)).background(p.surface.copy(alpha = 0.5f)).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
                     SettingsPage(a, settingsPages[page], bodyFirst)
                     Spacer(Modifier.height(12.dp))
                 }
@@ -238,14 +238,15 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             SettingRow(
                 "Controller", "Auto shows the button hints when a controller is found and touch buttons without one. Switch it on or off if Wildfire guesses wrong",
                 value = layoutNames[s.layoutMode.coerceIn(0, 2)], focusRequester = first,
-            ) { s.layoutMode = (s.layoutMode + 1) % layoutNames.size; a.updateController() }
+            ) { pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
             val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
             SettingRow(
                 "Button layout",
                 if (fromHearth) "Taken from Hearth · switch off Confirm button from Hearth to set it here" else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button",
                 value = if (a.look.confirmRight) "Swapped: the button labeled B confirms" else "Standard: the button labeled A confirms", enabled = !fromHearth,
             ) {
-                if (fromHearth) a.toast("The button layout comes from Hearth") else { s.confirmRight = !s.confirmRight; a.changed() }
+                if (fromHearth) a.toast("The button layout comes from Hearth")
+                else pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) { s.confirmRight = it == 1 }
             }
             SettingRow("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", value = "Start") { a.dialog = Dlg.LearnConfirm }
             SettingRow("Confirm button from Hearth", if (HearthTheme.status == HearthTheme.Status.FOUND) "Uses Hearth's button layout" else "Hearth's button layout, once Hearth is found", toggle = s.hearthLayout) {
@@ -289,6 +290,10 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             }
             SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
             SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
+            SectionTitle("Diagnostics")
+            SettingRow("Diagnostic line", "Shows each button press at the bottom of the screen, and where it went", toggle = s.diag) {
+                s.diag = !s.diag; a.changed()
+            }
             SectionTitle("Backup")
             SettingRow("Back up now", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device") { a.backupNow() }
             SettingRow("Restore a backup", "Picks a backup file. Its bookmarks are added, its settings replace these", chevron = true) { a.restoreBackup() }

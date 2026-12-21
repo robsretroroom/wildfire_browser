@@ -152,6 +152,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // held buttons: A held is a long press, X held is find in page, Select held takes the controller back from a page
     private val handler = Handler(Looper.getMainLooper())
+    /** Its own timers: letting go of a held button clears [handler]'s. */
+    private val menuHandler = Handler(Looper.getMainLooper())
     private var heldFired = false
     private var heldCode = 0
     private var padSuspended = false
@@ -227,6 +229,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
+        // once instead of after the first button press
+        if (controller && !onPage) window.decorView.post { leaveTouchMode() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -707,6 +712,78 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     /** mailto:, tel:, intent: and the like go to the app that handles them. */
+    /** When the engine last opened a long-press menu: holding A on a D-pad link waits for it before falling back. */
+    private var contextAt = 0L
+
+    override fun onContextMenu(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement) {
+        contextAt = SystemClock.uptimeMillis()
+        if (tab != browser.tab || dialog != null || overlay != Overlay.NONE) return
+        val link = element.linkUri?.takeIf { it.isNotBlank() && !it.startsWith("javascript:") }
+        val src = element.srcUri?.takeIf { it.isNotBlank() }
+        val kind = element.type
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        val label = (element.title ?: element.altText)?.trim()?.takeIf { it.isNotEmpty() }
+        if (link != null) {
+            items += "Open in new tab" to { openInBackground(link, tab.private) }
+            if (!tab.private) items += "Open in private tab" to { openInBackground(link, true) }
+            items += "Copy link" to { copyText(link, "Link copied") }
+            items += "Share link" to { shareText(link) }
+            items += "Download link" to { downloadUrl(tab, link) }
+            items += "Save to bookmarks" to { saveBookmark(label ?: host(link), link) }
+        }
+        if (src != null && kind == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) {
+            items += "Open picture in new tab" to { openInBackground(src, tab.private) }
+            items += "Save picture" to { downloadUrl(tab, src) }
+            items += "Copy picture address" to { copyText(src, "Picture address copied") }
+            items += "Share picture" to { shareText(src) }
+        } else if (src != null && (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO || kind == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO)) {
+            val what = if (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO) "video" else "sound"
+            items += "Open $what in new tab" to { openInBackground(src, tab.private) }
+            items += "Copy $what address" to { copyText(src, "Address copied") }
+            items += "Download $what" to { downloadUrl(tab, src) }
+        }
+        if (items.isEmpty()) return
+        // the press that opened it ends here: the page gets no click when A comes up
+        if (touchDown != 0L) { touch(MotionEvent.ACTION_CANCEL); touchDown = 0L; touchOnBars = false }
+        cursorVisible = false
+        val title = link ?: src ?: ""
+        dialog = Dlg.Pick(title.removePrefix("https://").removePrefix("http://").take(80), items.map { it.first }, -1) { i -> items[i].second() }
+    }
+
+    /** A new tab behind the one shown, as other browsers open links from the long-press menu. */
+    private fun openInBackground(url: String, private: Boolean) {
+        browser.open(url, private, show = false, at = browser.current + 1)
+        toast(if (private) "Opened in a private tab" else "Opened in a new tab")
+    }
+
+    private fun copyText(text: String, done: String) {
+        getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire", text))
+        toast(done)
+    }
+
+    private fun shareText(text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        runCatching { startActivity(Intent.createChooser(i, null)) }
+    }
+
+    private fun saveBookmark(title: String, url: String) {
+        val list = prefs.bookmarks
+        if (list.any { it.url == url }) { toast("Already in bookmarks"); return }
+        prefs.bookmarks = list + Bookmark(title.take(80), url)
+        toast("Saved to bookmarks")
+        settingsVersion++
+    }
+
+    /** Fetches the file as the page would and hands it to the usual download question. */
+    private fun downloadUrl(tab: Tab, url: String) {
+        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("This file can only be saved from the page itself"); return }
+        val req = org.mozilla.geckoview.WebRequest.Builder(url).referrer(tab.url).build()
+        runCatching {
+            org.mozilla.geckoview.GeckoWebExecutor(browser.runtime).fetch(req, org.mozilla.geckoview.GeckoWebExecutor.FETCH_FLAGS_NONE)
+                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start") } })
+        }.onFailure { toast("The download could not start") }
+    }
+
     override fun onExternal(tab: Tab, uri: String) {
         var fallback: String? = null
         val intent = try {
@@ -832,7 +909,45 @@ class MainActivity : ComponentActivity(), Browser.Events {
         super.dispatchKeyEvent(translated(ev, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP))
     }
 
+    /** The diagnostic line: the last button press, where it went and what had the focus. */
+    var diagLine by mutableStateOf("Diagnostic line: press a button")
+    private var diagMove = ""
+    private var diagHat = false
+
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (!prefs.diag) return handleKey(ev)
+        val branch = when {
+            splash -> "splash"
+            padActive() -> "page (controller to the page)"
+            touring -> "tour"
+            dialog != null -> "dialog " + dialog!!::class.simpleName
+            setup -> "setup"
+            overlay != Overlay.NONE -> "panel " + overlay.name.lowercase()
+            findOpen -> "find bar"
+            browser.tab?.isStart != false -> "start page"
+            else -> "page"
+        }
+        diagMove = ""
+        val hat = diagHat
+        diagHat = false
+        val r = handleKey(ev)
+        if (ev.action == KeyEvent.ACTION_DOWN) {
+            val d = ev.device
+            val from = when {
+                hat -> "hat (D-pad as axes)"
+                d == null -> "no device"
+                else -> d.name + " src=0x" + Integer.toHexString(ev.source)
+            }
+            val focus = currentFocus?.javaClass?.simpleName ?: "none"
+            diagLine = KeyEvent.keyCodeToString(ev.keyCode).removePrefix("KEYCODE_") + " from " + from + " · " + branch +
+                " · handled=" + r + (if (diagMove.isNotEmpty()) " · move=$diagMove" else "") +
+                " · view focus=" + focus + " · compose has focus=" + (composeView?.hasFocus() ?: false) +
+                " · page view has focus=" + (geckoView?.hasFocus() ?: false) + " · touch mode=" + (composeView?.isInTouchMode ?: false)
+        }
+        return r
+    }
+
+    private fun handleKey(ev: KeyEvent): Boolean {
         // while "Press the confirm button" is open, the next A or B press decides the layout, as in Hearth
         if (dialog is Dlg.LearnConfirm && (ev.keyCode == KeyEvent.KEYCODE_BUTTON_A || ev.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
@@ -866,6 +981,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             return super.dispatchKeyEvent(ev)
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
+        // any controller button off a page ends touch mode, so the focus ring shows and A presses the focused item
+        if (ev.action == KeyEvent.ACTION_DOWN && !onPage && !padActive()) leaveTouchMode()
         // off a page (start page, setup, panels, dialogs) the D-pad belongs to Wildfire's own screen: if the page view still holds
         // Android's focus, it would swallow the D-pad, so it lets go and the screen takes the focus back
         if (isDpad && !onPage && geckoView?.hasFocus() == true) {
@@ -967,6 +1084,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
      * The D-pad on Wildfire's own screens (start page, setup, tour, panels, dialogs): it moves the focus itself instead of handing
      * the key to Android, which on some handhelds gives it to the page view underneath, where it is lost. Other keys go on as before.
      */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun uiKey(ev: KeyEvent): Boolean {
         val dir = when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up
@@ -978,12 +1096,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val fm = focusManager ?: return super.dispatchKeyEvent(ev)
         if (ev.action != KeyEvent.ACTION_DOWN) return true
         if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
-        composeView?.let { if (!it.hasFocus()) it.requestFocus() }
-        if (!runCatching { fm.moveFocus(dir) }.getOrDefault(false)) {
+        leaveTouchMode()
+        val moved = runCatching { fm.moveFocus(dir) }
+        diagMove = moved.exceptionOrNull()?.let { "error " + it.javaClass.simpleName } ?: if (moved.getOrDefault(false)) "yes" else "no"
+        if (!moved.getOrDefault(false)) {
             // nothing had the focus yet: the first item takes it, as a first D-pad press does in Hearth
-            runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }
+            val entered = runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)
+            diagMove += if (entered) ", enter=yes" else ", enter=no"
         }
         return true
+    }
+
+    /**
+     * Android stays in "touch mode" after the screen was touched, and in touch mode nothing on Wildfire's own screens can take the
+     * focus. A real key press would end it, but the Retroid's D-pad comes as hat movement, which Wildfire turns into key presses
+     * itself, so Android never notices: this ends touch mode by hand and gives Wildfire's screen the focus.
+     */
+    private fun leaveTouchMode() {
+        val v = composeView ?: return
+        if (v.isInTouchMode) v.requestFocusFromTouch() else if (!v.hasFocus()) v.requestFocus()
     }
 
     private fun forwardToPage(ev: KeyEvent) {
@@ -1084,8 +1215,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (cursorVisible) {
                     if (first) touch(MotionEvent.ACTION_DOWN)
                     if (!down) touch(MotionEvent.ACTION_UP)
-                } else if (code == confirm && first) {
-                    pageKeyPress(t, KeyEvent.KEYCODE_ENTER, 0)
+                } else if (code == confirm) {
+                    return held(code, down, first, 550, {
+                        // the focused link's long-press menu: the menu key, then Shift+F10, as a keyboard asks for it
+                        val asked = SystemClock.uptimeMillis()
+                        pageKeyPress(t, KeyEvent.KEYCODE_MENU, 0)
+                        menuHandler.postDelayed({
+                            if (contextAt < asked) pageKeyPress(t, KeyEvent.KEYCODE_F10, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+                        }, 250)
+                        menuHandler.postDelayed({ if (contextAt < asked) toast("Nothing here has a long-press menu") }, 700)
+                    }) { pageKeyPress(t, KeyEvent.KEYCODE_ENTER, 0) }
                 }
                 return true
             }
@@ -1134,13 +1273,28 @@ class MainActivity : ComponentActivity(), Browser.Events {
         return true
     }
 
+    /** When the D-pad (as a hat) went down, when it repeats next, and how often it has repeated. */
+    private var hatDownAt = 0L
+    private var hatNext = 0L
+    private var hatRepeat = 0
+
     private fun hatKey(v: Int, neg: Int, pos: Int, down: Boolean) {
         if (v == 0) return
+        diagHat = true
         val now = SystemClock.uptimeMillis()
+        if (down) { hatDownAt = now; hatNext = now + 380; hatRepeat = 0 }
         dispatchKeyEvent(KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, if (v < 0) neg else pos, 0))
     }
 
     private fun dead(v: Float) = if (abs(v) < 0.18f) 0f else v
+
+    /** Where the page view starts inside the screen, and the screen's size, in pixels: set by the screen's layout. */
+    var pageLeft = 0f
+    var pageTop = 0f
+    var screenW = 0f
+    var screenH = 0f
+    /** The press that is held went to Wildfire's own bars, not to the page. */
+    private var touchOnBars = false
 
     private fun showCursor() {
         if (!cursorVisible) {
@@ -1158,6 +1312,22 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && controller && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
         val v = geckoView
+
+        // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.
+        // The Retroid sends its D-pad as a hat, which says nothing more while it is held, so Wildfire repeats it itself
+        val hatCode = when {
+            hatY < 0 -> KeyEvent.KEYCODE_DPAD_UP
+            hatY > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
+            hatX < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
+            hatX > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> 0
+        }
+        if (hatCode != 0 && hatDownAt != 0L && now >= hatNext) {
+            hatRepeat++
+            diagHat = true
+            dispatchKeyEvent(KeyEvent(hatDownAt, now, KeyEvent.ACTION_DOWN, hatCode, hatRepeat))
+            hatNext = now + if (now - hatDownAt > 1500) 55 else 110
+        }
 
         if (!onPage || findOpen) {
             // in panels and on the start page the left stick moves the focus, like the D-pad
@@ -1184,11 +1354,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
             cursorX += mx * abs(mx) * speed * dt
             cursorY += my * abs(my) * speed * dt
             var edgeScroll = 0f
-            if (cursorY < 0f) { edgeScroll = cursorY; cursorY = 0f }
-            if (cursorY > v.height - 1f) { edgeScroll = cursorY - (v.height - 1f); cursorY = v.height - 1f }
-            cursorX = cursorX.coerceIn(0f, v.width - 1f)
+            if (!barsHidden && screenH > 0f) {
+                // the bars are showing: the cursor moves over them too, to press their buttons
+                cursorY = cursorY.coerceIn(-pageTop, screenH - pageTop - 1f)
+                cursorX = cursorX.coerceIn(-pageLeft, screenW - pageLeft - 1f)
+            } else {
+                if (cursorY < 0f) { edgeScroll = cursorY; cursorY = 0f }
+                if (cursorY > v.height - 1f) { edgeScroll = cursorY - (v.height - 1f); cursorY = v.height - 1f }
+                cursorX = cursorX.coerceIn(0f, v.width - 1f)
+            }
             if (edgeScroll != 0f) scroll(t, 0f, edgeScroll)
-            hover(v)
+            if (onPageView(v)) hover(v)
         } else if (cursorVisible && now - cursorIdleSince > 4000 && touchDown == 0L) {
             cursorVisible = false
         }
@@ -1196,8 +1372,31 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // scrolling: right stick, further tilt scrolls faster
         if (rx != 0f || ry != 0f) {
             val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f
-            scroll(t, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
+            wheel(v, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
         }
+    }
+
+    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height
+
+    /**
+     * Right stick: turns like a mouse wheel over the cursor (or the middle of the page), so a pop-up or box with its own scrolling
+     * scrolls when the pointer is over it, and the page everywhere else.
+     */
+    private fun wheel(v: GeckoView, dx: Float, dy: Float) {
+        val x = if (cursorVisible && onPageView(v)) cursorX else v.width / 2f
+        val y = if (cursorVisible && onPageView(v)) cursorY else v.height / 2f
+        val f = android.view.ViewConfiguration.get(this).scaledVerticalScrollFactor.coerceAtLeast(1f)
+        val now = SystemClock.uptimeMillis()
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+            this.x = x; this.y = y
+            setAxisValue(MotionEvent.AXIS_VSCROLL, -dy / f)
+            setAxisValue(MotionEvent.AXIS_HSCROLL, dx / f)
+        })
+        val ev = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        val used = v.dispatchGenericMotionEvent(ev)
+        ev.recycle()
+        if (!used) browser.tab?.let { scroll(it, dx, dy) }
     }
 
     private fun scroll(t: Tab, dx: Float, dy: Float) {
@@ -1224,8 +1423,23 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun touch(action: Int) {
         val v = geckoView ?: return
         val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN) touchDown = now
+        if (action == MotionEvent.ACTION_DOWN) { touchDown = now; touchOnBars = !onPageView(v) }
         if (touchDown == 0L) return
+        if (touchOnBars) {
+            // the bars are Wildfire's own: the press goes to the screen at the cursor, as a finger would
+            val root = (window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content))?.getChildAt(0)
+            val loc = IntArray(2)
+            v.getLocationInWindow(loc)
+            val rl = IntArray(2)
+            root?.getLocationInWindow(rl)
+            val ev = MotionEvent.obtain(touchDown, now, action, cursorX + loc[0] - rl[0], cursorY + loc[1] - rl[1], 0)
+            ev.source = InputDevice.SOURCE_TOUCHSCREEN
+            root?.dispatchTouchEvent(ev)
+            ev.recycle()
+            if (action == MotionEvent.ACTION_UP) { touchDown = 0L; touchOnBars = false }
+            cursorIdleSince = now
+            return
+        }
         val ev = MotionEvent.obtain(touchDown, now, action, cursorX, cursorY, 0)
         ev.source = InputDevice.SOURCE_TOUCHSCREEN
         v.dispatchTouchEvent(ev)
@@ -1237,6 +1451,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Tells the page where the cursor is, so menus that open on hover open. */
     private fun hover(v: GeckoView) {
         val now = SystemClock.uptimeMillis()
+        if (touchOnBars || !onPageView(v)) return
         if (touchDown != 0L) {
             val ev = MotionEvent.obtain(touchDown, now, MotionEvent.ACTION_MOVE, cursorX, cursorY, 0)
             ev.source = InputDevice.SOURCE_TOUCHSCREEN

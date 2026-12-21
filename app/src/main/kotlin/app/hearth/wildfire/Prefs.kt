@@ -34,6 +34,8 @@ val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
 val cursorModeNames = listOf("Auto", "Always", "Off")
 val protectionNames = listOf("Standard", "Strict")
+/** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
+val buttonLayoutNames = listOf("Standard: the button labeled A confirms", "Swapped: the button labeled B confirms")
 
 /** Wildfire's own settings. */
 class Prefs(ctx: Context) {
@@ -105,6 +107,8 @@ class Prefs(ctx: Context) {
     var savePasswords by bool("savePasswords", true)
     /** Zoom any site, also those that turn zooming off (as Firefox's "Zoom on all websites"). */
     var zoomEverywhere by bool("zoomEverywhere", true)
+    /** A line at the bottom that shows each button press and where it went, to find controller problems. */
+    var diag by bool("diagLine", false)
     /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
     var downloads by str("downloads", "")
 

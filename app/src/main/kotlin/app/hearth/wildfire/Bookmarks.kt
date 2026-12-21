@@ -2,6 +2,8 @@ package app.hearth.wildfire
 
 import android.net.Uri
 import android.text.Html
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +46,7 @@ fun BookmarksDialog(a: MainActivity) {
     DialogBox(a, maxWidth = 560.dp) {
         Column {
             DTitle(folder ?: "Bookmarks")
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().edgeAir(horizontal = true).horizontalScroll(rememberScrollState()).edgeAirInside(horizontal = true).padding(top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (folder != null) {
                     HButton({ a.bookmarkFolder = null }, label = "All bookmarks", icon = Icons.back)
                     HButton({ renameFolder(a, folder) }, label = "Rename")
@@ -64,7 +66,7 @@ fun BookmarksDialog(a: MainActivity) {
                 else "No bookmarks yet. Save a page in the quick menu: Save to bookmarks.",
                 size = 15,
             )
-            LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            LazyColumn(Modifier.heightIn(max = 380.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                 itemsIndexed(entries) { i, e ->
                     val fr = if (i == 0) first else null
                     when (e) {

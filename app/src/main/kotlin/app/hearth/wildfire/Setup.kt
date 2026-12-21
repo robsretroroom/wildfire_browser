@@ -123,26 +123,47 @@ private fun DrawScope.drawMark(s: MarkState, flame: Path, heart: Path, hills: Li
 private fun seg(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
 private fun ease(x: Float) = FastOutSlowInEasing.transform(x)
 
-/** About six seconds, as long as Hearth's splash. */
-private const val SPLASH_MS = 6000
+/**
+ * The splash values Hearth uses, so the three splashes match: length, background, glow, logo and text sizes, fade timing.
+ * Times are in percent of the whole splash.
+ */
+object SplashSpec {
+    const val MS = 5200
+    const val LOGO_DP = 210
+    const val GLOW_DP = 420
+    const val NAME_SP = 32
+    const val BY_SP = 12
+    /** Everything but the background fades out over this span, the background over the last tenth. */
+    const val FADE_FROM = 84f
+    const val FADE_TO = 99f
+    const val BG_FADE_FROM = 90f
+    /** The glow behind the logo comes up with the fire and goes with the fade. */
+    const val GLOW_FROM = 30f
+    const val GLOW_TO = 53f
+    const val NAME_FROM = 50f
+    const val NAME_TO = 59f
+    const val BY_FROM = 58f
+    const val BY_TO = 65f
+}
 
 /**
- * After the setup: the mountains rise one by one, an ember lights, the fire opens behind them, the embers fly off and the
- * name appears, then everything fades into the start page. Any button or a tap skips it.
+ * After the setup, with Hearth's timing and look: the mountains rise one by one, an ember lights, the fire opens behind them with
+ * the glow, the embers fly off and the name appears, then everything fades into the start page. Any button or a tap skips it.
  */
 @Composable
 fun SetupSplash(a: MainActivity) {
+    val p = LocalPal.current
     val clock = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        clock.animateTo(1f, tween(SPLASH_MS, easing = LinearEasing))
+        clock.animateTo(100f, tween(SplashSpec.MS, easing = LinearEasing))
         a.endSplash()
     }
     // the sounds follow the picture, as in Hearth's splash: a stone for each mountain, a crackle when the ember lights,
     // the ignite as the fire opens, a crackle as the embers fly. Silent with UI sounds off.
     LaunchedEffect(Unit) {
         val marks = listOf<Pair<Float, () -> Unit>>(
-            0.08f to { Sounds.stone() }, 0.15f to { Sounds.stone() }, 0.22f to { Sounds.stone() },
-            0.31f to { Sounds.crackle() }, 0.40f to { Sounds.ignite() }, 0.60f to { Sounds.crackle() },
+            4f to { Sounds.stone() }, 12f to { Sounds.stone() }, 20f to { Sounds.stone() },
+            27f to { Sounds.crackle() }, 30f to { Sounds.ignite() }, 44f to { Sounds.crackle() },
         )
         var next = 0
         while (next < marks.size) {
@@ -151,26 +172,37 @@ fun SetupSplash(a: MainActivity) {
         }
     }
     val t = clock.value
-    val fade = seg(t, 0.82f, 1f)
+    fun s(x: Float, y: Float) = ((t - x) / (y - x)).coerceIn(0f, 1f)
+    val fade = 1f - s(SplashSpec.FADE_FROM, SplashSpec.FADE_TO)
+    // as Hearth's stones: the mountains rise over the first 29 percent, then the fire
     val state = MarkState(
-        glow = ease(seg(t, 0f, 0.12f)),
-        mountains = listOf(ease(seg(t, 0.05f, 0.17f)), ease(seg(t, 0.12f, 0.24f)), ease(seg(t, 0.19f, 0.31f))),
-        spark = seg(t, 0.30f, 0.36f) * (1f - seg(t, 0.40f, 0.46f)),
-        fire = ease(seg(t, 0.38f, 0.56f)),
-        flicker = if (t > 0.56f) 1f + 0.025f * sin(t * 90f) else 1f,
-        embers = listOf(ease(seg(t, 0.58f, 0.68f)), ease(seg(t, 0.62f, 0.72f)), ease(seg(t, 0.66f, 0.76f))),
+        glow = 0f,
+        mountains = listOf(ease(s(2f, 11f)), ease(s(10f, 19f)), ease(s(18f, 27f))),
+        spark = s(26f, 29f) * (1f - s(31f, 34f)),
+        fire = ease(s(30f, 45f)),
+        flicker = if (t > 45f) 1f + 0.025f * sin(t * 2.2f) else 1f,
+        embers = listOf(ease(s(44f, 52f)), ease(s(47f, 55f)), ease(s(50f, 58f))),
     )
-    val word = ease(seg(t, 0.70f, 0.78f))
+    val glowAlpha = s(SplashSpec.GLOW_FROM, SplashSpec.GLOW_TO) * (1f - s(SplashSpec.FADE_FROM, 100f))
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF1C1511).copy(alpha = 1f - fade))
+        Modifier.fillMaxSize().background(p.bg.copy(alpha = 1f - s(SplashSpec.BG_FADE_FROM, 100f)))
             .clickable(remember { MutableInteractionSource() }, indication = null) { a.endSplash() },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-            WildfireMark(200.dp, state, Modifier.graphicsAlpha(1f - fade))
-            T("Wildfire", Modifier.padding(top = 8.dp).graphicsAlpha(word * (1f - fade)), 34, Color(0xFFF2E6DA), FontWeight.SemiBold, 1)
-            // as on Hearth's and Cauldron's splashes
-            T("by Rob\u2019s Retro Room", Modifier.padding(top = 2.dp).graphicsAlpha(ease(seg(t, 0.74f, 0.82f)) * 0.85f * (1f - fade)), 13, Color(0xFFBFB2A6), maxLines = 1)
+        Box(
+            Modifier.size(SplashSpec.GLOW_DP.dp).graphicsAlpha(glowAlpha)
+                .background(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.25f), Color(0xFFFF7A45).copy(alpha = 0.08f), Color.Transparent))),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            WildfireMark(SplashSpec.LOGO_DP.dp, state, Modifier.graphicsAlpha(fade))
+            Spacer(Modifier.height(4.dp))
+            T(
+                "Wildfire",
+                Modifier.graphicsAlpha(s(SplashSpec.NAME_FROM, SplashSpec.NAME_TO) * fade)
+                    .graphicsLayer { translationY = 8.dp.toPx() * (1f - s(SplashSpec.NAME_FROM, SplashSpec.NAME_TO)) },
+                SplashSpec.NAME_SP, p.text, FontWeight.SemiBold, 1,
+            )
+            T("by Rob\u2019s Retro Room", Modifier.graphicsAlpha(s(SplashSpec.BY_FROM, SplashSpec.BY_TO) * 0.85f * fade), SplashSpec.BY_SP, p.sub, maxLines = 1)
         }
     }
 }
@@ -271,7 +303,11 @@ private fun Welcome(a: MainActivity, first: FocusRequester, next: () -> Unit) {
     SettingRow(
         "Button layout", "Which button confirms. Swapped is the Nintendo layout, and swaps X and Y too",
         if (a.look.confirmRight) "Swapped" else "Standard", focusRequester = first,
-    ) { s.confirmRight = !s.confirmRight; s.hearthLayout = false; a.updateLook() }
+    ) {
+        a.dialog = Dlg.Pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) {
+            s.confirmRight = it == 1; s.hearthLayout = false; a.updateLook()
+        }
+    }
     SettingRow("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", value = "Start") { a.dialog = Dlg.LearnConfirm }
     if (HearthTheme.installed) SettingRow("Hearth is on this device", "Wildfire can look and work like it, in step 3", value = "Found") {}
     Buttons { HButton(next, label = "Next", kind = Kind.Primary) }
@@ -297,7 +333,7 @@ private fun Search(a: MainActivity, first: FocusRequester, next: () -> Unit) {
         toggle = s.adBlock && err == null, enabled = err == null,
     ) { if (err == null) { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.updateLook() } }
     SettingRow("Tracking protection", "Strict blocks more. Standard is for sites that break", protectionNames[s.protection.coerceIn(0, 1)]) {
-        s.protection = if (s.protection == 1) 0 else 1; Engine.applyProtection(s); a.updateLook()
+        a.dialog = Dlg.Pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s); a.updateLook() }
     }
     SubLabel("Android asks once about notifications: downloads use them.", Modifier.padding(start = 14.dp, top = 10.dp), 14)
     Buttons {

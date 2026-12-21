@@ -38,6 +38,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -225,6 +229,10 @@ fun FocusBox(
     val view = LocalView.current
     var focused by remember { mutableStateOf(false) }
     val self = remember { FocusRequester() }
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val air = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     val scale by animateFloatAsState(if (focused && anim) 1.03f else 1f, tween(120), label = "focusScale")
     val keepFill = background == p.accent || background == Danger
     val rest = background ?: if (selected) p.accent.copy(alpha = 0.16f) else Color.Transparent
@@ -241,11 +249,18 @@ fun FocusBox(
             .then(if (focused) Modifier.border(2.dp, if (keepFill) p.text else p.accent, shape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusRequester(self)
+            .onSizeChanged { size = it }
+            .bringIntoViewRequester(bring)
             .onFocusChanged {
                 val was = focused
                 focused = it.isFocused
                 if (it.isFocused && !was) {
                     LastFocus.current = self
+                    scope.launch {
+                        runCatching {
+                            bring.bringIntoView(androidx.compose.ui.geometry.Rect(-air, -air, size.width + air, size.height + air))
+                        }
+                    }
                     onFocus?.invoke()
                     Sounds.move()
                     if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
@@ -514,8 +529,36 @@ fun rememberTrap(key: Any? = Unit, hold: Boolean = false, active: () -> Boolean 
         }
     }
     return Modifier
-        .focusProperties { exit = { FocusRequester.Cancel } }
+        // keeps the D-pad inside while this panel is the one in use; when a dialog opens over it ([active] false), the focus
+        // may leave for the dialog
+        .focusProperties { exit = { if (active()) FocusRequester.Cancel else FocusRequester.Default } }
         .focusRequester(fr)
         .onFocusChanged { has = it.hasFocus }
         .focusGroup()
 }
+
+/**
+ * A scrolling row or list clips at its own edges, so the focus ring, glow and growth of the first and last
+ * items got cut off. This widens the container by [air] past both ends of its scroll axis (into the panel's
+ * padding) and pads its content by the same air, so items stay where they were but have room to glow.
+ * Use it before the scroll modifier: `Modifier.edgeAir(horizontal = true).horizontalScroll(...)`.
+ */
+fun Modifier.edgeAir(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier = this
+    .layout { m, c ->
+        val e = air.roundToPx()
+        val cc = if (horizontal) c.copy(
+            minWidth = c.minWidth + 2 * e,
+            maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * e else c.maxWidth,
+        ) else c.copy(
+            minHeight = c.minHeight + 2 * e,
+            maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * e else c.maxHeight,
+        )
+        val pl = m.measure(cc)
+        val w = if (horizontal) (pl.width - 2 * e).coerceAtLeast(0) else pl.width
+        val h = if (horizontal) pl.height else (pl.height - 2 * e).coerceAtLeast(0)
+        layout(w, h) { pl.place(if (horizontal) -e else 0, if (horizontal) 0 else -e) }
+    }
+
+/** The padding that goes after the scroll modifier, inside, to match [edgeAir]. */
+fun Modifier.edgeAirInside(horizontal: Boolean, air: androidx.compose.ui.unit.Dp = 12.dp): Modifier =
+    if (horizontal) padding(horizontal = air) else padding(vertical = air)

@@ -54,6 +54,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
@@ -133,7 +135,7 @@ fun BrowserScreen(a: MainActivity) {
                 if (compact) PhoneStatus(tab)
                 if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
             }
-            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page")) {
+            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page").onGloballyPositioned { a.pageLeft = it.positionInParent().x; a.pageTop = it.positionInParent().y }) {
                 AndroidView(
                     factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
                     modifier = Modifier.fillMaxSize(),
@@ -155,13 +157,7 @@ fun BrowserScreen(a: MainActivity) {
                 )
                 if (tab == null || tab.isStart) StartPage(a)
                 if (a.findOpen && !full) FindBar(a)
-                if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
-                    val d = LocalDensity.current
-                    Box(Modifier.offset(with(d) { a.cursorX.toDp() } - 5.dp, with(d) { a.cursorY.toDp() } - 3.dp)) {
-                        SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
-                        SvgIcon(Icons.cursor, size = 26.dp, color = Color(0xFF14161B), stroke = 1.2f)
-                    }
-                }
+
             }
             if (!full && !hidden) {
                 if (touchPhone) TouchBar(a, tab)
@@ -178,6 +174,17 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
 
+        // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
+        a.screenW = widthPx
+        a.screenH = heightPx
+        if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
+            val d = LocalDensity.current
+            Box(Modifier.offset(with(d) { (a.pageLeft + a.cursorX).toDp() } - 5.dp, with(d) { (a.pageTop + a.cursorY).toDp() } - 3.dp)) {
+                SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
+                SvgIcon(Icons.cursor, size = 26.dp, color = Color(0xFF14161B), stroke = 1.2f)
+            }
+        }
+
         when (a.overlay) {
             Overlay.TABS -> TabsPanel(a)
             Overlay.MENU -> QuickMenu(a)
@@ -188,6 +195,7 @@ fun BrowserScreen(a: MainActivity) {
         DialogHost(a)
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
+        if (a.prefs.diag) DiagLine(a)
 
         a.message?.let { m ->
             Box(
@@ -473,7 +481,7 @@ private fun TabsPanel(a: MainActivity) {
                 }
             } else {
                 // a handheld: one row; left and right go card to card, down reaches the X under a card
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().edgeAir(horizontal = true).horizontalScroll(rememberScrollState()).edgeAirInside(horizontal = true).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     newCard(Modifier.width(110.dp))
                     list.forEachIndexed { i, t ->
                         val prev = if (i == 0) newFocus else req(list[i - 1])
@@ -484,7 +492,9 @@ private fun TabsPanel(a: MainActivity) {
             }
             // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
             val other = if (a.tabsPrivate) ("L1" to "Normal tabs") else ("R1" to "Private tabs")
-            HintBar(listOf("A" to (if (onX) "Close tab" else "Switch"), "X" to "Close tab", "Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
+            // on a card's X, A and X do the same: one hint, "A X Close tab"
+            val close = if (onX) listOf("A/X" to "Close tab") else listOf("A" to "Switch", "X" to "Close tab")
+            HintBar(close + listOf("Y" to "New tab", other, "B" to "Hide"), side = 0.dp)
             if (compact && !a.controller) Spacer(Modifier.height(12.dp))
         }
     }
@@ -607,5 +617,16 @@ private fun FindBar(a: MainActivity) {
         HButton({ tab.session.finder.find(null, GeckoSession.FINDER_FIND_BACKWARDS).accept({ show(it) }, { }) }, icon = Icons.up)
         HButton({ tab.session.finder.find(null, 0).accept({ show(it) }, { }) }, icon = Icons.down)
         HButton({ a.closeFind() }, icon = Icons.close)
+    }
+}
+
+
+/** The diagnostic line at the very bottom: the last button press and where it went. Settings › Updates and info turns it off. */
+@Composable
+private fun DiagLine(a: MainActivity) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            T(a.diagLine, size = 11, color = Color(0xFFFFE08A), maxLines = 3)
+        }
     }
 }
