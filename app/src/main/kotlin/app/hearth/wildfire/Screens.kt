@@ -518,7 +518,7 @@ private fun TabCard(
                     Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(p.surface), contentAlignment = Alignment.Center) {
                         val thumb = t.thumb
                         if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                        else if (t.isStart) SvgIcon(Icons.flame, size = 22.dp, color = p.sub)
+                        else if (t.isStart) WildfireMark(34.dp, MarkState())
                         else T(t.label.take(1).uppercase(), size = 20, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.SemiBold)
                     }
                     Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {

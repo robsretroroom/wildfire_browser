@@ -137,9 +137,13 @@ fun SetupSplash(a: MainActivity) {
         clock.animateTo(1f, tween(SPLASH_MS, easing = LinearEasing))
         a.endSplash()
     }
-    // the sounds follow the picture: a knock for each mountain, a crackle when the ember lights
+    // the sounds follow the picture, as in Hearth's splash: a stone for each mountain, a crackle when the ember lights,
+    // the ignite as the fire opens, a crackle as the embers fly. Silent with UI sounds off.
     LaunchedEffect(Unit) {
-        val marks = listOf(0.08f to { Sounds.move() }, 0.15f to { Sounds.move() }, 0.22f to { Sounds.move() }, 0.33f to { Sounds.select() }, 0.60f to { Sounds.select() })
+        val marks = listOf<Pair<Float, () -> Unit>>(
+            0.08f to { Sounds.stone() }, 0.15f to { Sounds.stone() }, 0.22f to { Sounds.stone() },
+            0.31f to { Sounds.crackle() }, 0.40f to { Sounds.ignite() }, 0.60f to { Sounds.crackle() },
+        )
         var next = 0
         while (next < marks.size) {
             kotlinx.coroutines.delay(30)
@@ -165,6 +169,8 @@ fun SetupSplash(a: MainActivity) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
             WildfireMark(200.dp, state, Modifier.graphicsAlpha(1f - fade))
             T("Wildfire", Modifier.padding(top = 8.dp).graphicsAlpha(word * (1f - fade)), 34, Color(0xFFF2E6DA), FontWeight.SemiBold, 1)
+            // as on Hearth's and Cauldron's splashes
+            T("by Rob\u2019s Retro Room", Modifier.padding(top = 2.dp).graphicsAlpha(ease(seg(t, 0.74f, 0.82f)) * 0.85f * (1f - fade)), 13, Color(0xFFBFB2A6), maxLines = 1)
         }
     }
 }
@@ -258,6 +264,7 @@ private fun Buttons(content: @Composable () -> Unit) {
 
 @Composable
 private fun Welcome(a: MainActivity, first: FocusRequester, next: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
     StepText("Welcome to Wildfire", "A browser for your controller, on Firefox's engine. Four short steps, all changeable later in Settings.")
     SettingRow(
@@ -271,6 +278,7 @@ private fun Welcome(a: MainActivity, first: FocusRequester, next: () -> Unit) {
 
 @Composable
 private fun Search(a: MainActivity, first: FocusRequester, next: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
     StepText("Search and privacy", "Where searches go, and what Wildfire blocks. Ads and trackers are blocked from the start.")
     SettingRow("Search engine", "Used when what you type is not an address", searchNames[s.search.coerceIn(0, searchNames.lastIndex)], focusRequester = first) {
@@ -298,6 +306,7 @@ private fun Search(a: MainActivity, first: FocusRequester, next: () -> Unit) {
 
 @Composable
 private fun LookPicker(a: MainActivity, locked: Boolean, first: FocusRequester? = null) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
     val p = LocalPal.current
     SectionTitle("Theme")
@@ -323,6 +332,7 @@ private fun LookPicker(a: MainActivity, locked: Boolean, first: FocusRequester? 
 
 @Composable
 private fun HearthStep(a: MainActivity, first: FocusRequester, next: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
     StepText("Hearth is on this device", "Wildfire can look and work like Hearth. All of this is optional, and can be changed later in Settings.")
     val found = HearthTheme.status == HearthTheme.Status.FOUND
@@ -337,6 +347,7 @@ private fun HearthStep(a: MainActivity, first: FocusRequester, next: () -> Unit)
 
 @Composable
 private fun LookStep(a: MainActivity, first: FocusRequester, next: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     StepText("Make it yours", "Pick a theme and an accent colour. Everything else is in Settings, whenever you want it.")
     LookPicker(a, false, first)
     Buttons {
@@ -347,6 +358,7 @@ private fun LookStep(a: MainActivity, first: FocusRequester, next: () -> Unit) {
 
 @Composable
 private fun Links(a: MainActivity, first: FocusRequester, next: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     StepText("Open links in Wildfire?", "Optional. Each of these can wait: they are in Settings too.")
     SettingRow(
         "Make Wildfire the default browser", "Links from other apps open here. Android asks", if (a.isDefaultBrowser()) "Default" else "Not yet", focusRequester = first,
@@ -367,6 +379,7 @@ private fun Links(a: MainActivity, first: FocusRequester, next: () -> Unit) {
 
 @Composable
 private fun Done(a: MainActivity, first: FocusRequester, go: (Int) -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val s = a.prefs
     StepText("Ready to browse", "Anything marked Later is in Settings whenever you want it. Press a row to change it now.")
     SettingRow("Buttons", if (s.hearthLayout) "From Hearth" else "Learn the confirm button is in Settings › Controls", if (a.look.confirmRight) "Swapped" else "Standard") { go(0) }
