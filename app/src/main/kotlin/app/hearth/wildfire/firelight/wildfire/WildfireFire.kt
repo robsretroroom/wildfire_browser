@@ -424,35 +424,35 @@ fun FireWildfireStart(
     siteModifier: (Int) -> Modifier = { Modifier },
     icon: @Composable BoxScope.(Int) -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().padding(top = 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(32.dp)) {
-        FireMark(FireApp.Wildfire, pal, 60.dp, label = null)
+    Column(modifier.fillMaxSize().padding(top = 40.dp, start = 120.dp, end = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
+        FireMark(FireApp.Wildfire, pal, 96.dp, label = null)
         val shape = RoundedCornerShape(50)
         Row(
-            Modifier.width(560.dp).height(52.dp)
-                .fireFocus(fieldFocused, FireFocusKind.Dense, 26.dp, pal, animate)
+            Modifier.width(640.dp).height(56.dp)
+                .fireFocus(fieldFocused, FireFocusKind.Dense, 28.dp, pal, animate)
                 .clip(shape)
                 .then(if (fieldFocused) Modifier.background(pal.focusFill, shape) else Modifier.fireGlass(pal, shape))
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FireIcon(FireIcons.search, if (fieldFocused) pal.onFocus else pal.text, size = 18.dp, stroke = 2.2f)
-            BasicText("Search $engine or type an address", style = fireText(16.sp, if (fieldFocused) pal.onFocusSub else pal.sub), maxLines = 1)
+            FireIcon(FireIcons.search, if (fieldFocused) pal.onFocus else pal.text, size = 20.dp, stroke = 2.2f)
+            BasicText("Search $engine or type an address", style = fireText(17.sp, if (fieldFocused) pal.onFocusSub else pal.sub), maxLines = 1)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             sites.forEachIndexed { i, site ->
                 val on = i == focused
                 val tile = RoundedCornerShape(20.dp)
                 Column(
-                    siteModifier(i).size(156.dp, 112.dp)
+                    siteModifier(i).weight(1f).height(112.dp)
                         .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
                         .clip(tile)
                         .then(if (on) Modifier.background(pal.focusFill, tile) else Modifier.fireGlass(pal, tile)),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))) { icon(i) }
-                    BasicText(site.title, style = fireText(13.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) { icon(i) }
+                    BasicText(site.title, style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
