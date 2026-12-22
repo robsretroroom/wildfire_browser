@@ -1,0 +1,108 @@
+package app.hearth.wildfire
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import app.hearth.wildfire.firelight.*
+import app.hearth.wildfire.firelight.wildfire.*
+
+/** Draws Wildfire's Firelight screens with the canvas's sample data at 1280 by 720, to compare with the canvas. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi", application = android.app.Application::class)
+class FirelightShotsTest {
+    @get:Rule(order = 0)
+    val register =
+        object : org.junit.rules.TestWatcher() {
+            override fun starting(description: org.junit.runner.Description) {
+                val app = org.robolectric.RuntimeEnvironment.getApplication()
+                org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(
+                    android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java),
+                )
+            }
+        }
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    private val covers = listOf(0xFF4B2A5A, 0xFF2E4A3A, 0xFF6A3A26, 0xFF2C3E5E, 0xFF5E2A3C).map { Color(it) }
+    private val thumbs = listOf(0xFFEFE6DA, 0xFF2C2A3A, 0xFFF3E2D0, 0xFF22303A, 0xFF3A2A40).map { Color(it) }
+
+    private fun board(name: String, content: @Composable (FirePal) -> Unit) {
+        val pal = firePal(FireMode.Dark)
+        rule.setContent { WildfireFireType { FireBackdrop(pal) { content(pal) } } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Composable
+    private fun Browse(pal: FirePal, find: Boolean = false) {
+        Column(Modifier.fillMaxSize()) {
+            FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, 0.58f, "16:48", 82)
+            if (find) FireWildfireFindBar(pal, "hearth", "3 of 12", focus = "up")
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize().background(Color(0xFFF6F1EA)).padding(start = 260.dp, top = 28.dp, end = 40.dp)) {
+                    BasicText("Super Metroid", style = TextStyle(color = Color(0xFF2A1D16), fontSize = 34.sp))
+                    BasicText("Super Metroid is a 1994 action-adventure game developed by Nintendo and Intelligent Systems for the Super Nintendo Entertainment System.", Modifier.padding(top = 16.dp), style = TextStyle(color = Color(0xFF2A1D16), fontSize = 16.sp))
+                }
+            }
+            FireBottomBar(pal, listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs")))
+        }
+    }
+
+    @Test fun browse() = board("wildfire_browse") { Browse(it) }
+    @Test fun findBar() = board("wildfire_find") { Browse(it, find = true) }
+
+    @Test fun tabs() = board("wildfire_tabs") { pal ->
+        Browse(pal)
+        FireWildfireTabs(
+            pal,
+            listOf(WildfireTab("Super Metroid – Wikipedia", "en.wikipedia.org"), WildfireTab("Retroid Pocket G2 setup", "reddit.com"), WildfireTab("SteamGridDB", "steamgriddb.com"), WildfireTab("Releases · hearth_frontend", "github.com")),
+            0, false, "4 open, 1 private",
+            picture = { i -> Box(Modifier.fillMaxSize().background(thumbs[i])) },
+            icon = { i -> Box(Modifier.fillMaxSize().background(covers[i])) },
+        )
+    }
+
+    @Test fun quick() = board("wildfire_qam") { pal ->
+        Browse(pal)
+        FireWildfireQuick(pal, 0, "16:48 · 82%") {
+            FireQuickRow("Wildfire settings", pal, true, icon = FireIcons.sliders)
+            Row(Modifier.fillMaxWidth().fireGlass(pal, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FireIcon(FireIcons.zoom, pal.text, size = 18.dp, stroke = 2f)
+                BasicText("Zoom", Modifier.weight(1f), style = fireText(15.sp, pal.text, androidx.compose.ui.text.font.FontWeight.SemiBold))
+                FireStepper("100%", pal)
+            }
+            FireQuickRow("Find on page", pal, false, icon = FireIcons.search, value = "X hold")
+            FireQuickRow("Save to bookmarks", pal, false, icon = FireIcons.bookmark, value = "")
+            FireQuickRow("Desktop site", pal, false, icon = FireIcons.display, value = "Off", ember = false)
+            FireQuickRow("Translate page", pal, false, icon = FireIcons.translate, value = "")
+        }
+    }
+
+    @Test fun settings() = board("settings_wildfire") { pal ->
+        FireSettingsHome(FireApp.Wildfire, "Wildfire", WildfireSettingsCards, pal, 0, barLeft = { FireButton("Search settings", pal, false, height = 42.dp) })
+    }
+}
