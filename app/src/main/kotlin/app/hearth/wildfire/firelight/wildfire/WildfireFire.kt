@@ -37,6 +37,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hearth.wildfire.R
+import app.hearth.wildfire.firelight.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.RowScope
 import app.hearth.wildfire.firelight.FireApp
 import app.hearth.wildfire.firelight.FireBarTrack
 import app.hearth.wildfire.firelight.FireButton
@@ -113,6 +117,8 @@ fun FireWildfireHeader(
     selected: String = "",
     animate: Boolean = true,
     modifierOf: (String) -> Modifier = { Modifier },
+    /** A private tab: a "Private" pill at the end of the address bar. */
+    isPrivate: Boolean = false,
 ) {
     Box(modifier) {
         FireHeader(right = {
@@ -154,6 +160,16 @@ fun FireWildfireHeader(
                     ) {
                         FireIcon(FireIcons.shield, pal.accent, size = 13.dp, stroke = 2.4f)
                         BasicText("$blocked blocked", style = fireText(13.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1)
+                    }
+                }
+                if (!editing && isPrivate) {
+                    Row(
+                        Modifier.height(26.dp).clip(RoundedCornerShape(50)).background(Color(0xFF4A3466)).padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FireIcon(FireIcons.mask, Color(0xFFE8D9FF), size = 13.dp, stroke = 2f)
+                        BasicText("Private", style = fireText(12.sp, Color(0xFFE8D9FF), FontWeight.SemiBold), maxLines = 1)
                     }
                 }
                 if (!editing && progress != null) {
@@ -209,15 +225,15 @@ fun FireWildfireTabs(
                 }
                 Row(Modifier.fireGlass(pal, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf("Normal", "Private").forEachIndexed { i, l ->
+                        // The shown one is a quiet pill: focus stays on the cards, and R1 switches.
                         val on = (i == 1) == privateShown
                         Box(
                             Modifier.height(32.dp)
-                                .fireFocus(on, FireFocusKind.Dense, 16.dp, pal, animate)
                                 .clip(RoundedCornerShape(50))
-                                .then(if (on) Modifier.background(pal.focusFill) else Modifier)
+                                .then(if (on) Modifier.background(pal.text.copy(alpha = 0.14f)) else Modifier)
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
-                        ) { BasicText(l, style = fireText(13.sp, if (on) pal.onFocus else pal.sub, FontWeight.SemiBold)) }
+                        ) { BasicText(l, style = fireText(13.sp, if (on) pal.text else pal.sub, FontWeight.SemiBold)) }
                     }
                 }
             }
@@ -386,5 +402,154 @@ fun FireWildfireDownloads(
             }
         }
         app.hearth.wildfire.firelight.FireBottomBar(pal, hints, left = { FireButton("Open folder", pal, false, height = 42.dp) })
+    }
+}
+
+/** A site on the new tab page or in a list: its name and address; its icon is drawn by Wildfire. */
+data class WildfireSite(val title: String, val host: String, val time: String? = null)
+
+/**
+ * The new tab page: Wildfire's mark, the search field, and the shortcut sites as tiles, six to a row. [focused] is the
+ * focused tile, or -1 (the field is focused when [fieldFocused]).
+ */
+@Composable
+fun FireWildfireStart(
+    pal: FirePal,
+    sites: List<WildfireSite>,
+    focused: Int,
+    modifier: Modifier = Modifier,
+    fieldFocused: Boolean = false,
+    engine: String = "DuckDuckGo",
+    animate: Boolean = true,
+    siteModifier: (Int) -> Modifier = { Modifier },
+    icon: @Composable BoxScope.(Int) -> Unit = {},
+) {
+    Column(modifier.fillMaxSize().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        FireMark(FireApp.Wildfire, pal, 60.dp, label = null)
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.width(560.dp).height(52.dp)
+                .fireFocus(fieldFocused, FireFocusKind.Dense, 26.dp, pal, animate)
+                .clip(shape)
+                .then(if (fieldFocused) Modifier.background(pal.focusFill, shape) else Modifier.fireGlass(pal, shape))
+                .padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FireIcon(FireIcons.search, if (fieldFocused) pal.onFocus else pal.text, size = 18.dp, stroke = 2.2f)
+            BasicText("Search $engine or type an address", style = fireText(16.sp, if (fieldFocused) pal.onFocusSub else pal.sub), maxLines = 1)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+            sites.forEachIndexed { i, site ->
+                val on = i == focused
+                val tile = RoundedCornerShape(20.dp)
+                Column(
+                    siteModifier(i).size(150.dp, 112.dp)
+                        .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
+                        .clip(tile)
+                        .then(if (on) Modifier.background(pal.focusFill, tile) else Modifier.fireGlass(pal, tile)),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))) { icon(i) }
+                    BasicText(site.title, style = fireText(13.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/** A group of a list page: its name (Today, Yesterday), or null for none, and its sites. */
+data class WildfireGroup(val label: String?, val sites: List<WildfireSite>)
+
+/**
+ * Bookmarks or History, on the sheet in place of the page: the title and a line beside it, then the sites in groups,
+ * each with its icon, title, address and, in History, the time. [focused] counts the sites across the groups.
+ */
+@Composable
+fun FireWildfireList(
+    title: String,
+    sub: String,
+    groups: List<WildfireGroup>,
+    focused: Int,
+    pal: FirePal,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    rowModifier: (Int) -> Modifier = { Modifier },
+    icon: @Composable BoxScope.(Int) -> Unit = {},
+) {
+    Column(modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(title, style = fireTitle(28.sp, pal.text))
+            BasicText(sub, Modifier.padding(bottom = 5.dp), style = fireText(FireType.SMALL, pal.sub))
+        }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().fireGlass(pal, RoundedCornerShape(FireSpec.TILE_RADIUS)).verticalScroll(rememberScrollState()).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            var n = 0
+            groups.forEach { g ->
+                if (g.label != null) BasicText(g.label.uppercase(), Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(pal.sub))
+                g.sites.forEach { site ->
+                    val i = n++
+                    val on = i == focused
+                    val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
+                    Row(
+                        rowModifier(i).fillMaxWidth()
+                            .fireFocus(on, FireFocusKind.Dense, FireSpec.ROW_RADIUS, pal, animate)
+                            .clip(shape)
+                            .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) { icon(i) }
+                        Column(Modifier.weight(1f)) {
+                            BasicText(site.title, style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(site.host, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (site.time != null) BasicText(site.time, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A suggestion while typing an address: what to go to, and where it comes from (Search, History, Bookmark). */
+data class WildfireSuggestion(val text: String, val kind: String)
+
+/** The suggestions under the address bar while typing, solid over the page. [focused] is the focused one, or -1. */
+@Composable
+fun FireWildfireSuggestions(
+    items: List<WildfireSuggestion>,
+    focused: Int,
+    pal: FirePal,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    rowModifier: (Int) -> Modifier = { Modifier },
+) {
+    Column(
+        modifier.width(510.dp).fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items.forEachIndexed { i, it ->
+            val on = i == focused
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                rowModifier(i).fillMaxWidth().height(44.dp)
+                    .fireFocus(on, FireFocusKind.Dense, 14.dp, pal, animate)
+                    .clip(shape)
+                    .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ic = when (it.kind) { "History" -> FireIcons.activity; "Bookmark" -> FireIcons.bookmark; else -> FireIcons.search }
+                FireIcon(ic, if (on) pal.onFocusAccent else pal.sub, size = 15.dp, stroke = 2.2f)
+                BasicText(it.text, Modifier.weight(1f), style = fireText(14.sp, if (on) pal.onFocus else pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.kind, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1)
+            }
+        }
     }
 }

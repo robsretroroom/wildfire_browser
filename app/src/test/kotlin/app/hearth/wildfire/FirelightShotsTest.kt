@@ -58,9 +58,10 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun Browse(pal: FirePal, find: Boolean = false) {
+    private fun Browse(pal: FirePal, find: Boolean = false, isPrivate: Boolean = false) {
         Column(Modifier.fillMaxSize()) {
-            FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, 0.58f, "16:48", 82)
+            if (isPrivate) FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", null, null, "16:48", 82, isPrivate = true)
+            else FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, 0.58f, "16:48", 82)
             if (find) FireWildfireFindBar(pal, "hearth", "3 of 12", focus = "up")
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize().background(Color(0xFFF6F1EA)).padding(start = 260.dp, top = 28.dp, end = 40.dp)) {
@@ -68,7 +69,7 @@ class FirelightShotsTest {
                     BasicText("Super Metroid is a 1994 action-adventure game developed by Nintendo and Intelligent Systems for the Super Nintendo Entertainment System.", Modifier.padding(top = 16.dp), style = TextStyle(color = Color(0xFF2A1D16), fontSize = 16.sp))
                 }
             }
-            FireBottomBar(pal, listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs")))
+            FireBottomBar(pal, left = { if (isPrivate) BasicText("Private: nothing is kept when you close it", style = TextStyle(color = pal.sub, fontSize = 12.sp)) }, hints = listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs")))
         }
     }
 
@@ -138,4 +139,57 @@ class FirelightShotsTest {
 
     @Test fun splash() = board("splash_wildfire") { pal -> FireSplashFrame("Wildfire", pal, 75f) { FireMark(FireApp.Wildfire, pal, FireSplashSpec.LOGO) } }
 
+
+    private val sites = listOf(WildfireSite("Wikipedia", "wikipedia.org"), WildfireSite("SteamGridDB", "steamgriddb.com"), WildfireSite("GitHub", "github.com"), WildfireSite("Reddit", "reddit.com"), WildfireSite("YouTube", "youtube.com"), WildfireSite("Speedrun", "speedrun.com"))
+    private val siteColors = listOf(0xFFEFE6DA, 0xFF3A2A50, 0xFF22303A, 0xFF5E2A3C, 0xFF8A2E2E, 0xFF2E5A40).map { Color(it) }
+
+    @Composable
+    private fun Shell(pal: FirePal, host: String, path: String, hints: List<FireHint>, content: @Composable () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            FireWildfireHeader(pal, 4, host, path, null, null, "16:48", 82)
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            FireBottomBar(pal, hints)
+        }
+    }
+
+    @Test fun start() = board("wildfire_start") { pal ->
+        Shell(pal, "New tab", "", listOf(FireHint("A", "Open"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Start", "Tabs"))) {
+            FireWildfireStart(pal, sites, 0, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[i])) })
+        }
+    }
+
+    @Test fun bookmarks() = board("wildfire_bookmarks") { pal ->
+        Shell(pal, "en.wikipedia.org", "/wiki/Super_Metroid", listOf(FireHint("A", "Open"), FireHint("X", "Remove"), FireHint("Y", "Move"), FireHint("R1", "History"), FireHint("B", "Back"))) {
+            FireWildfireList("Bookmarks", "6 saved", listOf(WildfireGroup(null, sites)), 0, pal, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[i])) })
+        }
+    }
+
+    @Test fun history() = board("wildfire_history") { pal ->
+        Shell(pal, "en.wikipedia.org", "/wiki/Super_Metroid", listOf(FireHint("A", "Open"), FireHint("X", "Remove"), FireHint("Y", "Clear history"), FireHint("L1", "Bookmarks"), FireHint("B", "Back"))) {
+            FireWildfireList(
+                "History", "Kept 30 days",
+                listOf(
+                    WildfireGroup("Today", listOf(WildfireSite("Super Metroid – Wikipedia", "en.wikipedia.org", "16:40"), WildfireSite("Releases · hearth_frontend", "github.com", "15:12"))),
+                    WildfireGroup("Yesterday", listOf(WildfireSite("Retroid Pocket G2 setup", "reddit.com", "21:03"), WildfireSite("SteamGridDB", "steamgriddb.com", "20:47"))),
+                ),
+                0, pal, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[listOf(0, 2, 3, 1)[i]])) },
+            )
+        }
+    }
+
+    @Test fun suggest() = board("wildfire_suggest") { pal ->
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                FireWildfireHeader(pal, 4, "super met", "", null, null, "16:48", 82, editing = true)
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { Box(Modifier.fillMaxSize().background(Color(0xFF8A847E))) }
+                FireBottomBar(pal, listOf(FireHint("A", "Go"), FireHint("▲▼", "Suggestions"), FireHint("B", "Cancel")))
+            }
+            FireWildfireSuggestions(
+                listOf(WildfireSuggestion("super metroid speedrun", "Search"), WildfireSuggestion("super metroid map", "Search"), WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("supermetroid.run", "Bookmark")),
+                0, pal, Modifier.padding(start = 112.dp, top = 62.dp),
+            )
+        }
+    }
+
+    @Test fun privateTab() = board("wildfire_private") { Browse(it, isPrivate = true) }
 }
