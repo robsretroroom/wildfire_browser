@@ -1,0 +1,55 @@
+# Moving Wildfire to Firelight
+
+The list of Wildfire's real screens, the board each one should look like, and the layout or parts of the kit that
+draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.md is the guide for all four apps.
+
+## How to move a screen
+
+1. Read docs/FIRELIGHT.md first: the kit, the rules, and the table that says which layout draws which board.
+2. Open the board on the canvas "Kindling UI rework", page "Firelight — all four apps", and the picture of the layout
+   (`FirelightShotsTest` writes it to `build/screens/`; the build prints each picture in its log as `FIREPIC name`).
+3. Change only what the screen **draws**. Every focus requester, `onFocus`, `focusProperties`, key handler, long press,
+   scroll-into-view and the order of focusable items stay exactly as they are. Where a layout of the kit takes
+   `itemModifier` / `rowModifier` / `tabModifier` / `cardModifier` / `keyModifier` / `modifierOf`, pass the app's own
+   focus and click modifiers through it, unchanged.
+4. If a board seems to need a change in behaviour (another focus order, another button), stop and ask first.
+5. Check the screen: its picture in the build next to its board. The `real_…` pictures show the real app.
+6. One screen per commit, so a screen that looks wrong can be undone alone.
+
+## Step 0: the bridge (do this first)
+
+`firelight/wildfire/WildfireBridge.kt` turns Wildfire's palette into the Firelight palette and draws an item the Firelight way:
+
+- Wrap the root once in `ProvideFire { … }`: MainActivity's `setContent`.
+- In Kit.kt (`FocusBox`, `HButton`, `HintKey`, `HintBar`, `Toggle`, `SettingRow`, `StatusBar`), replace only the drawing (background, border, shadow, focus ring) with `Modifier.fireItem(focused, …)` and
+  the text colours with `onItem(focused)` / `onItemSub(focused)`. Keep every focus and click modifier, in its order.
+  After this step every screen already has Firelight's colours, focus and surfaces; the steps below give each screen
+  its Firelight layout.
+
+## The screens, in order
+
+| # | Screen | Code today | Board | Layout and parts |
+|---|---|---|---|---|
+| 1 | Browsing: header, address bar, page sheet, bar | Screens.kt `BrowserScreen`, `TopBar`, `SlimStrip`, `TouchBar`, `BarItem`; Kit.kt `HintBar`, `StatusBar` | Wildfire — Browsing | `FireWildfireHeader`, `FireWildfireSheet`, `FireBottomBar` |
+| 2 | Private tab | `TopBar` (the private state) | Wildfire — Private tab | `FireWildfireHeader(isPrivate = true)`, the line at the left of the bar |
+| 3 | New tab | Screens.kt `StartPage` | Wildfire — New tab | `FireWildfireStart` |
+| 4 | Tabs | Screens.kt `TabsPanel`, `Segment`, `TabCard` | Wildfire — Tabs | `FireWildfireTabs` (the shown Normal/Private is the quiet pill) |
+| 5 | Find bar | Screens.kt `FindBar` | Find bar | `FireWildfireFindBar` |
+| 6 | Address and suggestions | Dialogs.kt `AddressDialog`, `SuggestRow` | Wildfire — address suggestions | `FireWildfireHeader(editing = true)`, `FireWildfireSuggestions` |
+| 7 | Bookmarks, History | Bookmarks.kt `BookmarksDialog`, `MarkRow`; Dialogs.kt `HistoryDialog`, `RemovableRow`, `SiteIcon` | Wildfire — Bookmarks, History | `FireWildfireList` |
+| 8 | Downloads | Dialogs.kt `DownloadsDialog` | Wildfire — Downloads | `FireWildfireDownloads` |
+| 9 | Quick menu | Qam.kt `QuickMenu`, `RailButton`, `QRow`, `PageTab`, `ZoomRow`, `QuickTab`, `Tile`, `SliderRow`, `BatteryCard`, `NotificationsTab`, `NotifRow`, `MediaCard` | Wildfire — Quick menu | `FireWildfireQuick` with `FireQuickRow`, `FireStepper`, `FireSliderCard`, `FireToggleTile`, `FireMediaCard`, `FireNoticeRow` |
+| 10 | Dialogs | Dialogs.kt `DialogBox`, `DTitle`, `PickDialog`, `ConfirmDialog`, `PromptDialog`, `TextEntryDialog`, `LearnConfirmDialog`, `PasswordsDialog` | Dialog, Picker | `FireScrim`, `FireDialogCard`, `FireRow` with `ember` |
+| 11 | Settings | Settings.kt `SettingsScreen`, `SettingsPage` | Settings — Wildfire, settings pages | `FireSettingsHome` with `WildfireSettingsCards`; `FireSettingsPage` |
+| 12 | Licences | Dialogs.kt `LicencesDialog` | Licences | `FireLicences` |
+| 13 | Crash | Dialogs.kt `CrashDialog`, Crash.kt | Crash screen | `FireStateScreen` with `FireCoal` |
+| 14 | Setup | Setup.kt `SetupScreen`, `StepText`, `Buttons`, `Welcome`, `Search`, `LookPicker`, `HearthStep`, `LookStep`, `Links`, `Done` | Setup — Wildfire, step 2 | `FireSetupFrame`, `FireOptionCard`, `WildfireSetupSteps` |
+| 15 | Splash | Setup.kt `SetupSplash`, `WildfireMark` | Splash — Wildfire | `FireSplashFrame` with Wildfire's logo animation |
+| 16 | Tour | Tour.kt `TourOverlay` | Tour — Wildfire | `FireTourVeil` around the **whole** element (`tourTarget` bounds), `FireTourCard` |
+
+## Notes
+
+- The web page itself is never restyled: only what Wildfire draws around it.
+- Wildfire opens Ember to type: there is no keyboard of its own to move.
+- A tour step lights the **whole** element it names: measure the outermost element (`onGloballyPositioned` of the
+  focusable item, with its grow), never a part inside it. The hole is 12 larger on every side.
