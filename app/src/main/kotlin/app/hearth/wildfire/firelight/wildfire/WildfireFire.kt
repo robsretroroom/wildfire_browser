@@ -329,3 +329,62 @@ fun FireWildfireFindBar(
         FireButton("Close", pal, focus == "close", modifierOf("close"), style = FireButtonStyle.Quiet, animate = animate)
     }
 }
+
+/** One download: its name, the line under it, how far it is (0 to 1, while downloading), and whether it is done or failed. */
+data class WildfireDownload(val name: String, val sub: String, val progress: Float? = null, val done: Boolean = false, val failed: Boolean = false)
+
+/**
+ * The downloads page: back, Wildfire's logo, "Downloads" and how many; the downloads in a glass panel, each with its
+ * file icon, name, the line under it, the loading line while it downloads, a lit ember when done and a coal when it
+ * failed; the bar with "Open folder" and the hints.
+ */
+@Composable
+fun FireWildfireDownloads(
+    pal: FirePal,
+    downloads: List<WildfireDownload>,
+    focused: Int,
+    count: String,
+    time: String,
+    battery: Int?,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    rowModifier: (Int) -> Modifier = { Modifier },
+    back: @Composable () -> Unit = { FireIconButton(FireIcons.back, "Back", pal, false) },
+    hints: List<FireHint> = listOf(FireHint("A", "Open"), FireHint("X", "Delete"), FireHint("Y", "Share"), FireHint("B", "Back")),
+) {
+    Column(modifier.fillMaxSize()) {
+        FireHeader(right = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus(time, battery, pal) }) {
+            back()
+            app.hearth.wildfire.firelight.FireBrand(FireApp.Wildfire, "Downloads", pal, sub = count)
+        }
+        Column(
+            Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
+                .fireGlass(pal, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            downloads.forEachIndexed { i, d ->
+                val on = i == focused
+                val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
+                Row(
+                    rowModifier(i).fillMaxWidth().height(68.dp)
+                        .fireFocus(on, FireFocusKind.Dense, FireSpec.ROW_RADIUS, pal, animate)
+                        .clip(shape)
+                        .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
+                        .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FireIcon(FireIcons.page, if (on) pal.onFocusAccent else pal.text, size = 22.dp, stroke = 2f)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        BasicText(d.name, style = fireText(16.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(d.sub, style = fireText(13.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (d.progress != null) FireBarTrack(d.progress, pal, if (on) pal.onFocusSub.copy(alpha = 0.25f) else pal.text.copy(alpha = 0.14f), Modifier.padding(top = 5.dp), height = 4.dp)
+                    }
+                    if (d.done) app.hearth.wildfire.firelight.FireEmberDot(true, pal)
+                    if (d.failed) app.hearth.wildfire.firelight.FireEmberDot(false, pal)
+                }
+            }
+        }
+        app.hearth.wildfire.firelight.FireBottomBar(pal, hints, left = { FireButton("Open folder", pal, false, height = 42.dp) })
+    }
+}

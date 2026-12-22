@@ -105,4 +105,37 @@ class FirelightShotsTest {
     @Test fun settings() = board("settings_wildfire") { pal ->
         FireSettingsHome(FireApp.Wildfire, "Wildfire", WildfireSettingsCards, pal, 0, barLeft = { FireButton("Search settings", pal, false, height = 42.dp) })
     }
+
+    @Test fun downloads() = board("wildfire_downloads") { pal ->
+        FireWildfireDownloads(
+            pal,
+            listOf(
+                WildfireDownload("Cauldron-0.4.0.apk", "18.2 MB · done · 2 min ago", done = true),
+                WildfireDownload("chrono_trigger_manual.pdf", "12.4 of 31 MB · 3 MB/s · 6 s left", progress = 0.4f),
+                WildfireDownload("bios_pack.zip", "212 MB · done · yesterday", done = true),
+                WildfireDownload("wallpaper_hearth.png", "Failed: the connection was lost", failed = true),
+            ),
+            0, "4 files · Download folder", "16:48", 82,
+        )
+    }
+
+    @Test fun setPrivacy() = board("set_privacy") { pal ->
+        FireSettingsPage(
+            FireApp.Wildfire, "Wildfire", "Search and privacy", fireSettingsTabs(WildfireSettingsCards), fireSettingsTabIndex(0), pal,
+            headerRight = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus("16:48", 82, pal) },
+            barLeft = { FireButton("Search settings", pal, false, height = 42.dp) },
+            about = { FireAboutPanel("Search engine", "Used for the address bar and for “Search” in Hearth. Wildfire sends nothing to Rob’s Retro Room.", pal) },
+        ) {
+            FireSettingGroup("Search", pal)
+            FireSettingRow("Search engine", pal, true) { FireSettingValue("DuckDuckGo", pal, true) }
+            FireSettingRow("Suggestions while typing", pal, false, sub = "Sent to the search engine") { FireSwitch(true, pal) }
+            FireSettingGroup("Privacy", pal)
+            FireSettingRow("uBlock Origin", pal, false, sub = "23 blocked on this page", ember = true) { FireSettingValue("Open", pal, false) }
+            FireSettingRow("Tracking protection", pal, false) { FireSettingValue("Strict", pal, false) }
+            FireSettingRow("Clear data when closing", pal, false, sub = "History, cookies and cache") { FireSwitch(false, pal) }
+        }
+    }
+
+    @Test fun splash() = board("splash_wildfire") { pal -> FireSplashFrame("Wildfire", pal, 75f) { FireMark(FireApp.Wildfire, pal, FireSplashSpec.LOGO) } }
+
 }
