@@ -424,7 +424,7 @@ fun FireWildfireStart(
     siteModifier: (Int) -> Modifier = { Modifier },
     icon: @Composable BoxScope.(Int) -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+    Column(modifier.fillMaxSize().padding(top = 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(32.dp)) {
         FireMark(FireApp.Wildfire, pal, 60.dp, label = null)
         val shape = RoundedCornerShape(50)
         Row(
@@ -444,7 +444,7 @@ fun FireWildfireStart(
                 val on = i == focused
                 val tile = RoundedCornerShape(20.dp)
                 Column(
-                    siteModifier(i).size(150.dp, 112.dp)
+                    siteModifier(i).size(156.dp, 112.dp)
                         .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
                         .clip(tile)
                         .then(if (on) Modifier.background(pal.focusFill, tile) else Modifier.fireGlass(pal, tile)),
@@ -530,14 +530,14 @@ fun FireWildfireSuggestions(
     rowModifier: (Int) -> Modifier = { Modifier },
 ) {
     Column(
-        modifier.width(510.dp).fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp),
+        modifier.width(1028.dp).fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items.forEachIndexed { i, it ->
             val on = i == focused
             val shape = RoundedCornerShape(14.dp)
             Row(
-                rowModifier(i).fillMaxWidth().height(44.dp)
+                rowModifier(i).fillMaxWidth().height(52.dp)
                     .fireFocus(on, FireFocusKind.Dense, 14.dp, pal, animate)
                     .clip(shape)
                     .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
@@ -546,8 +546,8 @@ fun FireWildfireSuggestions(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val ic = when (it.kind) { "History" -> FireIcons.activity; "Bookmark" -> FireIcons.bookmark; else -> FireIcons.search }
-                FireIcon(ic, if (on) pal.onFocusAccent else pal.sub, size = 15.dp, stroke = 2.2f)
-                BasicText(it.text, Modifier.weight(1f), style = fireText(14.sp, if (on) pal.onFocus else pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FireIcon(ic, if (on) pal.onFocusAccent else pal.sub, size = 16.dp, stroke = 2.2f)
+                BasicText(it.text, Modifier.weight(1f), style = fireText(15.sp, if (on) pal.onFocus else pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicText(it.kind, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1)
             }
         }
