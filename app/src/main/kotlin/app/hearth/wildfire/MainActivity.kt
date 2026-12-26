@@ -213,7 +213,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (prefs.checkUpdates) Updater.check()
         setContent {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
-                BrowserScreen(this)
+                // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen
+                app.hearth.wildfire.firelight.wildfire.ProvideFire { BrowserScreen(this) }
             }
         }
         if (!setup) Crash.take(this)?.let { dialog = Dlg.Crash(it) }

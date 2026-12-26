@@ -17,6 +17,19 @@ import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.firePal
 import app.hearth.wildfire.firelight.fireSolid
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import app.hearth.wildfire.firelight.fireFocusFill
+import app.hearth.wildfire.firelight.fireFocusShare
+import app.hearth.wildfire.firelight.fireMix
 import app.hearth.wildfire.Pal
 import app.hearth.wildfire.LocalPal
 
@@ -46,11 +59,46 @@ fun Pal.fire(): FirePal = firePal(
 /** The Firelight palette of the screen being drawn. */
 val LocalFire = staticCompositionLocalOf { firePal(FireMode.Dark) }
 
-/** Gives [content] the Firelight palette of [pal] and Firelight's type (Fraunces for titles). */
+/**
+ * Wildfire's own palette in Firelight's colours, so every screen that still reads [LocalPal] already draws with them:
+ * the background, glass for buttons, solid for panels and dialogs, Firelight's text, edge and accent.
+ */
+fun Pal.lit(fire: FirePal): Pal = copy(
+    bg = fire.bg,
+    surface = fire.solid,
+    surface2 = fire.solid,
+    text = fire.text,
+    sub = fire.sub,
+    accent = fire.accent,
+    onAccent = fire.onAccent,
+    btn = fire.glass,
+    line = fire.line,
+)
+
+/**
+ * The palette inside a focused item: its text and second line in the dark colours on the cream of focus, fading with
+ * the fill ([share] from 0, not focused, to 1). Everything inside a FocusBox reads it from [LocalPal], so a row that
+ * draws with the app's normal colours stays readable when focused (Hearth: Pal.onFocus()).
+ */
+fun Pal.onFocus(fire: FirePal, share: Float): Pal = if (share <= 0f) this else copy(
+    text = fireMix(text, fire.onFocus, share),
+    sub = fireMix(sub, fire.onFocusSub, share),
+    accent = fireMix(accent, fire.onFocusAccent, share),
+    btn = fireMix(btn, fire.onFocus.copy(alpha = 0.10f), share),
+)
+
+/** Gives [content] the Firelight palette of [pal], Wildfire's palette in Firelight's colours and Firelight's type (Fraunces for titles). */
 @Composable
 fun ProvideFire(pal: Pal = LocalPal.current, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalFire provides pal.fire()) { WildfireFireType(content) }
+    val fire = pal.fire()
+    CompositionLocalProvider(LocalFire provides fire, LocalPal provides pal.lit(fire)) { WildfireFireType(content) }
 }
+
+/**
+ * Whether the item around is focused. A FocusBox drawn "plain" draws nothing itself and provides this, so the kit
+ * part inside draws the focus instead (Hearth: LocalItemFocused). Two focus looks are never drawn on top of each other.
+ */
+val LocalItemFocused = staticCompositionLocalOf { false }
 
 /** What an item sits on when it is not focused. */
 enum class FireSurface { Glass, Solid, None }
@@ -73,15 +121,45 @@ fun Modifier.fireItem(
     return this
         .fireFocus(focused, kind, radius, pal, animate)
         .clip(shape)
-        .then(
-            when {
-                focused -> Modifier.background(pal.focusFill, shape)
-                surface == FireSurface.Glass -> Modifier.fireGlass(pal, shape)
-                surface == FireSurface.Solid -> Modifier.fireSolid(pal, shape)
-                else -> Modifier
-            },
-        )
+        .fireFocusFill(focused, pal, shape, animate, surface.rest(pal, shape))
 }
+
+/** What an item sits on while it has no focus. */
+private fun FireSurface.rest(pal: FirePal, shape: Shape): Modifier = when (this) {
+    FireSurface.Glass -> Modifier.fireGlass(pal, shape)
+    FireSurface.Solid -> Modifier.fireSolid(pal, shape)
+    FireSurface.None -> Modifier
+}
+
+/**
+ * [fireItem] for an item of any rounded [shape] (a pill, a circle, a card): the focus follows the shape's corners.
+ * [rest] is what it sits on without focus, when it is not one of the [FireSurface]s (an accent fill, red).
+ * A [keep] item keeps [rest] when focused too and only gets the ring (the main action, in the accent).
+ */
+fun Modifier.fireItem(
+    focused: Boolean,
+    shape: Shape,
+    kind: FireFocusKind = FireFocusKind.Dense,
+    surface: FireSurface = FireSurface.Glass,
+    animate: Boolean = true,
+    rest: Modifier? = null,
+    keep: Boolean = false,
+): Modifier = composed {
+    val pal = LocalFire.current
+    val density = LocalDensity.current
+    var size by remember { mutableStateOf(Size.Zero) }
+    val corner = with(density) { ((shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: 0f).toDp() }
+    val under = rest ?: surface.rest(pal, shape)
+    this
+        .onSizeChanged { size = Size(it.width.toFloat(), it.height.toFloat()) }
+        .fireFocus(focused, kind, corner, if (keep) pal.copy(innerRing = pal.focusFill) else pal, animate)
+        .clip(shape)
+        .then(if (keep) under else Modifier.fireFocusFill(focused, pal, shape, animate, under))
+}
+
+/** How far an item is into its focus, for colours that fade with it: [fireFocusShare] of the app's own animations setting. */
+@Composable
+fun itemShare(focused: Boolean, animate: Boolean): Float = fireFocusShare(focused, animate)
 
 /** The text colour on an item drawn by [fireItem]. */
 @Composable
