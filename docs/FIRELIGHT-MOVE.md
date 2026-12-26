@@ -18,6 +18,7 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
    references in the same commit (docs/FIRELIGHT.md, "Picture comparison").
 6. Add the moved screen to `FirelightShotsTest` as `real_<screen>`, drawn by the app's own code with sample data, and
    save its picture as a reference (docs/FIRELIGHT.md, "Moving a real screen").
+   Draw it in Light (`real_<screen>_light`) and on an upright phone (`real_<screen>_phone`) too; AMOLED and 4:3 once at the end.
 7. A part with no board of its own follows the closest board named in the table below, built only from kit parts and
    `FirePal`. If nothing fits, or it needs a new part, stop and ask first.
 8. One screen per commit, so a screen that looks wrong can be undone alone.

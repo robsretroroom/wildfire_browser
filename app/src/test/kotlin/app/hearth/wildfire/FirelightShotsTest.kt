@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.TextRange
@@ -44,6 +46,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.*
+
+/** An upright phone, in Wildfire's own units: a phone 411 wide has 466 of them (ScaleSpec). */
+private const val PHONE = "w466dp-h1010dp-port-hdpi"
 
 /** Draws Wildfire's Firelight screens with the canvas's sample data at 1280 by 720, to compare with the canvas. */
 @RunWith(RobolectricTestRunner::class)
@@ -89,6 +94,13 @@ class FirelightShotsTest {
     @Composable
     private fun WikiPage() {
         val ink = Color(0xFF2A1D16)
+        if (LocalCompact.current) {
+            Column(Modifier.fillMaxSize().background(Color(0xFFF6F1EA)).padding(20.dp)) {
+                BasicText("Super Metroid", style = TextStyle(color = ink, fontSize = 30.sp, fontFamily = WildfireFraunces))
+                BasicText("Super Metroid is a 1994 action-adventure game developed by Nintendo and Intelligent Systems for the Super Nintendo Entertainment System. It is the third game in the Metroid series.", Modifier.padding(top = 14.dp), style = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 26.sp))
+            }
+            return
+        }
         Row(Modifier.fillMaxSize().background(Color(0xFFF6F1EA)).padding(start = 22.dp, top = 28.dp, end = 120.dp)) {
             Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText("Contents", style = TextStyle(color = ink, fontSize = 12.sp))
@@ -247,13 +259,15 @@ class FirelightShotsTest {
     /**
      * A real screen of Wildfire, drawn by Wildfire's own code (not the kit's board layouts) with sample data, in the app's
      * default look (Dark, Amber), at the boards' size. What needs the device (the web page) is the boards' stand-in.
+     * [mode] is the theme; [phone] an upright phone used by touch (the test needs @Config(qualifiers = PHONE) too).
      * [focus] gives an item the real focus before the picture is taken.
      */
-    private fun realScreen(name: String, focus: () -> Unit = {}, content: @Composable () -> Unit) {
+    private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, focus: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
-            val look = Look(palette(ThemeMode.DARK, 0), false)
+            val look = Look(palette(mode, 0), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
+                LocalCompact provides phone, LocalController provides !phone,
             ) {
                 ProvideFire { FireBackdrop(LocalFire.current) { content() } }
             }
@@ -264,27 +278,47 @@ class FirelightShotsTest {
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
+    private val pageHints = listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
+
+    /** Wildfire's header; on a phone the strip beside the camera first, as in BrowserScreen. */
+    @Composable
+    private fun Top(start: Boolean = false, private: Boolean = false, loading: Boolean = false, ownField: Boolean? = null, onAddressAt: (LayoutCoordinates) -> Unit = {}) {
+        if (LocalCompact.current) FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp)
+        BrowseTop(
+            tabs = 4, url = if (start) null else "https://en.wikipedia.org/wiki/Super_Metroid", isStart = start, private = private, blocked = if (start) null else 23,
+            loading = loading, progress = if (loading) 58 else 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+            ownField = ownField, onAddressAt = onAddressAt,
+        )
+    }
+
+    /** The bar at the bottom: the hints on a handheld, the touch bar on a phone. */
+    @Composable
+    private fun Bottom(hints: List<Pair<String, String>>, private: Boolean = false, loading: Boolean = false, page: Boolean = true) {
+        if (LocalCompact.current) TouchBarView(loading, canBack = page, canForward = false, page = page, onBack = {}, onForward = {}, onReload = {}, onBookmarks = {})
+        else BrowseBar(hints, private)
+    }
+
     /** Browsing: Wildfire's header (BrowseTop) and hint bar (BrowseBar) round the page's sheet, a page loading. */
-    @Test fun realBrowse() = realScreen("real_browse") {
+    @Test fun realBrowse() = realScreen("real_browse") { Browsing() }
+
+    @Composable
+    private fun Browsing() {
         Column(Modifier.fillMaxSize()) {
-            BrowseTop(
-                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
-                loading = true, progress = 58, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-            )
+            Top(loading = true)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            BrowseBar(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+            Bottom(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), loading = true)
         }
     }
 
     /** Private tab: the same header with the Private pill, and the line at the left of the bar. */
-    @Test fun realPrivate() = realScreen("real_private") {
+    @Test fun realPrivate() = realScreen("real_private") { PrivateTab() }
+
+    @Composable
+    private fun PrivateTab() {
         Column(Modifier.fillMaxSize()) {
-            BrowseTop(
-                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = true, blocked = 23,
-                loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-            )
+            Top(private = true)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), private = true)
+            Bottom(pageHints, private = true)
         }
     }
 
@@ -299,14 +333,11 @@ class FirelightShotsTest {
     @Composable
     private fun NewTab() {
         Column(Modifier.fillMaxSize()) {
-            BrowseTop(
-                tabs = 4, url = null, isStart = true, private = false, blocked = null,
-                loading = false, progress = 0, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-            )
+            Top(start = true)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                StartPageView(marks, private = false, compact = false, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
+                StartPageView(marks, private = false, compact = LocalCompact.current, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
             }
-            BrowseBar(listOf("A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+            Bottom(listOf("A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), page = false)
         }
     }
 
@@ -317,13 +348,11 @@ class FirelightShotsTest {
     private fun Tabs() {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                BrowseTop(
-                    tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
-                    loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-                )
+                Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+                Bottom(pageHints)
             }
+            val compact = LocalCompact.current
             val faces = listOf(
                 TabFace("New tab", "Start page", null, isStart = true, private = false),
                 TabFace("Super Metroid – Wikipedia", "en.wikipedia.org", null, isStart = false, private = false, url = "https://en.wikipedia.org/wiki/Super_Metroid"),
@@ -331,33 +360,44 @@ class FirelightShotsTest {
                 TabFace("Retroid Pocket G2 setup", "reddit.com", null, isStart = false, private = false, url = "https://reddit.com/r/SBCGaming"),
             )
             TabsFrame(
-                compact = false, count = "4 open, 0 private", trap = Modifier, close = {},
+                compact = compact, count = "4 open, 0 private", trap = Modifier, close = {},
                 segments = { Segment("Normal · 4", true) {}; Segment("Private · 0", false) {} },
             ) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-                    NewTabCard("New tab", Modifier.width(TAB_NEW_W), androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, false, onFocus = {}) {}
-                    faces.forEachIndexed { i, f ->
-                        TabCard(
-                            f, i, i == 1, androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, Modifier.width(TAB_CARD_W),
-                            below = true, prev = null, next = null, onX = {}, onCardFocus = {}, onSwitch = {},
-                        ) {}
+                val new: @Composable (Modifier) -> Unit = { m -> NewTabCard("New tab", m, remember { androidx.compose.ui.focus.FocusRequester() }, compact, onFocus = {}) {} }
+                val card: @Composable (Int, Modifier) -> Unit = { i, m ->
+                    TabCard(
+                        faces[i], i, i == 1, remember { androidx.compose.ui.focus.FocusRequester() }, m,
+                        below = !compact, prev = null, next = null, onX = {}, onCardFocus = {}, onSwitch = {},
+                    ) {}
+                }
+                // a handheld: one row; a phone: two columns, New tab first (as TabsPanel lays them out)
+                if (!compact) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                    new(Modifier.width(TAB_NEW_W))
+                    faces.indices.forEach { card(it, Modifier.width(TAB_CARD_W)) }
+                } else Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                    (-1..faces.lastIndex).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                            row.forEach { if (it < 0) new(Modifier.weight(1f)) else card(it, Modifier.weight(1f)) }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
                 HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "R1" to "Private tabs", "B" to "Hide"), side = 0.dp)
+                if (compact) Spacer(Modifier.height(12.dp))
             }
         }
     }
 
     /** Find bar: Wildfire's own bar (FindBarView) at the top of the page, "hearth" found 3 of 12 times. */
-    @Test fun realFind() = realScreen("real_find") {
+    @Test fun realFind() = realScreen("real_find") { Find() }
+
+    @Composable
+    private fun Find() {
         Column(Modifier.fillMaxSize()) {
-            BrowseTop(
-                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
-                loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-            )
+            Top()
             FindBarView("hearth", {}, "3 of 12", androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}, {}, {})
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            BrowseBar(findHints)
+            Bottom(findHints)
         }
     }
 
@@ -370,17 +410,13 @@ class FirelightShotsTest {
         var onRow by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                BrowseTop(
-                    tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
-                    loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
-                    ownField = !onRow, onAddressAt = { at = it.boundsInRoot() },
-                )
+                Top(ownField = !onRow) { at = it.boundsInRoot() }
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                BrowseBar(addressHints(onRow, "super met"))
+                Bottom(addressHints(onRow, "super met"))
             }
             at?.let { bar ->
                 AddressView(
-                    bar = bar, barHeight = FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
+                    bar = bar, barHeight = if (LocalCompact.current) 0.dp else FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
                     hint = "Search with DuckDuckGo or type an address",
                     items = listOf(
                         WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("super metroid speedrun", "Search"),
@@ -393,16 +429,30 @@ class FirelightShotsTest {
     }
 
     /** Address and suggestions, the focus on the field. */
-    @Test fun realAddress() = realScreen("real_address", { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+    @Test fun realAddress() = realScreen("real_address", focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
 
     /** Address and suggestions, the focus on a suggestion: the address bar is quiet, the hint says Open. */
-    @Test fun realAddressRow() = realScreen("real_address_row", { focusOn("super metroid speedrun") }) { Addressing() }
+    @Test fun realAddressRow() = realScreen("real_address_row", focus = { focusOn("super metroid speedrun") }) { Addressing() }
 
     /** New tab with the focus on a bookmark: its letter tile on the cream. */
-    @Test fun realNewTabFocus() = realScreen("real_newtab_focus", { focusOn("Wikipedia") }) { NewTab() }
+    @Test fun realNewTabFocus() = realScreen("real_newtab_focus", focus = { focusOn("Wikipedia") }) { NewTab() }
 
     /** Tabs with the focus on the open tab's card: its title in the accent on the cream. */
-    @Test fun realTabsFocus() = realScreen("real_tabs_focus", { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test fun realTabsFocus() = realScreen("real_tabs_focus", focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+
+    // Every moved screen in Light, and on an upright phone used by touch.
+    @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
+    @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }
+    @Test fun realPrivateLight() = realScreen("real_private_light", ThemeMode.LIGHT) { PrivateTab() }
+    @Test @Config(qualifiers = PHONE) fun realPrivatePhone() = realScreen("real_private_phone", phone = true) { PrivateTab() }
+    @Test fun realNewTabLight() = realScreen("real_newtab_light", ThemeMode.LIGHT) { NewTab() }
+    @Test @Config(qualifiers = PHONE) fun realNewTabPhone() = realScreen("real_newtab_phone", phone = true) { NewTab() }
+    @Test fun realTabsLight() = realScreen("real_tabs_light", ThemeMode.LIGHT) { Tabs() }
+    @Test @Config(qualifiers = PHONE) fun realTabsPhone() = realScreen("real_tabs_phone", phone = true) { Tabs() }
+    @Test fun realFindLight() = realScreen("real_find_light", ThemeMode.LIGHT) { Find() }
+    @Test @Config(qualifiers = PHONE) fun realFindPhone() = realScreen("real_find_phone", phone = true) { Find() }
+    @Test fun realAddressLight() = realScreen("real_address_light", ThemeMode.LIGHT, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+    @Test @Config(qualifiers = PHONE) fun realAddressPhone() = realScreen("real_address_phone", phone = true, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
 
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {

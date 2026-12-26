@@ -423,7 +423,22 @@ fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
  */
 @Composable
 private fun TouchBar(a: MainActivity, tab: Tab?) {
-    val loading = tab?.loading == true
+    val page = tab != null && !tab.isStart
+    TouchBarView(
+        loading = tab?.loading == true, canBack = tab?.canBack == true || tab?.fullscreen == true, canForward = tab?.canForward == true, page = page,
+        onBack = { a.press("B") },
+        onForward = { if (tab?.canForward == true) tab.session.goForward() },
+        onReload = { if (tab != null && page) { if (tab.loading) tab.session.stop() else tab.session.reload() } },
+        onBookmarks = { a.dialog = Dlg.Bookmarks },
+    )
+}
+
+/** What [TouchBar] draws, from its data alone, so the pictures can draw it too. [page]: a web page is open, not the start page. */
+@Composable
+fun TouchBarView(
+    loading: Boolean, canBack: Boolean, canForward: Boolean, page: Boolean,
+    onBack: () -> Unit, onForward: () -> Unit, onReload: () -> Unit, onBookmarks: () -> Unit,
+) {
     FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = true) {
         // the items share the width, up to the bar's side (over the bar's own spacer and empty hints after them, BAR_TAIL)
         Row(
@@ -434,12 +449,10 @@ private fun TouchBar(a: MainActivity, tab: Tab?) {
             },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, tab?.canBack == true || tab?.fullscreen == true) { a.press("B") }
-            BarItem(Modifier.weight(1f), "Forward", Icons.arrowRight, tab?.canForward == true) { if (tab?.canForward == true) tab.session.goForward() }
-            BarItem(Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload, tab != null && !tab.isStart) {
-                if (tab != null && !tab.isStart) { if (loading) tab.session.stop() else tab.session.reload() }
-            }
-            BarItem(Modifier.weight(1f).tourTarget("bookmarks"), "Bookmarks", Icons.bookmark, true) { a.dialog = Dlg.Bookmarks }
+            BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, canBack) { onBack() }
+            BarItem(Modifier.weight(1f), "Forward", Icons.arrowRight, canForward) { onForward() }
+            BarItem(Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload, page) { onReload() }
+            BarItem(Modifier.weight(1f).tourTarget("bookmarks"), "Bookmarks", Icons.bookmark, true) { onBookmarks() }
         }
     }
 }
