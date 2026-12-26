@@ -1,6 +1,7 @@
 package app.hearth.wildfire
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import app.hearth.wildfire.firelight.FireBackdrop
 import app.hearth.wildfire.firelight.FireBottomBar
@@ -351,13 +352,18 @@ fun BrowseTop(
     )
 }
 
+/** What FireBottomBar places after its left slot: two gaps of 10 round its spacer, and its hints, here empty. */
+private val BAR_TAIL = 20.dp
+
 /** The hint bar over web pages: Firelight's bar with the band, the hints at the right. */
 @Composable
 fun BrowseBar(hints: List<Pair<String, String>>) {
     FireBottomBar(LocalFire.current, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
-        // the free room is this spacer's: the bar's own spacer after the hints is left a sliver, so they stand at the right
+        // The hints go in the bar's left slot, so each can carry Wildfire's tour target and its word can be tapped
+        // (FireBottomBar takes no modifier per hint). The free room is this spacer's; after the hints the bar still
+        // places its own spacer and its (empty) hints, 10 apart each: BAR_TAIL moves the hints over that, to the board's edge.
         Spacer(Modifier.weight(1000f))
-        FireHintsOf(hints)
+        FireHintsOf(hints, Modifier.offset(x = BAR_TAIL))
     }
 }
 
@@ -369,8 +375,15 @@ fun BrowseBar(hints: List<Pair<String, String>>) {
 private fun TouchBar(a: MainActivity, tab: Tab?) {
     val loading = tab?.loading == true
     FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = true) {
-        // the items share the width; the bar's own spacer after them is left a sliver
-        Row(Modifier.weight(50f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // the items share the width, up to the bar's side (over the bar's own spacer and empty hints after them, BAR_TAIL)
+        Row(
+            Modifier.weight(1000f).layout { m, c ->
+                val tail = BAR_TAIL.roundToPx()
+                val pl = m.measure(c.copy(minWidth = c.minWidth + tail, maxWidth = c.maxWidth + tail))
+                layout(c.maxWidth, pl.height) { pl.place(0, 0) }
+            },
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, tab?.canBack == true || tab?.fullscreen == true) { a.press("B") }
             BarItem(Modifier.weight(1f), "Forward", Icons.arrowRight, tab?.canForward == true) { if (tab?.canForward == true) tab.session.goForward() }
             BarItem(Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload, tab != null && !tab.isStart) {
