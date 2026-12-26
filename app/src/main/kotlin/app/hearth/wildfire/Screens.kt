@@ -543,9 +543,10 @@ fun StartPageView(
     Box(Modifier.fillMaxSize().clipToBounds().background(fire.bg).onGloballyPositioned { at = it.positionInRoot(); room = it.findRootCoordinates().size }) {
         FireBackdrop(
             fire,
-            Modifier.layout { m, _ ->
+            Modifier.layout { m, c ->
                 val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(room.width.coerceAtLeast(1), room.height.coerceAtLeast(1)))
-                layout(pl.width, pl.height) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
+                // it takes the page's place, not its own larger size: Compose would centre that and shift the light
+                layout(c.maxWidth, c.maxHeight) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
             },
         )
         Column(
