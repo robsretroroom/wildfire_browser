@@ -102,7 +102,7 @@ fun QuickMenu(a: MainActivity) {
     val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.MENU && a.qamSlide.fullyOpen }
     val (title, sub) = qamHeader(a)
     QuickPanel(
-        a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), a.listHints ?: a.qamHints, rail, trap,
+        a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), a.dialogHints ?: a.qamHints, rail, trap,
         onTab = { a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
         onLetGo = { open -> if (open) a.overlay = Overlay.MENU else if (a.overlay == Overlay.MENU) a.close() },
     ) {

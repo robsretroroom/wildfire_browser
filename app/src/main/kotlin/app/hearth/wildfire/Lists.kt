@@ -90,7 +90,8 @@ private fun LazyListState.below(): Int {
 
 /**
  * A window with a list: the kit's solid card, 640 wide, over the dimmed page, ending [bar] above the bottom (the hint bar).
- * Only the list scrolls, with a soft fade. [top] are buttons above it, [clear] is "Clear all" at the bottom right, [empty] the
+ * Only the list scrolls, with a soft fade. [top] are buttons above it, [note] is a line above
+ * it, [foot] one below, [clear] is "Clear all" at the bottom right, [empty] the
  * line in place of an empty list. The focus starts on the first row; without one, on the first button of [top], or on nothing.
  */
 @Composable
@@ -103,8 +104,10 @@ fun ListWindow(
     empty: String,
     onClose: () -> Unit,
     top: (@Composable (FocusRequester) -> Unit)? = null,
+    note: String? = null,
     foot: String? = null,
     clear: (() -> Unit)? = null,
+    clearLabel: String = "Clear all",
     rows: LazyListScope.() -> Unit,
 ) {
     val fire = LocalFire.current
@@ -129,6 +132,7 @@ fun ListWindow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) { top(start) }
                 }
+                if (note != null && count > 0) BasicText(note, Modifier.padding(bottom = 8.dp), style = fireText(FireType.SMALL, fire.sub))
                 if (count == 0) BasicText(
                     // without a button to start on the line itself takes the focus, so the D-pad and A never reach what is behind the window
                     empty, Modifier.fillMaxWidth().padding(vertical = 8.dp).then(if (top == null) Modifier.focusRequester(start).stop() else Modifier),
@@ -142,7 +146,7 @@ fun ListWindow(
                 )
                 if (foot != null) BasicText(foot, Modifier.padding(top = 8.dp), style = fireText(FireType.SMALL, fire.sub))
             },
-        ) { if (clear != null) WindowButton("Clear all", spot, onClick = clear) }
+        ) { if (clear != null) WindowButton(clearLabel, spot, onClick = clear) }
     }
 }
 
@@ -208,18 +212,18 @@ private fun WindowRow(
 }
 
 /** The hints of a list window: only what a button does where the focus is. On the round button A and X do the same: one hint, as in Tabs. */
-private fun listHints(spot: ListSpot, open: Boolean, remove: String?, back: String = "Close"): List<Pair<String, String>> = when (spot.part) {
-    ListPart.ROW -> listOfNotNull(if (open) "A" to "Open" else null, remove?.let { "X" to it })
+private fun listHints(spot: ListSpot, open: Boolean, remove: String?, back: String = "Close", openLabel: String = "Open"): List<Pair<String, String>> = when (spot.part) {
+    ListPart.ROW -> listOfNotNull(if (open) "A" to openLabel else null, remove?.let { "X" to it })
     ListPart.SIDE -> listOfNotNull(remove?.let { "A/X" to it })
     ListPart.BUTTON -> listOf("A" to "Select")
     ListPart.NOTHING -> emptyList()
 } + ("B" to back)
 
-/** Gives the hints of the open list window to the hint bar, and takes them back when it closes. */
+/** Gives the hints of the open dialog or window to the hint bar, and takes them back when it closes. */
 @Composable
-private fun rememberHintsOf(a: MainActivity): (List<Pair<String, String>>) -> Unit {
-    DisposableEffect(Unit) { onDispose { a.listHints = null } }
-    return remember { { a.listHints = it } }
+fun rememberHintsOf(a: MainActivity): (List<Pair<String, String>>) -> Unit {
+    DisposableEffect(Unit) { onDispose { a.dialogHints = null } }
+    return remember { { a.dialogHints = it } }
 }
 
 // ---- bookmarks ----
@@ -309,6 +313,27 @@ fun HistoryView(
 }
 
 // ---- downloads ----
+
+/** The saved sign-ins from their data alone: a row copies its password, X or the round X removes it. */
+@Composable
+fun PasswordsView(
+    list: List<Triple<String, String, String>>, bar: Dp, trap: Modifier, onCopy: (Int) -> Unit, onRemove: (Int) -> Unit, onClear: () -> Unit,
+    onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+) {
+    val spot = remember { ListSpot() }
+    val hints = listHints(spot, open = list.isNotEmpty(), remove = if (list.isEmpty()) null else "Remove", openLabel = "Copy")
+    SideEffect { onHints(hints) }
+    ListWindow(
+        "Passwords", bar, trap, spot, list.size, "After you sign in on a site, Wildfire offers to keep the password. Saved ones show up here.", onClose,
+        note = "Press one to copy its password. They are kept encrypted on this device only.",
+        clear = if (list.isEmpty()) null else onClear, clearLabel = "Remove all",
+    ) {
+        // each is its key, its site and its user name
+        itemsIndexed(list, key = { _, l -> l.first }) { i, (_, site, user) ->
+            WindowRow(i, spot, site, user.ifEmpty { "(no name)" }, { onCopy(i) }, { spot.gone(i, list.size - 1); onRemove(i) }) { SiteIcon(site, site, 28.dp) }
+        }
+    }
+}
 
 /** The downloads window from its data alone: what is done opens, what runs can be stopped, "Clear all" takes the rest off the list. */
 @Composable

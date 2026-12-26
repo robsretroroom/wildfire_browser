@@ -225,8 +225,8 @@ fun BrowserScreen(a: MainActivity) {
                 else if (hintBar) {
                     val loading = tab?.loading == true
                     val hints = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
-                    // a window with a list ends above the bar and has its own hints
-                    else if (a.listHints != null) a.listHints.orEmpty()
+                    // a dialog ends above the bar and has its own hints
+                    else if (a.dialogHints != null) a.dialogHints.orEmpty()
                     // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
                     else if (a.findOpen) findHints
                     else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
@@ -256,8 +256,12 @@ fun BrowserScreen(a: MainActivity) {
         if (a.menuUp) QuickMenu(a)
         if (a.setup) SetupScreen(a)
         spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
-        // the hint bar under a dialog: the page's, or the one of Settings, which History can open over too
-        val barUnder = if (a.overlay == Overlay.SETTINGS) !touchPhone else hintBar
+        // the hint bar under a dialog: the page's, or the one of the setup or of Settings; the tab view's stands elsewhere
+        val barUnder = when {
+            a.setup || a.overlay == Overlay.SETTINGS -> !touchPhone
+            a.overlay == Overlay.TABS -> false
+            else -> hintBar
+        }
         DialogHost(a, if (barUnder) FireSpec.BAR else 0.dp)
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)

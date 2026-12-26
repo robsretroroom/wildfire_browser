@@ -103,7 +103,7 @@ fun SettingsScreen(a: MainActivity) {
                     }
                 }
             }
-            HintBar(a.listHints ?: listOf("A" to "Select", "B" to "Back", "L1/R1" to "Page"))
+            HintBar(a.dialogHints ?: listOf("A" to "Select", "B" to "Back", "L1/R1" to "Page"))
         }
     }
 }

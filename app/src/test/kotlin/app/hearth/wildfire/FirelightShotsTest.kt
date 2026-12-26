@@ -706,6 +706,63 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realQamLight() = realScreen("real_qam_light", ThemeMode.LIGHT, focus = { focusOn("Brightness") }) { MenuQuick() }
     @Test @Config(qualifiers = PHONE) fun realQamPhone() = realScreen("real_qam_phone", phone = true) { MenuPage() }
 
+    /** The questions: one that deletes, one a website brings up, a message of a page that is long enough to scroll. */
+    @Composable
+    private fun Question() = Window { bar, hints -> ConfirmView("Clear history?", "Every visited page is removed from this list.", "Clear", "Cancel", bar, Modifier, hints, {}) {} }
+
+    @Composable
+    private fun Choices(chosen: Int = 4) = Window { bar, hints -> PickView("Text size", textSizes.mapIndexed { i, n -> Choice("$n%", i == chosen) }, bar, Modifier, hints, {}) {} }
+
+    @Test @Config(qualifiers = G2) fun realDialog() = realScreen("real_dialog") { Question() }
+    @Test @Config(qualifiers = G2) fun realDialogMain() = realScreen("real_dialog_main", focus = { focusOn("Clear") }) { Question() }
+    @Test fun realDialogLight() = realScreen("real_dialog_light", ThemeMode.LIGHT) { Question() }
+    @Test @Config(qualifiers = PHONE) fun realDialogPhone() = realScreen("real_dialog_phone", phone = true) { Question() }
+    @Test @Config(qualifiers = G2) fun realDialogAllow() = realScreen("real_dialog_allow") {
+        Window { bar, hints -> ConfirmView("maps.example.org wants to know your location", "", "Allow", "Don't allow", bar, Modifier, hints, {}) {} }
+    }
+    @Test @Config(qualifiers = G2) fun realDialogLong() = realScreen("real_dialog_long") {
+        Window { bar, hints -> MessageView("example.org", "This page has a lot to say. ".repeat(60), bar, Modifier, hints) {} }
+    }
+
+    /** A list to choose from: it starts on the current choice, also when that is far down; one of a web page with groups and greyed lines. */
+    @Test @Config(qualifiers = G2) fun realPick() = realScreen("real_pick") { Choices() }
+    @Test @Config(qualifiers = G2) fun realPickFar() = realScreen("real_pick_far") { Choices(9) }
+    @Test fun realPickLight() = realScreen("real_pick_light", ThemeMode.LIGHT) { Choices() }
+    @Test @Config(qualifiers = PHONE) fun realPickPhone() = realScreen("real_pick_phone", phone = true) { Choices() }
+    @Test fun realPickPage() = realScreen("real_pick_page") {
+        Window { bar, hints ->
+            PickView("example.org", listOf(
+                Choice("Consoles", false, false, true), Choice("Super Nintendo", false), Choice("Mega Drive", false, enabled = false),
+                Choice("Handhelds", false, false, true), Choice("Game Boy", true), Choice("Game Gear", false),
+            ), bar, Modifier, hints, {}) {}
+        }
+    }
+    @Test @Config(qualifiers = G2) fun pickStartsOnTheChoice() {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { Choices(9) }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasText("${textSizes[9]}%") and hasClickAction()).assertIsFocused()
+    }
+
+    /** Something to type above Ember on the G2, which leaves about 240: a folder's name, and what a page asks with a long question. */
+    @Composable
+    private fun Typing(question: String) = Box(Modifier.fillMaxWidth().height(240.dp)) {
+        TypeView(if (question.isEmpty()) "New folder" else "example.org", question, "Games", if (question.isEmpty()) "Create" else "OK", 0.dp, Modifier, {}, {}) {}
+    }
+    @Test @Config(qualifiers = G2) fun realType() = realScreen("real_type") { Typing("") }
+    @Test @Config(qualifiers = G2) fun realTypePage() = realScreen("real_type_page") { Typing("What should this list be called? ".repeat(12)) }
+
+    /** The saved passwords: the list window with a line above and "Remove all" below. */
+    @Test @Config(qualifiers = G2) fun realPasswords() = realScreen("real_passwords") {
+        Window { bar, hints ->
+            PasswordsView(listOf(Triple("1", "github.com", "robsretroroom"), Triple("2", "reddit.com", ""), Triple("3", "steamgriddb.com", "rob@example.org")), bar, Modifier, {}, {}, {}, hints) {}
+        }
+    }
+
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
     @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }

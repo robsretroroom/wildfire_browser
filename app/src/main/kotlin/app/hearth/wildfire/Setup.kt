@@ -278,7 +278,7 @@ fun SetupScreen(a: MainActivity) {
                         SetupStep.DONE -> Done(a, first) { n -> go(n) }
                     }
                 }
-                HintBar(if (i > 0) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))
+                HintBar(a.dialogHints ?: if (i > 0) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))
             }
         }
     }
