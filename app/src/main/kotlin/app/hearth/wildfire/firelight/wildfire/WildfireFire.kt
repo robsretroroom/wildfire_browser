@@ -89,8 +89,8 @@ fun WildfireFireType(content: @Composable () -> Unit) {
 /** Wildfire's own three settings cards (top row). */
 val WildfireSettingsCards = listOf(
     FireCardSpec(FireIcons.shield, "Privacy", "Search engine, uBlock"),
-    FireCardSpec(FireIcons.globe, "Sites", "Permissions, zoom, desktop site, data"),
-    FireCardSpec(FireIcons.home, "Hearth", "Hearth\u2019s buttons and theme, backup folder"),
+    FireCardSpec(FireIcons.globe, "Sites", "Links, text size, zoom"),
+    FireCardSpec(FireIcons.home, "Hearth", "Theme, confirm button", mark = FireApp.Hearth),
 )
 
 /** The steps of Wildfire's setup, for FireSetupFrame. */
