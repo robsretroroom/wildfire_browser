@@ -11,16 +11,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -95,23 +91,6 @@ sealed class Dlg {
 @Composable
 fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
 
-/** The dialog box before Firelight. Only the crash report still uses it, until its own screen moves. */
-@Composable
-fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, content: @Composable () -> Unit) {
-    val p = LocalPal.current
-    // as in Hearth: the dialog takes the controller until it really has it, and the D-pad cannot leave it
-    val trap = rememberTrap(a.dialog)
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).tap { a.closeDialog() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.padding(vertical = 12.dp).fillMaxWidth(0.94f).widthIn(max = maxWidth)
-                .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).solid().then(trap).padding(20.dp),
-        ) { content() }
-    }
-}
-
 /** The open dialog. [bar] is how high the hint bar under it is: a window with a list ends above it (0 when there is none). */
 @Composable
 fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
@@ -128,7 +107,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.Prompt -> PromptDialog(a, bar, d)
         is Dlg.TextEntry -> TextEntryDialog(a, bar, d)
         is Dlg.Passwords -> PasswordsDialog(a, bar)
-        is Dlg.Crash -> CrashDialog(a, d)
+        is Dlg.Crash -> CrashDialog(a, d, bar)
     }
 }
 
@@ -407,33 +386,52 @@ private fun PasswordsDialog(a: MainActivity, bar: Dp) {
     )
 }
 
-/** Shown once after Wildfire closed by itself: what happened, to copy or to report. */
+/** Shown once after Wildfire closed by itself. Nothing is sent: Report copies the details and opens a new issue on GitHub. */
 @Composable
-private fun CrashDialog(a: MainActivity, d: Dlg.Crash) {
-    val p = LocalPal.current
-    val first = remember(d) { FocusRequester() }
-    LaunchedEffect(d) { first.tryFocus() }
-    DialogBox(a, maxWidth = 640.dp) {
-        Column {
-            DTitle("Wildfire closed unexpectedly")
-            SubLabel("This is what went wrong. Copying it into a report on GitHub helps to fix it. Your pages are not in it.", Modifier.padding(bottom = 10.dp), 15)
-            Box(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)).background(p.surface2).verticalScroll(rememberScrollState()).padding(12.dp)) {
-                T(d.report, size = 12, color = p.sub)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = "Close", focusRequester = first)
-                HButton({
-                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
-                    a.toast("Copied", ok = true)
-                }, label = "Copy")
-                HButton({
-                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
-                    a.dialog = null
-                    a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
-                    a.toast("Copied. Paste it into the issue", ok = true, toDo = true)
-                }, label = "Report", kind = Kind.Primary)
+private fun CrashDialog(a: MainActivity, d: Dlg.Crash, bar: Dp) {
+    fun copy() = a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
+    CrashView(
+        bar > 0.dp, rememberTrap(a.dialog), { a.closeDialog() },
+        onCopy = { copy(); a.toast("Copied", ok = true) },
+        onReport = {
+            copy()
+            a.dialog = null
+            a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
+            a.toast("Copied. Paste it into the issue", ok = true, toDo = true)
+        },
+    )
+}
+
+/** The kit's error layout over the whole screen, with its own hint bar ([hints]: there is one). The focus starts on Continue. */
+@Composable
+fun CrashView(hints: Boolean, trap: Modifier, onContinue: () -> Unit, onCopy: () -> Unit, onReport: () -> Unit) {
+    val fire = LocalFire.current
+    val first = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().then(trap).solid()) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        FireBackdrop(fire) {
+            Column(Modifier.fillMaxSize()) {
+                FireStateScreen(
+                    "Wildfire stopped",
+                    "Something went wrong. Nothing was sent anywhere. Copying the details into a report on GitHub helps to fix it. Your pages are not in it.",
+                    fire, Modifier.weight(1f), mark = { FireCoal(fire) },
+                ) {
+                    val buttons = @Composable {
+                        CrashButton("Continue", first, onContinue)
+                        CrashButton("Copy details", onClick = onCopy)
+                        CrashButton("Report on GitHub", onClick = onReport)
+                    }
+                    // three do not fit beside each other on an upright phone
+                    if (LocalCompact.current) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(FireDialogSpec.BUTTON_GAP)) { buttons() } else buttons()
+                }
+                if (hints) HintBar(listOf("A" to "Select", "B" to "Close"))
             }
         }
     }
+}
+
+@Composable
+private fun CrashButton(label: String, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+    val item = rememberFocusItem(onClick, focusRequester)
+    FireButton(label, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
 }

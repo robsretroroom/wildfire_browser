@@ -49,7 +49,7 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 | 10 | Dialogs | Dialogs.kt `DialogFrame`, `DialogButton`, `DialogField`, `PickView`, `ConfirmView`, `MessageView`, `TypeView`, `LearnConfirmDialog`; Lists.kt `PasswordsView` (`DTitle` stays for the tour) | Dialog, Picker | `FireScrim`, `FireDialogCard`, `FireRow` with `ember`, `FireButton` (Quiet, Accent). Every question starts on its way out: it deletes something, or a website brought it up |
 | 11 | Settings | Settings.kt `SettingsScreen`, `SettingsPage` | Settings — Wildfire, settings pages | `FireSettingsHome` with `WildfireSettingsCards`; `FireSettingsPage` |
 | 12 | Licences | Dialogs.kt `LicencesDialog`, `LicencesView` | Hearth's own dialog, 640 wide, not the board's page (few licences) | `DialogFrame` 640 wide: NOTICE.md, LICENSE, then the MPL; `fireEdgeFade` |
-| 13 | Crash | Dialogs.kt `CrashDialog`, Crash.kt | Crash screen | `FireStateScreen` with `FireCoal` |
+| 13 | Crash | Dialogs.kt `CrashDialog`, `CrashView`, Crash.kt | Crash screen | `FireStateScreen` with `FireCoal`: Continue in place of Restart (Wildfire runs again already), Copy details, Report on GitHub |
 | 14 | Setup | Setup.kt `SetupScreen`, `StepText`, `Buttons`, `Welcome`, `Search`, `LookPicker`, `HearthStep`, `LookStep`, `Links`, `Done` | Setup — Wildfire, step 2 | `FireSetupFrame`, `FireOptionCard`, `WildfireSetupSteps` |
 | 15 | Splash | Setup.kt `SetupSplash`, `WildfireMark` | Splash — Wildfire | `FireSplashFrame` with Wildfire's logo animation |
 | 16 | Tour | Tour.kt `TourOverlay` | Tour — Wildfire | `FireTourVeil` around the **whole** element (`tourTarget` bounds), `FireTourCard` |

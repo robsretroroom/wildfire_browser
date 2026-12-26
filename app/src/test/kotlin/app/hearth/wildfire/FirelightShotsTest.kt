@@ -769,6 +769,11 @@ class FirelightShotsTest {
     @Test fun realLicencesLight() = realScreen("real_licences_light", ThemeMode.LIGHT) { Licences() }
     @Test @Config(qualifiers = PHONE) fun realLicencesPhone() = realScreen("real_licences_phone", phone = true) { Licences() }
 
+    /** The screen after a crash. */
+    @Test @Config(qualifiers = G2) fun realCrash() = realScreen("real_crash") { CrashView(true, Modifier, {}, {}) {} }
+    @Test fun realCrashLight() = realScreen("real_crash_light", ThemeMode.LIGHT) { CrashView(true, Modifier, {}, {}) {} }
+    @Test @Config(qualifiers = PHONE) fun realCrashPhone() = realScreen("real_crash_phone", phone = true) { CrashView(false, Modifier, {}, {}) {} }
+
     /** The saved passwords: the list window with a line above and "Remove all" below. */
     @Test @Config(qualifiers = G2) fun realPasswords() = realScreen("real_passwords") {
         Window { bar, hints ->
