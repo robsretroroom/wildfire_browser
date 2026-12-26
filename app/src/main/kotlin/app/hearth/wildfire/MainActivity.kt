@@ -151,7 +151,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var shoulderHeld = 0
     private var l2Down = false; private var r2Down = false
     private val dpadHeld = mutableSetOf<Int>()
-    private var hatX = 0; private var hatY = 0
+    private val hatX = HeldDirection(); private val hatY = HeldDirection()
+    /** A stick whose tilt was ended by [releasePad]: it counts again once it has been back in the middle. */
+    private var skipLeft = false; private var skipRight = false
     private var stickDir = 0
     private var stickNext = 0L
 
@@ -247,11 +249,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) { hideSystemBars(); hatX.fresh(); hatY.fresh(); skipLeft = false; skipRight = false } else releasePad()
     }
 
     override fun onPause() {
         super.onPause()
+        releasePad()
         HearthTheme.hide(this, this)
         browser.save()
     }
@@ -921,6 +924,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var diagHat = false
 
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        // another button ends the repeating of a held direction, not the direction itself (L1 and the D-pad steer the cursor)
+        if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0 && ev.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+            hatDownAt = 0L
+            // on Wildfire's own screens the left stick moves the focus too; on a page it is the cursor, which goes on
+            if ((!onPage || findOpen) && (lx != 0f || ly != 0f)) { skipLeft = true; lx = 0f; ly = 0f }
+        }
         if (!prefs.diag) return handleKey(ev)
         val branch = when {
             splash -> "splash"
@@ -1272,11 +1281,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (padActive()) { geckoView?.onGenericMotionEvent(ev); return true }
         lx = dead(ev.getAxisValue(MotionEvent.AXIS_X)); ly = dead(ev.getAxisValue(MotionEvent.AXIS_Y))
         rx = dead(ev.getAxisValue(MotionEvent.AXIS_Z)); ry = dead(ev.getAxisValue(MotionEvent.AXIS_RZ))
+        if (skipLeft) { if (lx == 0f && ly == 0f) skipLeft = false else { lx = 0f; ly = 0f } }
+        if (skipRight) { if (rx == 0f && ry == 0f) skipRight = false else { rx = 0f; ry = 0f } }
         // a D-pad that reports itself as a hat: turn it into D-pad keys
         val hx = ev.getAxisValue(MotionEvent.AXIS_HAT_X).let { if (abs(it) > 0.5f) sign(it).toInt() else 0 }
         val hy = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).let { if (abs(it) > 0.5f) sign(it).toInt() else 0 }
-        if (hx != hatX) { hatKey(hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false); hatX = hx; hatKey(hx, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, true) }
-        if (hy != hatY) { hatKey(hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatY = hy; hatKey(hy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
+        val ox = hatX.now; val oy = hatY.now
+        if (hatX.read(hx)) { hatKey(ox, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false); hatKey(hatX.now, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, true) }
+        if (hatY.read(hy)) { hatKey(oy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatKey(hatY.now, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
         if (lx != 0f || ly != 0f) cursorIdleSince = SystemClock.uptimeMillis()
         // a real tilt or D-pad press, not the stick's noise at rest
         if (prefs.layoutMode == 0 && !controller && (lx != 0f || ly != 0f || rx != 0f || ry != 0f || hx != 0 || hy != 0)) controller = true
@@ -1287,6 +1299,22 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var hatDownAt = 0L
     private var hatNext = 0L
     private var hatRepeat = 0
+
+    /**
+     * Whatever direction is held ends here: called when the keyboard opens or closes and when Wildfire loses the screen. The
+     * release may go to the keyboard or to another app, and without it the focus would run on by itself.
+     */
+    fun releasePad() {
+        val x = hatX.now; val y = hatY.now
+        hatX.end(); hatY.end()
+        hatKey(x, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false)
+        hatKey(y, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false)
+        hatDownAt = 0L
+        dpadHeld.clear()
+        skipLeft = lx != 0f || ly != 0f
+        skipRight = rx != 0f || ry != 0f
+        lx = 0f; ly = 0f; rx = 0f; ry = 0f
+    }
 
     private fun hatKey(v: Int, neg: Int, pos: Int, down: Boolean) {
         if (v == 0) return
@@ -1326,10 +1354,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.
         // The Retroid sends its D-pad as a hat, which says nothing more while it is held, so Wildfire repeats it itself
         val hatCode = when {
-            hatY < 0 -> KeyEvent.KEYCODE_DPAD_UP
-            hatY > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
-            hatX < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
-            hatX > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
+            hatY.now < 0 -> KeyEvent.KEYCODE_DPAD_UP
+            hatY.now > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
+            hatX.now < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
+            hatX.now > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
             else -> 0
         }
         if (hatCode != 0 && hatDownAt != 0L && now >= hatNext) {

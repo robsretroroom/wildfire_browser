@@ -502,6 +502,24 @@ class FirelightShotsTest {
         rule.onNodeWithContentDescription("B, Stop").assertExists()
     }
 
+    /** A held direction whose release never comes (Ember took it): it ends when the keyboard opens and doesn't start again by itself. */
+    @Test fun heldDirectionEnds() {
+        val d = HeldDirection()
+        org.junit.Assert.assertTrue(d.read(1)); org.junit.Assert.assertEquals(1, d.now)
+        d.end() // the keyboard opens
+        org.junit.Assert.assertEquals(0, d.now)
+        org.junit.Assert.assertFalse("still held: not a new press", d.read(1))
+        // the release is lost; the keyboard closes, and the next press counts at once
+        d.end()
+        org.junit.Assert.assertTrue(d.read(1)); org.junit.Assert.assertEquals(1, d.now)
+        // the release comes after all: the press after it counts
+        d.end(); d.read(0)
+        org.junit.Assert.assertTrue(d.read(1))
+        // another direction counts at once
+        d.end()
+        org.junit.Assert.assertTrue(d.read(-1)); org.junit.Assert.assertEquals(-1, d.now)
+    }
+
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {
         rule.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)

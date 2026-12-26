@@ -148,6 +148,8 @@ fun BrowserScreen(a: MainActivity) {
     val ime = WindowInsets.ime
     val screenDensity = LocalDensity.current
     val keyboardOpen by remember(ime, screenDensity) { derivedStateOf { ime.getBottom(screenDensity) > 0 } }
+    // the keyboard takes the D-pad with it, also the release of a press that began before it opened
+    LaunchedEffect(keyboardOpen) { a.releasePad() }
     val fire = LocalFire.current
     // where the page sits inside the screen box below, for the cursor: measured from both, as the page is inset in its sheet
     val spots = remember { PageSpots() }
