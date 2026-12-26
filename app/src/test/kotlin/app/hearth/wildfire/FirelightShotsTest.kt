@@ -173,7 +173,7 @@ class FirelightShotsTest {
 
     @Test fun setPrivacy() = board("set_privacy") { pal ->
         FireSettingsPage(
-            FireApp.Wildfire, "Wildfire", "Search and privacy", fireSettingsTabs(WildfireSettingsCards), fireSettingsTabIndex(0), pal,
+            FireApp.Wildfire, "Wildfire", "Privacy", fireSettingsTabs(WildfireSettingsCards), fireSettingsTabIndex(0), pal,
             headerRight = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus("16:48", 82, pal) },
             barLeft = { FireButton("Search settings", pal, false, height = 42.dp) },
             about = { FireAboutPanel("Search engine", "Used for the address bar and for “Search” in Hearth. Wildfire sends nothing to Rob’s Retro Room.", pal) },
