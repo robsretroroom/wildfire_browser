@@ -404,9 +404,8 @@ fun BrowseTop(
 @Composable
 fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
     val fire = LocalFire.current
-    val list = fireHints(hints)
     // each hint drawn Wildfire's way, with its tour target and its word to tap; the bar places and drops them
-    FireBottomBar(fire, list, side = if (LocalCompact.current) 16.dp else 28.dp, band = true, item = { HintOf(it, list, hints) }) {
+    FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = true, item = { HintOf(it) }) {
         if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

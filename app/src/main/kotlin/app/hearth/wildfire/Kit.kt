@@ -395,6 +395,11 @@ fun HintKey(key: String, shown: String = key) {
     app.hearth.wildfire.firelight.FireHintKey(shown, LocalFire.current, Modifier.tap { press(key) }, onTap = { press(key) })
 }
 
+/** What a hint presses: its button by role ("A" for confirm, whatever letter is printed on it). It travels with the hint itself. */
+private data class HintButton(val role: String, val press: (String) -> Unit) : () -> Unit {
+    override fun invoke() = press(role)
+}
+
 /** [hints] ("A" to "Open", by the button's role) for Firelight's hint row: the letter this device shows, and the priority by the role, not the printed letter. */
 @Composable
 fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
@@ -403,23 +408,25 @@ fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
     return hints.map { (k, v) ->
         val keys = k.split("/")
         val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
-        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = { press(keys[0]) })
+        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(keys[0], press))
     }
 }
 
-/** One hint of [hints], drawn Wildfire's way: the kit's key and word with a tour target, both a touch target. [list] is what [fireHints] made of [hints]. */
+/**
+ * One hint made by [fireHints], drawn Wildfire's way: the kit's key and word with a tour target, both a touch target. It
+ * takes its button from the hint, never from the hint's place in a list: when a hint changes (Type becomes Open), the row
+ * may still draw the old one for a moment.
+ */
 @Composable
-fun HintOf(hint: FireHint, list: List<FireHint>, hints: List<Pair<String, String>>) {
-    val press = LocalPress.current
-    val role = hints[list.indexOf(hint)].first.split("/")[0]
-    FireHintItem(hint, LocalFire.current, Modifier.tourTarget("hint-$role").tap { press(role) })
+fun HintOf(hint: FireHint) {
+    val button = hint.onClick as? HintButton
+    FireHintItem(hint, LocalFire.current, if (button != null) Modifier.tourTarget("hint-${button.role}").tap(button) else Modifier)
 }
 
 /** The hints of a bar, Firelight's: measured and dropped by priority, each one a touch target, key and word, and a tour target. */
 @Composable
 fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
-    val list = fireHints(hints)
-    FireHintRow(list, modifier, spacing = 20.dp) { HintOf(it, list, hints) }
+    FireHintRow(fireHints(hints), modifier, spacing = 20.dp) { HintOf(it) }
 }
 
 /**

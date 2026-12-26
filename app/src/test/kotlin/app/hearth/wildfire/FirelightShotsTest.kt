@@ -19,6 +19,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Rect
@@ -453,6 +455,36 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = PHONE) fun realFindPhone() = realScreen("real_find_phone", phone = true) { Find() }
     @Test fun realAddressLight() = realScreen("real_address_light", ThemeMode.LIGHT, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
     @Test @Config(qualifiers = PHONE) fun realAddressPhone() = realScreen("real_address_phone", phone = true, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+
+    /** Hints that change while they are on screen (Type to Open, Stop to Back) are drawn anew and still press their own button. */
+    @Test fun hintsChange() {
+        var typing by mutableStateOf(true)
+        var loading by mutableStateOf(true)
+        val pressed = mutableListOf<String>()
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalPress provides { pressed += it }) {
+                ProvideFire {
+                    Column {
+                        BrowseBar(addressHints(!typing, "super met"))
+                        HintBar(listOf("X" to "Address", "B" to (if (loading) "Stop" else "Back")))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("A, Type").assertExists()
+        rule.onNodeWithContentDescription("B, Stop").assertExists()
+        rule.runOnIdle { typing = false; loading = false }
+        rule.onNodeWithContentDescription("A, Type").assertDoesNotExist()
+        rule.onNodeWithContentDescription("B, Stop").assertDoesNotExist()
+        rule.onNodeWithContentDescription("A, Open").performClick()
+        rule.onNodeWithContentDescription("B, Back").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(listOf("A", "B"), pressed) }
+        // and back again
+        rule.runOnIdle { typing = true; loading = true }
+        rule.onNodeWithContentDescription("A, Type").assertExists()
+        rule.onNodeWithContentDescription("B, Stop").assertExists()
+    }
 
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {
