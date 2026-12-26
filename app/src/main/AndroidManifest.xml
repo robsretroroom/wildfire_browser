@@ -11,14 +11,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- notifications of sites you allow -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- the quick settings: Do not disturb, Bluetooth on Android 11 and older -->
+    <!-- the quick settings: Do not disturb -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <!-- only when you press Install in Settings › Updates: Android's installer then asks once more -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Android 8 and 9 only: the backup in Documents/Hearth/Wildfire. Newer Android needs no permission for it -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -31,6 +28,8 @@
         <!-- to suggest Ember, the controller keyboard, only when it is not installed yet -->
         <package android:name="app.hearth.ember" />
         <package android:name="app.hearth.ember.debug" />
+        <package android:name="app.hearth.ember.firelight" />
+        <package android:name="app.hearth.home.firelight" />
         <!-- to offer the app of a page (Open in …) and to hand mailto:, tel: and intent: links to their apps -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -48,7 +47,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Wildfire">
 
@@ -84,7 +83,7 @@
         <service
             android:name=".NotifService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

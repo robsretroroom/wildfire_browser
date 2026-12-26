@@ -4,7 +4,7 @@ A controller-first web browser for Android handhelds, in [Hearth](https://github
 
 Wildfire runs on Firefox's engine (GeckoView) and comes with uBlock Origin built in. Every part of it works with the controller: the D-pad jumps from link to link, the left stick moves a cursor, the right stick scrolls. Touch works too.
 
-Wildfire is in beta and has not been tested on a device yet. Please report what works and what does not.
+Wildfire is in beta. Please report what works and what does not.
 
 ## Buttons
 
@@ -25,13 +25,13 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
 
-If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Controls). Holding A on an item does what a long press does.
+If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Hearth). Holding A on an item does what a long press does.
 
-A video in full screen: A pauses, the D-pad seeks and changes the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
+A video in full screen: A plays and pauses (with the cursor showing: clicks), left and right seek, up and down change the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
 
 ## Match Hearth
 
-Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (Settings › Appearance › Match Hearth). It needs Hearth 0.2.0 or newer. While it is on, Wildfire's own theme and accent are locked; they stay saved for when you turn it off.
+Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (Settings › Hearth › Match Hearth). It needs Hearth 0.2.0 or newer. While it is on, Wildfire's own theme and accent are locked; they stay saved for when you turn it off.
 
 ## Privacy
 
@@ -49,6 +49,13 @@ Filling in addresses and payment cards of its own (Android's password managers c
 Every push to `main` builds the APK on GitHub (see `.github/workflows/build.yml`). The build puts uBlock Origin's latest Firefox release into the app. Builds are arm64 only. The APK is about 100 MB, nearly all of it Firefox's engine, about the same as Firefox Focus.
 
 Firefox's engine comes as a ready-made library, so the build takes minutes. To move to a new Firefox version, raise `geckoviewVersion` in `app/build.gradle.kts`.
+
+## Firelight
+
+This app uses Firelight, the design shared by Hearth, Cauldron, Ember and Wildfire. How every screen should look and
+behave is written down in [docs/FIRELIGHT.md](docs/FIRELIGHT.md); the shared building blocks (sizes, colours, focus,
+surfaces, hints and logos) are the Firelight kit in `app/src/main/kotlin/app/hearth/wildfire/firelight`. Both are the same in all four apps. Change them in
+Hearth first, then copy them unchanged to the others: the build checks this and fails when a copy differs.
 
 ## Licence
 

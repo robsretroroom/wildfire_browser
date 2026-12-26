@@ -18,6 +18,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebExtension
@@ -146,14 +147,14 @@ object Engine {
      * Between Wildfire versions: once a day, looks for a newer uBlock Origin on its GitHub releases (where the build takes it
      * from) and installs it the same way. Its filter lists update themselves anyway.
      */
-    fun checkAdBlockUpdate(prefs: Prefs, force: Boolean = false, done: ((String) -> Unit)? = null) {
+    fun checkAdBlockUpdate(prefs: Prefs, force: Boolean = false, done: ((String, Boolean?) -> Unit)? = null) {
         val now = System.currentTimeMillis()
         if (!force && now - (prefs.addonChecked.toLongOrNull() ?: 0L) < 24 * 3600_000L) return
-        val have = ublock ?: run { done?.invoke("uBlock Origin is not running"); return }
+        val have = ublock ?: run { done?.invoke("uBlock Origin is not running", false); return }
         prefs.addonChecked = now.toString()
         Net.get("https://api.github.com/repos/gorhill/uBlock/releases/latest", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
             val rel = runCatching { org.json.JSONObject(String(bytes ?: ByteArray(0))) }.getOrNull()
-            if (rel == null) { done?.invoke("Could not reach GitHub"); return@get }
+            if (rel == null) { done?.invoke("Could not reach GitHub", false); return@get }
             val tag = rel.optString("tag_name")
             val assets = rel.optJSONArray("assets")
             var url: String? = null
@@ -163,11 +164,11 @@ object Engine {
             }
             val c = runtime?.webExtensionController
             if (url == null || c == null || tag.isEmpty() || !Updater.isNewer(tag, have.metaData.version)) {
-                done?.invoke("uBlock Origin ${have.metaData.version} is the newest"); return@get
+                done?.invoke("uBlock Origin ${have.metaData.version} is the newest", null); return@get
             }
             c.install(url).accept({ ext ->
-                if (ext != null) { ready(c, ext, prefs); done?.invoke("uBlock Origin updated to ${ext.metaData.version}") }
-            }, { e -> Log.w("Wildfire", "uBlock Origin update failed", e); done?.invoke("The update failed") })
+                if (ext != null) { ready(c, ext, prefs); done?.invoke("uBlock Origin updated to ${ext.metaData.version}", true) }
+            }, { e -> Log.w("Wildfire", "uBlock Origin update failed", e); done?.invoke("The update failed", false) })
         }
     }
 
@@ -194,6 +195,10 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var blocked by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    /** The engine's own controls of the video or sound playing here, or null; what they can do ([MediaSession.Feature]); and whether it plays. */
+    var media: MediaSession? = null
+    var mediaCan = 0L
+    var playing = false
     /** A small picture of the page, for the tab panel. */
     var thumb by mutableStateOf<ImageBitmap?>(null)
     /** An app that can open this page, such as a video app: its name and how to start it. */
@@ -244,7 +249,7 @@ enum class SitePermission(val question: String) {
 class Browser(private val ctx: Context, private val prefs: Prefs, private val events: Events) {
     interface Events {
         fun onPrompt(tab: Tab, prompt: PagePrompt)
-        fun onMessage(text: String)
+        fun onMessage(text: String, ok: Boolean? = null)
         fun onFullscreen(on: Boolean)
         fun onDownload(tab: Tab, response: WebResponse)
         /** A long press on a link, picture, video or sound: the long-press menu. */
@@ -265,7 +270,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
     fun restore() {
         val saved = prefs.openTabs.lines().filter { it.isNotBlank() }
         saved.forEach { open(it, private = false, show = false) }
-        if (tabs.isEmpty()) open("", private = false, show = false)
+        if (tabs.isEmpty()) open(prefs.homepage, private = false, show = false)
         current = prefs.currentTab.coerceIn(0, tabs.lastIndex)
     }
 
@@ -304,7 +309,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         tabs.removeAt(i)
         t.session.close()
         if (current > i) current--
-        if (tabs.isEmpty()) open("", private = false) else current = current.coerceIn(0, tabs.lastIndex)
+        if (tabs.isEmpty()) open(prefs.homepage, private = false) else current = current.coerceIn(0, tabs.lastIndex)
     }
 
     fun load(t: Tab, typed: String) {
@@ -329,23 +334,23 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
 
     /**
      * Translates the page on this device with Firefox's own translation models: nothing is sent to a server. The first
-     * time a language is used, its model is downloaded (a few MB). [done] gets a line to show.
+     * time a language is used, its model is downloaded (a few MB). [say] gets lines to show.
      */
-    fun translate(t: Tab, done: (String) -> Unit) {
-        val st = t.session.sessionTranslation ?: return done("This page cannot be translated")
+    fun translate(t: Tab, say: Say) {
+        val st = t.session.sessionTranslation ?: return say("This page cannot be translated", false, false)
         if (t.translated) {
-            st.restoreOriginalPage().accept({ t.translated = false; done("Showing the original") }, { done("The original could not be restored") })
+            st.restoreOriginalPage().accept({ t.translated = false; say("Showing the original", null, false) }, { say("The original could not be restored", false, false) })
             return
         }
         val from = t.pageLang
         val to = t.userLang ?: java.util.Locale.getDefault().language
-        if (from == null) return done("Wildfire cannot tell the language of this page yet")
-        if (from.substringBefore('-') == to.substringBefore('-')) return done("This page is already in your language")
+        if (from == null) return say("The language of this page is not known yet", false, false)
+        if (from.substringBefore('-') == to.substringBefore('-')) return say("This page is already in your language", null, false)
         val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
-        done("Translating… the first time, the language is downloaded")
-        st.translate(from, to, options).accept({ t.translated = true; done("Translated") }, { e ->
+        say("Translating… the first time takes longer", null, false)
+        st.translate(from, to, options).accept({ t.translated = true; say("Translated", true, false) }, { e ->
             Log.w("Wildfire", "Translation failed", e)
-            done("Translation failed: " + (e?.message?.take(80) ?: "unknown error"))
+            say("The page could not be translated", false, false)
         })
     }
 
@@ -430,9 +435,17 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 events.onContextMenu(t, element)
             }
             override fun onCrash(session: GeckoSession) {
-                events.onMessage("The page crashed")
+                events.onMessage("The page crashed", ok = false)
                 session.open(runtime)
             }
+        }
+        s.mediaSessionDelegate = object : MediaSession.Delegate {
+            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { t.media = mediaSession }
+            override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) { t.media = null; t.mediaCan = 0L; t.playing = false }
+            override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) { t.mediaCan = features }
+            override fun onPlay(session: GeckoSession, mediaSession: MediaSession) { t.media = mediaSession; t.playing = true }
+            override fun onPause(session: GeckoSession, mediaSession: MediaSession) { t.playing = false }
+            override fun onStop(session: GeckoSession, mediaSession: MediaSession) { t.playing = false }
         }
         s.historyDelegate = object : GeckoSession.HistoryDelegate {
             override fun onVisited(session: GeckoSession, url: String, lastVisitedURL: String?, flags: Int): GeckoResult<Boolean>? {

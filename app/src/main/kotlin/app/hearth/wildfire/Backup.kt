@@ -24,7 +24,7 @@ object Backup {
 
     /** Settings that belong to this install, not to a backup. */
     private val skip = setOf(
-        "openTabs", "currentTab", "downloads", "hearthLook", "hearthConfirm", "addonChecked", "setupStep", "bookmarks", "emptyFolders",
+        "openTabs", "currentTab", "downloads", "downloadsOnCard", "hearthLook", "hearthConfirm", "hearthVolume", "addonChecked", "setupStep", "bookmarks", "emptyFolders",
     )
 
     fun json(ctx: Context, prefs: Prefs): String {
@@ -47,24 +47,18 @@ object Backup {
         return o.toString(2)
     }
 
-    /** Writes a new backup and returns its file name. On Android 8 and 9 the storage permission must be granted first. */
+    /** Writes a new backup and returns its file name. Needs no permission (Android 12 and newer). */
     fun write(ctx: Context, prefs: Prefs): String {
         val name = "wildfire-backup-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date()) + ".json"
         val bytes = json(ctx, prefs).toByteArray()
-        if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$FOLDER/")
-            }
-            val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-                ?: error("Android did not make the file")
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("The file could not be written")
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStorageDirectory(), FOLDER).apply { mkdirs() }
-            File(dir, name).writeBytes(bytes)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$FOLDER/")
         }
+        val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+            ?: error("Android did not make the file")
+        ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("The file could not be written")
         return name
     }
 

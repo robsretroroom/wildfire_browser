@@ -37,16 +37,22 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.hearth.wildfire.firelight.FireSound
+import app.hearth.wildfire.firelight.FireSounds
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebResponse
+import org.mozilla.geckoview.MediaSession
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
 enum class Overlay { NONE, TABS, MENU, SETTINGS }
+
+/** How long the hints stay after the cursor stopped, in milliseconds ([HINTS_CURSOR]). */
+private const val HINTS_STAY = 2000L
 
 /**
  * Wildfire's one screen. The page fills it; the tab panel, quick menu and settings open over it, and dialogs over those.
@@ -59,13 +65,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
         var instance: MainActivity? = null
         /** What X removes: the focused bookmark, visit, download, tab or notification. */
         var removeFocused: (() -> Unit)? = null
+        /** The focused item is a bar whose value left and right change: they go to it instead of moving the focus. */
+        var sideways = false
     }
 
     lateinit var prefs: Prefs
     lateinit var browser: Browser
 
     var look by mutableStateOf(Look(palette(ThemeMode.DARK, 0), false))
-    var overlay by mutableStateOf(Overlay.NONE)
+    private var panel by mutableStateOf(Overlay.NONE)
+    /** The panel over the page. Set to anything else, the quick menu goes at once; only [close] lets it slide out. */
+    var overlay: Overlay
+        get() = panel
+        set(v) { if (panel == Overlay.MENU && v != Overlay.MENU) qamSlide.shut(); panel = v }
+    /** Where the quick menu is on its way in and out (the kit's movement). */
+    val qamSlide = app.hearth.wildfire.firelight.FireQuickSlide()
+    /** The quick menu is on screen, also while it still slides out: until then the focus does not go back. */
+    val menuUp: Boolean get() = panel == Overlay.MENU || !qamSlide.closed
+    /** It is on its way: no button does anything, only Select or B turns it around. */
+    val menuMoving: Boolean get() = menuUp && !(panel == Overlay.MENU && qamSlide.fullyOpen)
     private var dialogState by mutableStateOf<Dlg?>(null)
     /** What had the focus when a dialog opened: it gets it back when the dialog closes, as in Hearth. */
     private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
@@ -84,15 +102,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
             dialogState = v
         }
-    var message by mutableStateOf<String?>(null)
+    var message by mutableStateOf<Message?>(null)
     private var messageUntil = 0L
     /** Bumped whenever a setting changes, so the screens draw the new values. */
     var settingsVersion by mutableIntStateOf(0)
 
     // settings
     var settingsPage by mutableIntStateOf(0)
-    /** On a phone held upright: a page is open on its own instead of the list. */
+    /** A page is open; otherwise Settings shows its cards. */
     var settingsDetail by mutableStateOf(false)
+    /** An unseen place for the focus while one page is swapped for another; only then it can be reached. */
+    val settingsPark = androidx.compose.ui.focus.FocusRequester()
+    var settingsParked by mutableStateOf(false)
 
     // quick menu
     var qamTab by mutableStateOf(QamTab.PAGE)
@@ -103,6 +124,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var sliderCancel: (() -> Unit)? = null
     var dialogScroll: ((Int) -> Unit)? = null
     var keepAwake = false
+
+    // typing an address (Dlg.Address): what was typed, whether a suggestion has the focus instead of the field, and the keyboard
+    var addressTyped by mutableStateOf("")
+    var addressOnRow by mutableStateOf(false)
+    var addressKeyboard: (() -> Unit)? = null
+
+    /** The hints of the open dialog or window, for the hint bar under it; null while none is open. */
+    var dialogHints by mutableStateOf<List<Pair<String, String>>?>(null)
 
     // tabs
     var tabsPrivate by mutableStateOf(false)
@@ -119,7 +148,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     var findOpen by mutableStateOf(false)
     /** The bars are hidden while scrolling down a page. */
-    var barsHidden by mutableStateOf(false)
+    var barsHidden: Boolean
+        get() = barsAway
+        set(v) { if (v != barsAway) { barsRule.changed(SystemClock.uptimeMillis()); barsAway = v } }
+    private var barsAway by mutableStateOf(false)
+    private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
+    private var barsTab: Tab? = null
     private var lastScroll = 0L
     var compact = false
 
@@ -139,6 +173,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var controller by mutableStateOf(true)
     private var pressing = false
     private var cursorIdleSince = 0L
+    /** With [HINTS_CURSOR]: the cursor moves, or moved a moment ago, or is on the hints themselves, so they show over the page. */
+    var hintsUp by mutableStateOf(false)
+    /** How high the hints are that lie over the page right now, in pixels; 0 while there are none. */
+    var hintsOver = 0f
     private var touchDown = 0L
 
     // what the sticks and held buttons are doing right now
@@ -146,7 +184,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var shoulderHeld = 0
     private var l2Down = false; private var r2Down = false
     private val dpadHeld = mutableSetOf<Int>()
-    private var hatX = 0; private var hatY = 0
+    private val hatX = HeldDirection(); private val hatY = HeldDirection()
+    /** A stick whose tilt was ended by [releasePad]: it counts again once it has been back in the middle. */
+    private var skipLeft = false; private var skipRight = false
     private var stickDir = 0
     private var stickNext = 0L
 
@@ -177,17 +217,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bookmarksHtml(prefs.bookmarks).toByteArray()) } }
-            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported") }.onFailure { toast("The bookmarks could not be saved there") }
+            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported", ok = true) }.onFailure { toast("The bookmarks could not be saved there", ok = false) }
     }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val found = runCatching { contentResolver.openInputStream(uri)?.use { parseBookmarksHtml(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
-        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file"); return@registerForActivityResult }
+        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file", ok = false); return@registerForActivityResult }
         val have = prefs.bookmarks
         val add = found.filter { f -> have.none { it.url == f.url && it.folder == f.folder } }.distinctBy { it.url + "\t" + it.folder }
         prefs.bookmarks = have + add
         settingsVersion++
-        toast(if (add.isEmpty()) "All of them were already there" else "${add.size} bookmarks imported")
+        if (add.isEmpty()) toast("All of them were already there") else toast("${add.size} bookmarks imported", ok = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -195,27 +235,26 @@ class MainActivity : ComponentActivity(), Browser.Events {
         Crash.install(this)
         instance = this
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= 28) {
-            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        }
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         hideSystemBars()
         prefs = Prefs(this)
         Sounds.init(this)
-        Sounds.enabled = prefs.sounds
-        Sounds.style = prefs.soundStyle
+        Sounds.apply(prefs)
         History.load(this)
         Downloads.load(prefs)
         look = resolveLook(prefs)
+        startScreen()
         updateController()
         browser = Browser(this, prefs, this)
         browser.restore()
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
         HearthTheme.addListener(themeListener)
         if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
-        if (prefs.checkUpdates) Updater.check()
+        if (prefs.checkUpdates) Updater.check(prefs.preReleases)
         setContent {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
-                BrowserScreen(this)
+                // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen
+                app.hearth.wildfire.firelight.wildfire.ProvideFire { BrowserScreen(this) }
             }
         }
         if (!setup) Crash.take(this)?.let { dialog = Dlg.Crash(it) }
@@ -226,11 +265,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
         intent.dataString?.let { if (it.startsWith("http")) { overlay = Overlay.NONE; dialog = null; browser.open(it, private = false) } }
     }
 
+    /** Animations, unless they are off here or Android's "Remove animations" is on. */
+    val animated get() = prefs.animations && !stillness
+    private var stillness by mutableStateOf(false)
+
     override fun onResume() {
         super.onResume()
+        stillness = !android.animation.ValueAnimator.areAnimatorsEnabled()
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        Updater.allowed(this, ::toast)
         // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
         // once instead of after the first button press
         if (controller && !onPage) window.decorView.post { leaveTouchMode() }
@@ -243,11 +288,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) { hideSystemBars(); hatX.fresh(); hatY.fresh(); skipLeft = false; skipRight = false } else releasePad()
     }
 
     override fun onPause() {
         super.onPause()
+        releasePad()
         HearthTheme.hide(this, this)
         browser.save()
     }
@@ -266,7 +312,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** A video in full screen goes on in a small window when leaving Wildfire. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (prefs.pip && browser.tab?.fullscreen == true && Build.VERSION.SDK_INT >= 26) {
+        if (prefs.pip && browser.tab?.fullscreen == true) {
             runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
         }
     }
@@ -285,7 +331,19 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     fun updateLook() {
         look = resolveLook(prefs)
+        startScreen()
+        Sounds.apply(prefs)
         settingsVersion++
+    }
+
+    private var startScreenIs = 0
+
+    /** Android's start screen, the window it shows while Wildfire loads, in the theme on screen now. Android keeps it for the next start. */
+    private fun startScreen() {
+        val theme = startTheme(look.pal)
+        if (theme == startScreenIs) return
+        startScreenIs = theme
+        runCatching { splashScreen.setSplashScreenTheme(theme) }
     }
 
     fun updateController() {
@@ -299,16 +357,30 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // ---- what the screens call ----
 
-    fun toast(text: String) {
-        message = text
-        messageUntil = SystemClock.uptimeMillis() + 2500
+    /**
+     * A message at the bottom, one line that fits an upright phone: 3 seconds, 5 when it says what to do ([toDo]). [ok]: true for
+     * done (a lit ember), false for failed (a coal), null for plain news. Never the text of an exception, and never one right
+     * before another app takes the screen: nobody could read it.
+     */
+    fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false) {
+        Sounds.notice()
+        show(text, ok, toDo)
+    }
+
+    /** A value that just changed (zoom, text size): the same pill, without the sound of a message at every step. */
+    private fun showValue(text: String) = show(text, null, false)
+
+    private fun show(text: String, ok: Boolean?, toDo: Boolean) {
+        message = Message(text, ok)
+        messageUntil = SystemClock.uptimeMillis() + if (toDo) 5000L else app.hearth.wildfire.firelight.FireMessageSpec.SHOW_MS
     }
 
     fun startSafe(i: Intent) {
-        try { startActivity(i) } catch (e: Exception) { toast("Android has no screen for this here") }
+        try { startActivity(i) } catch (e: Exception) { toast("Android has no screen for this here", ok = false) }
     }
 
     fun openTabs() {
+        Sounds.select()
         captureThumb()
         tabsPrivate = browser.tab?.private == true
         overlay = Overlay.TABS
@@ -316,6 +388,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun openMenu() {
+        Sounds.select()
         captureThumb()
         overlay = Overlay.MENU
         qamInRail = false
@@ -330,15 +403,48 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun close() {
-        Sounds.back()
+        Sounds.closed()
         sliderCancel = null
-        overlay = Overlay.NONE
+        panel = Overlay.NONE
         removeFocused = null
     }
 
+    /** For an entry of the quick menu that leads to another screen: the menu is gone at once. */
+    fun leaveMenu() { close(); qamSlide.shut() }
+
+    /** Select or B while the quick menu is on its way: it goes back to where it came from. */
+    private fun turnMenu() { if (panel == Overlay.MENU) close() else { Sounds.select(); panel = Overlay.MENU } }
+
+    /** From a page back to the cards, from the cards out of Settings. */
     fun settingsBack() {
-        if (compact && settingsDetail) { Sounds.back(); settingsDetail = false } else close()
+        Sounds.back()
+        if (settingsDetail) { parkSettings(); settingsDetail = false } else leaveSettings()
     }
+
+    private fun leaveSettings() { sliderCancel = null; panel = Overlay.NONE; removeFocused = null }
+
+    /** A card opens its page. */
+    fun openSettingsPage(i: Int) { parkSettings(); settingsPage = i; settingsDetail = true }
+
+    /** A finger on a page's tab. */
+    fun showSettingsPage(i: Int) { if (i != settingsPage) { Sounds.tab(); openSettingsPage(i) } }
+
+    /** L1 and R1: from page to page, round and round; from the cards they open the page that was open last. */
+    fun turnSettings(by: Int) {
+        Sounds.tab()
+        openSettingsPage(if (settingsDetail) (settingsPage + by).mod(SettingsPages.cards.size) else settingsPage)
+    }
+
+    /** Normal or private tabs, in the tab view. */
+    fun showPrivate(on: Boolean) { Sounds.tab(tabsPrivate != on); tabsPrivate = on }
+
+    /** X, on a bookmark, visit, download, password, tab or notification. */
+    private fun remove() { removeFocused?.let { Sounds.back(); it() } }
+
+    /** An address, the bookmarks: opened with their button. */
+    private fun ask(d: Dlg) { Sounds.select(); dialog = d }
+
+    private fun parkSettings() { settingsParked = true; settingsPark.tryFocus() }
 
     fun closeDialog() {
         Sounds.back()
@@ -361,7 +467,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     fun newTab(private: Boolean) {
         captureThumb()
-        browser.open("", private)
+        browser.open(if (private) "" else prefs.homepage, private)
         overlay = Overlay.NONE
         dialog = null
     }
@@ -388,7 +494,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val list = prefs.bookmarks
         val saved = list.any { it.url == t.url }
         prefs.bookmarks = if (saved) list.filter { it.url != t.url } else list + Bookmark(t.label, t.url)
-        toast(if (saved) "Removed from bookmarks" else "Saved to bookmarks")
+        toast(if (saved) "Removed from bookmarks" else "Saved to bookmarks", ok = true)
         settingsVersion++
     }
 
@@ -400,7 +506,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun setFolder(b: Bookmark, folder: String) {
         prefs.bookmarks = prefs.bookmarks.map { if (it == b) it.copy(folder = folder) else it }
         if (folder.isNotEmpty()) prefs.emptyFolders = prefs.emptyFolders.lines().filter { it.isNotBlank() && it != folder }.joinToString("\n")
-        toast(if (folder.isEmpty()) "Moved out of the folder" else "Moved to $folder")
+        toast(if (folder.isEmpty()) "Moved out of the folder" else "Moved to $folder", ok = true)
         settingsVersion++
     }
 
@@ -412,41 +518,36 @@ class MainActivity : ComponentActivity(), Browser.Events {
         settingsVersion++
     }
 
-    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) backupNow() else toast("Without storage access the backup cannot be saved") }
     private val pickBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@registerForActivityResult
         val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-        if (text == null) { toast("The file could not be read"); return@registerForActivityResult }
+        if (text == null) { toast("The file could not be read", ok = false); return@registerForActivityResult }
         runCatching { Backup.restore(this, prefs, text) }
             .onSuccess { n ->
-                Sounds.enabled = prefs.sounds; Sounds.style = prefs.soundStyle
                 Engine.applyLook(prefs); Engine.applyProtection(prefs); Engine.setAdBlock(prefs.adBlock)
                 updateController(); updateLook()
-                toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored")
+                toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored", ok = true)
             }
-            .onFailure { toast(it.message?.take(80) ?: "That backup could not be read") }
+            .onFailure { toast("This backup could not be read", ok = false) }
     }
 
     /** Saves bookmarks and settings to Documents/Hearth/Wildfire. */
     fun backupNow() {
-        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE); return
-        }
         runCatching { Backup.write(this, prefs) }
-            .onSuccess { toast("Saved to ${Backup.FOLDER}: $it") }
-            .onFailure { toast("The backup could not be saved: " + (it.message?.take(60) ?: "")) }
+            .onSuccess { toast("Backup saved in ${Backup.FOLDER}", ok = true) }
+            .onFailure { toast("The backup could not be saved", ok = false) }
     }
 
     /** Android's file picker, opened in Documents/Hearth/Wildfire. */
     fun restoreBackup() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
-        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here") }
+        i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
+        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here", ok = false) }
     }
 
-    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here") } }
+    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here", ok = false) } }
 
-    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here") } }
+    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here", ok = false) } }
 
     fun share() {
         val t = browser.tab ?: return
@@ -459,7 +560,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun addShortcut() {
         val t = browser.tab ?: return
         if (t.isStart) return
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen does not take shortcuts"); return }
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen does not take shortcuts", ok = false); return }
         val icon = Favicons.icons[host(t.url)]?.let { IconCompat.createWithBitmap(it.asAndroidBitmap()) }
             ?: IconCompat.createWithResource(this, R.mipmap.ic_launcher)
         val info = ShortcutInfoCompat.Builder(this, "site-" + t.url.hashCode())
@@ -467,7 +568,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             .setIcon(icon)
             .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(t.url), this, MainActivity::class.java))
             .build()
-        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { toast("The shortcut could not be added") }
+        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { toast("The shortcut could not be added", ok = false) }
     }
 
     /** Firefox's own reader view: the text of the page without the rest. */
@@ -492,7 +593,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun setTextSize(v: Int) {
         prefs.textSize = v
         Engine.applyLook(prefs)
-        toast("Text size $v%")
+        showValue("Text size $v%")
         settingsVersion++
     }
 
@@ -515,7 +616,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (t.isStart || v.width == 0) return
         val goal = target.coerceIn(1f, 5f)
         val factor = goal / t.zoom
-        if (kotlin.math.abs(factor - 1f) < 0.01f) { toast("Zoom ${(goal * 100).roundToInt()}%"); return }
+        if (kotlin.math.abs(factor - 1f) < 0.01f) { showValue("Zoom ${(goal * 100).roundToInt()}%"); return }
         val cx = if (cursorVisible) cursorX else v.width / 2f
         val cy = if (cursorVisible) cursorY else v.height / 2f
         // the fingers start apart and spread (zoom in) or close (zoom out), so the page scales by [factor]
@@ -538,14 +639,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
         send(event(last, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), end, 2))
         send(event(last, MotionEvent.ACTION_UP, end, 1))
         t.zoom = goal
-        toast("Zoom ${(goal * 100).roundToInt()}%")
+        showValue("Zoom ${(goal * 100).roundToInt()}%")
     }
 
     /** Hands every button and stick to the page, for web games. Select held for a second takes them back. */
     fun setPad(t: Tab, on: Boolean) {
         prefs.setPad(host(t.url), on)
         padSuspended = false
-        toast(if (on) "The page has the controller. Hold Select to get it back" else "Wildfire has the controller")
+        if (on) toast("Hold Select to get the controller back", toDo = true) else toast("Wildfire has the controller")
         settingsVersion++
     }
 
@@ -568,7 +669,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
         setupBack = null
         prefs.setupDone = true
         prefs.setupStep = 0
-        if (prefs.animations) splash = true else afterSplash()
+        if (animated) splash = true else afterSplash()
+    }
+
+    /** Any button or a tap: its sound stops too, so it does not play on over the start page. */
+    fun skipSplash() {
+        FireSounds.stop(FireSound.SplashWildfire)
+        endSplash()
     }
 
     fun endSplash() {
@@ -581,6 +688,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (emberAfterSetup) { emberAfterSetup = false; browser.open("https://github.com/robsretroroom/ember_keyboard/releases", private = false) }
         if (!prefs.tourDone) touring = true
     }
+
+    /** Start, on any card of the tour, and "Skip tour" on its first. */
+    fun skipTour() { Sounds.back(); endTour() }
 
     fun endTour() {
         touring = false
@@ -657,7 +767,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && prefs.layoutMode == 0 && controller) controller = false
+        val now = SystemClock.uptimeMillis()
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (prefs.layoutMode == 0 && controller) controller = false
+                // while a finger is on the screen the bars stay as they are (BarsRule)
+                browser.tab?.let { followBars(it) }
+                barsRule.fingerDown(now)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> barsRule.fingerUp(now)
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -681,7 +800,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         dialog = Dlg.Prompt(tab, prompt)
     }
 
-    override fun onMessage(text: String) = toast(text)
+    override fun onMessage(text: String, ok: Boolean?) = toast(text, ok)
 
     override fun onFullscreen(on: Boolean) {
         hideSystemBars()
@@ -698,8 +817,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
             "Download this file?", listOf(name, sizeText(total)).filter { it.isNotEmpty() }.joinToString(" · "), "Download",
             onNo = { runCatching { response.body?.close() } },
         ) {
-            toast("Downloading $name")
-            Downloads.start(this, prefs, response, name, mime.ifEmpty { "application/octet-stream" }, total) { d -> toast("Downloaded ${d.name}") }
+            val card = if (prefs.downloadsOnCard) Downloads.sdCard(this) else null
+            toast(if (prefs.downloadsOnCard && card == null) "No SD card found, saving to internal storage" else "Download started")
+            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total, card) { toast("Download finished", ok = true) }
         }
     }
 
@@ -764,7 +884,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun copyText(text: String, done: String) {
         getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire", text))
-        toast(done)
+        toast(done, ok = true)
     }
 
     private fun shareText(text: String) {
@@ -776,18 +896,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val list = prefs.bookmarks
         if (list.any { it.url == url }) { toast("Already in bookmarks"); return }
         prefs.bookmarks = list + Bookmark(title.take(80), url)
-        toast("Saved to bookmarks")
+        toast("Saved to bookmarks", ok = true)
         settingsVersion++
     }
 
     /** Fetches the file as the page would and hands it to the usual download question. */
     private fun downloadUrl(tab: Tab, url: String) {
-        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("This file can only be saved from the page itself"); return }
+        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("Save this file from the page itself", toDo = true); return }
         val req = org.mozilla.geckoview.WebRequest.Builder(url).referrer(tab.url).build()
         runCatching {
             org.mozilla.geckoview.GeckoWebExecutor(browser.runtime).fetch(req, org.mozilla.geckoview.GeckoWebExecutor.FETCH_FLAGS_NONE)
-                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start") } })
-        }.onFailure { toast("The download could not start") }
+                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start", ok = false) } })
+        }.onFailure { toast("The download could not start", ok = false) }
     }
 
     override fun onExternal(tab: Tab, uri: String) {
@@ -806,21 +926,25 @@ class MainActivity : ComponentActivity(), Browser.Events {
             try { startActivity(intent); return } catch (e: ActivityNotFoundException) { } catch (e: SecurityException) { }
         }
         val fb = fallback
-        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app can open this link")
+        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app can open this link", ok = false)
     }
 
     override fun onScroll(tab: Tab, y: Int) {
         if (tab != browser.tab) return
-        val dy = y - tab.scrollY
+        followBars(tab)
         tab.scrollY = y
-        lastScroll = SystemClock.uptimeMillis()
-        if (!prefs.hideBars || overlay != Overlay.NONE || findOpen) return
-        val step = 12 * resources.displayMetrics.density
-        when {
-            y <= 0 -> barsHidden = false
-            dy > step && y > 120 * resources.displayMetrics.density -> barsHidden = true
-            dy < -step -> barsHidden = false
-        }
+        val now = SystemClock.uptimeMillis()
+        lastScroll = now
+        turnBars(barsRule.scrolled(y, now))
+    }
+
+    /** Another tab: how far that one was scrolled is where [BarsRule] starts. */
+    private fun followBars(tab: Tab) { if (tab !== barsTab) { barsTab = tab; barsRule.start(tab.scrollY) } }
+
+    /** What [BarsRule] says: true hides the bars, false brings them back, null leaves them. */
+    private fun turnBars(hide: Boolean?) {
+        if (hide == null || !prefs.hideBars || overlay != Overlay.NONE || findOpen) return
+        barsHidden = hide
     }
 
     override fun onFiles(mimeTypes: Array<String>?, multiple: Boolean, done: (List<Uri>?) -> Unit) {
@@ -833,7 +957,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     // ---- the controller ----
 
     /** Whether the page is on screen and takes the buttons: nothing open over it and not the start page. */
-    private val onPage get() = overlay == Overlay.NONE && dialog == null && !touring && !setup && !splash && browser.tab?.isStart == false
+    private val onPage get() = overlay == Overlay.NONE && !menuUp && dialog == null && !touring && !setup && !splash && browser.tab?.isStart == false
 
     /** The page has the whole controller (web games). */
     private fun padActive(): Boolean {
@@ -863,11 +987,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Goes one step back: whatever is open closes first. False when there is nothing to go back to. */
     private fun goBack(fromB: Boolean): Boolean {
-        if (splash) { endSplash(); return true }
+        if (splash) { skipSplash(); return true }
         if (touring) { tourBack?.invoke(); return true }
-        sliderCancel?.let { it(); sliderCancel = null; return true }
+        sliderCancel?.let { Sounds.back(); it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
         if (setup) { setupBack?.invoke(); return true }
+        if (menuMoving) { turnMenu(); return true }
         when (overlay) {
             Overlay.MENU -> { if (!qamInRail && controller) { qamRail?.invoke(); qamInRail = true } else close(); return true }
             Overlay.SETTINGS -> { settingsBack(); return true }
@@ -907,7 +1032,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Confirm in Wildfire's own screens: a tap clicks the focused item, holding runs its long-press action. */
     private fun confirmKey(ev: KeyEvent, down: Boolean, first: Boolean): Boolean = held(ev.keyCode, down, first, 550, {
         val lp = LongPress.current
-        if (lp != null) lp() else clickFocused(ev)
+        if (lp != null) Sounds.press(lp) else clickFocused(ev)
     }) { clickFocused(ev) }
 
     private fun clickFocused(ev: KeyEvent) {
@@ -921,6 +1046,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var diagHat = false
 
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        // another button ends the repeating of a held direction, not the direction itself (L1 and the D-pad steer the cursor)
+        if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0 && ev.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+            hatDownAt = 0L
+            // on Wildfire's own screens the left stick moves the focus too; on a page it is the cursor, which goes on
+            if ((!onPage || findOpen) && (lx != 0f || ly != 0f)) { skipLeft = true; lx = 0f; ly = 0f }
+        }
         if (!prefs.diag) return handleKey(ev)
         val branch = when {
             splash -> "splash"
@@ -962,7 +1093,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 prefs.hearthLayout = false
                 dialog = null
                 updateLook()
-                toast(if (swapped) "Confirm set to the right button (Nintendo layout)" else "Confirm set to the bottom button (Xbox layout)")
+                toast(if (swapped) "Confirm is now the right button (Nintendo)" else "Confirm is now the bottom button (Xbox)", ok = true)
             }
             return true
         }
@@ -998,9 +1129,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
         }
         // the logo animation: any button skips it
-        if (splash) { if (first) endSplash(); return true }
+        if (splash) { if (first) skipSplash(); return true }
         if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
         if (first && !isDpad) barsHidden = false
+
+        if (menuMoving && dialog == null && !touring && !setup) {
+            if (first && (code == KeyEvent.KEYCODE_BUTTON_SELECT || code == back)) turnMenu()
+            return true
+        }
 
         // web games: everything goes to the page, Select held for a second takes the controller back
         if (padActive()) {
@@ -1019,7 +1155,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             when (code) {
                 back -> { if (first) tourBack?.invoke(); return true }
                 confirm -> { if (!down) clickFocused(ev); return true }
-                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_START -> { if (first) skipTour(); return true }
+                KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> return true
             }
             return uiKey(ev)
@@ -1071,8 +1208,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             when (code) {
                 confirm -> return confirmKey(ev, down, first)
                 back -> { if (first) goBack(fromB = true); return true }
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first) dialog = Dlg.Address; return true }
-                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) dialog = Dlg.Bookmarks; return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first) ask(Dlg.Address); return true }
+                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
                 KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
             }
@@ -1085,6 +1222,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** The Compose screen and its focus, so the D-pad can move through Wildfire's own screens directly. */
     var composeView: android.view.View? = null
     var focusManager: androidx.compose.ui.focus.FocusManager? = null
+
+    /** The last press of the D-pad led nowhere, and it is still held or was not followed by one that did. */
+    private var atEdge = false
 
     /**
      * The D-pad on Wildfire's own screens (start page, setup, tour, panels, dialogs): it moves the focus itself instead of handing
@@ -1099,8 +1239,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_DPAD_RIGHT -> androidx.compose.ui.focus.FocusDirection.Right
             else -> return super.dispatchKeyEvent(ev)
         }
+        // a slider: the one of a dialog takes left and right, one being changed in the quick menu all four
+        val across = dir == androidx.compose.ui.focus.FocusDirection.Left || dir == androidx.compose.ui.focus.FocusDirection.Right
+        if ((sideways && across) || sliderCancel != null) return super.dispatchKeyEvent(ev)
         val fm = focusManager ?: return super.dispatchKeyEvent(ev)
-        if (ev.action != KeyEvent.ACTION_DOWN) return true
+        if (ev.action != KeyEvent.ACTION_DOWN) { atEdge = false; return true }
+        val answered = Sounds.count
         if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
         leaveTouchMode()
         val moved = runCatching { fm.moveFocus(dir) }
@@ -1110,6 +1254,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
             val entered = runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)
             diagMove += if (entered) ", enter=yes" else ", enter=no"
         }
+        // led nowhere: it sounds like the end, once, also while the direction is held
+        val nowhere = Sounds.count == answered
+        if (nowhere && !atEdge) Sounds.edge()
+        atEdge = nowhere
         return true
     }
 
@@ -1132,14 +1280,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val d = dialog
         when (code) {
             back -> { if (first) goBack(fromB = true); return true }
-            confirm -> return confirmKey(ev, down, first)
-            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) removeFocused?.invoke(); return true }
+            // on the address field A opens the keyboard; on a suggestion it opens that, like every other item
+            confirm -> return if (d is Dlg.Address && !addressOnRow) held(ev.keyCode, down, first, 550, { addressKeyboard?.invoke() }) { addressKeyboard?.invoke() }
+            else confirmKey(ev, down, first)
+            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) remove(); return true }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
                 if (d is Dlg.Licences && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
             }
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            // Start goes to what was typed, only while typing an address; in every other dialog it does nothing
+            KeyEvent.KEYCODE_BUTTON_START -> { if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }; return true }
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }
         return uiKey(ev)
@@ -1152,15 +1304,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         when (overlay) {
             Overlay.TABS -> when (code) {
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first) removeFocused?.invoke(); return true }
-                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) newTab(tabsPrivate); return true }
-                KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) tabsPrivate = false; return true }
-                KeyEvent.KEYCODE_BUTTON_R1 -> { if (first) tabsPrivate = true; return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first) remove(); return true }
+                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) { Sounds.select(); newTab(tabsPrivate) }; return true }
+                KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) showPrivate(false); return true }
+                KeyEvent.KEYCODE_BUTTON_R1 -> { if (first) showPrivate(true); return true }
             }
             Overlay.MENU -> when (code) {
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first && qamTab == QamTab.NOTIFICATIONS) removeFocused?.invoke(); return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first && qamTab == QamTab.NOTIFICATIONS) remove(); return true }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                     if (first) {
+                        Sounds.tab()
                         val n = QamTab.entries.size
                         qamTab = QamTab.entries[(qamTab.ordinal + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else n - 1)) % n]
                         qamRail?.invoke(); qamInRail = true
@@ -1170,7 +1323,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
             Overlay.SETTINGS -> when (code) {
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
-                    if (first) settingsPage = (settingsPage + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)).coerceIn(0, settingsPages.lastIndex)
+                    if (first) turnSettings(if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
                     return true
                 }
             }
@@ -1185,19 +1338,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun pageKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int, isDpad: Boolean): Boolean {
         val t = browser.tab ?: return true
-        // a video in full screen: A pauses, the D-pad seeks and changes the volume as the arrow keys do, B leaves
-        if (t.fullscreen) {
-            val mapped = when (code) {
-                confirm -> KeyEvent.KEYCODE_SPACE
-                KeyEvent.KEYCODE_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
-                KeyEvent.KEYCODE_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
-                KeyEvent.KEYCODE_DPAD_UP -> KeyEvent.KEYCODE_DPAD_UP
-                KeyEvent.KEYCODE_DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
-                back -> { if (first) t.session.exitFullScreen(); return true }
-                else -> 0
-            }
-            if (mapped != 0) { if (down) pageKeyPress(t, mapped, 0); return true }
-        }
+        if (t.fullscreen && fullScreenKey(t, code, down, first, confirm, back)) return true
         if (isDpad) {
             if (shoulderHeld != 0 && dpadCursorAllowed()) {
                 // D-pad cursor: the frame loop moves it while the direction is held
@@ -1238,8 +1379,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (first && !goBack(fromB = true)) toast("This is the first page of the tab")
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_X -> return held(code, down, first, 500, { openFind() }) { dialog = Dlg.Address }
-            KeyEvent.KEYCODE_BUTTON_Y -> { if (first) dialog = Dlg.Bookmarks; return true }
+            KeyEvent.KEYCODE_BUTTON_X -> return held(code, down, first, 500, { Sounds.select(); openFind() }) { ask(Dlg.Address) }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> {
                 val left = code == KeyEvent.KEYCODE_BUTTON_L2
                 if (left) l2Down = down else r2Down = down
@@ -1249,6 +1390,33 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_THUMBR -> { if (first) t.session.panZoomController.scrollToTop(); return true }
+        }
+        return true
+    }
+
+    /**
+     * A video in full screen: A plays and pauses, left and right seek, up and down are Android's volume, B leaves. It goes through the
+     * engine's own controls, never through the item the page has selected: that is often still the full-screen button, which a key
+     * would press again. Where a page has no such controls, the keys go to the page. With the cursor showing A clicks, as on any page.
+     */
+    private fun fullScreenKey(t: Tab, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int): Boolean {
+        val m = t.media
+        fun can(feature: Long) = m != null && t.mediaCan and feature != 0L
+        when (code) {
+            back -> if (first) t.session.exitFullScreen()
+            confirm -> when {
+                cursorVisible -> return false
+                !first -> {}
+                can(if (t.playing) MediaSession.Feature.PAUSE else MediaSession.Feature.PLAY) -> if (t.playing) m?.pause() else m?.play()
+                else -> pageKeyPress(t, KeyEvent.KEYCODE_SPACE, 0)
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (down) { if (can(MediaSession.Feature.SEEK_BACKWARD)) m?.seekBackward() else pageKeyPress(t, code, 0) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) { if (can(MediaSession.Feature.SEEK_FORWARD)) m?.seekForward() else pageKeyPress(t, code, 0) }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (down) getSystemService(android.media.AudioManager::class.java)?.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                if (code == KeyEvent.KEYCODE_DPAD_UP) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI,
+            )
+            else -> return false
         }
         return true
     }
@@ -1268,11 +1436,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (padActive()) { geckoView?.onGenericMotionEvent(ev); return true }
         lx = dead(ev.getAxisValue(MotionEvent.AXIS_X)); ly = dead(ev.getAxisValue(MotionEvent.AXIS_Y))
         rx = dead(ev.getAxisValue(MotionEvent.AXIS_Z)); ry = dead(ev.getAxisValue(MotionEvent.AXIS_RZ))
+        if (skipLeft) { if (lx == 0f && ly == 0f) skipLeft = false else { lx = 0f; ly = 0f } }
+        if (skipRight) { if (rx == 0f && ry == 0f) skipRight = false else { rx = 0f; ry = 0f } }
         // a D-pad that reports itself as a hat: turn it into D-pad keys
         val hx = ev.getAxisValue(MotionEvent.AXIS_HAT_X).let { if (abs(it) > 0.5f) sign(it).toInt() else 0 }
         val hy = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).let { if (abs(it) > 0.5f) sign(it).toInt() else 0 }
-        if (hx != hatX) { hatKey(hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false); hatX = hx; hatKey(hx, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, true) }
-        if (hy != hatY) { hatKey(hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatY = hy; hatKey(hy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
+        val ox = hatX.now; val oy = hatY.now
+        if (hatX.read(hx)) { hatKey(ox, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false); hatKey(hatX.now, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, true) }
+        if (hatY.read(hy)) { hatKey(oy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatKey(hatY.now, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
         if (lx != 0f || ly != 0f) cursorIdleSince = SystemClock.uptimeMillis()
         // a real tilt or D-pad press, not the stick's noise at rest
         if (prefs.layoutMode == 0 && !controller && (lx != 0f || ly != 0f || rx != 0f || ry != 0f || hx != 0 || hy != 0)) controller = true
@@ -1283,6 +1454,22 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var hatDownAt = 0L
     private var hatNext = 0L
     private var hatRepeat = 0
+
+    /**
+     * Whatever direction is held ends here: called when the keyboard opens or closes and when Wildfire loses the screen. The
+     * release may go to the keyboard or to another app, and without it the focus would run on by itself.
+     */
+    fun releasePad() {
+        val x = hatX.now; val y = hatY.now
+        hatX.end(); hatY.end()
+        hatKey(x, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, false)
+        hatKey(y, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false)
+        hatDownAt = 0L
+        dpadHeld.clear()
+        skipLeft = lx != 0f || ly != 0f
+        skipRight = rx != 0f || ry != 0f
+        lx = 0f; ly = 0f; rx = 0f; ry = 0f
+    }
 
     private fun hatKey(v: Int, neg: Int, pos: Int, down: Boolean) {
         if (v == 0) return
@@ -1315,6 +1502,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun frame(dt: Float) {
         val now = SystemClock.uptimeMillis()
         if (message != null && now > messageUntil) message = null
+        turnBars(barsRule.rest(now))
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && controller && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
         val v = geckoView
@@ -1322,10 +1510,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.
         // The Retroid sends its D-pad as a hat, which says nothing more while it is held, so Wildfire repeats it itself
         val hatCode = when {
-            hatY < 0 -> KeyEvent.KEYCODE_DPAD_UP
-            hatY > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
-            hatX < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
-            hatX > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
+            hatY.now < 0 -> KeyEvent.KEYCODE_DPAD_UP
+            hatY.now > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
+            hatX.now < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
+            hatX.now > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
             else -> 0
         }
         if (hatCode != 0 && hatDownAt != 0L && now >= hatNext) {
@@ -1335,12 +1523,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
             hatNext = now + if (now - hatDownAt > 1500) 55 else 110
         }
 
+        // the sticks wait too while the quick menu is on its way
+        if (menuMoving && dialog == null) return
         if (!onPage || findOpen) {
             // in panels and on the start page the left stick moves the focus, like the D-pad
             stickNavigate(now)
             return
         }
-        if (padActive()) return
+        if (padActive()) { hintsUp = false; return }
         val t = browser.tab ?: return
         if (v == null) return
 
@@ -1375,6 +1565,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             cursorVisible = false
         }
 
+        hintsUp = cursorVisible && (now - cursorIdleSince < HINTS_STAY || onHints(v))
+
         // scrolling: right stick, further tilt scrolls faster
         if (rx != 0f || ry != 0f) {
             val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f
@@ -1382,7 +1574,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
     }
 
-    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height
+    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height && !onHints(v)
+
+    /** On the hints that lie over the page: a press there is theirs, not the page's. */
+    private fun onHints(v: GeckoView) = hintsOver > 0f && cursorY >= v.height - hintsOver
 
     /**
      * Right stick: turns like a mouse wheel over the cursor (or the middle of the page), so a pop-up or box with its own scrolling

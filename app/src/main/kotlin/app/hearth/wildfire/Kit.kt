@@ -1,5 +1,19 @@
 package app.hearth.wildfire
 
+import androidx.compose.runtime.CompositionLocalProvider
+import app.hearth.wildfire.firelight.FireFocusKind
+import app.hearth.wildfire.firelight.FireHint
+import app.hearth.wildfire.firelight.FireHintItem
+import app.hearth.wildfire.firelight.FireHintRow
+import app.hearth.wildfire.firelight.FireStatus
+import app.hearth.wildfire.firelight.FireSwitch
+import app.hearth.wildfire.firelight.fireInk
+import app.hearth.wildfire.firelight.wildfire.FireSurface
+import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
+import app.hearth.wildfire.firelight.wildfire.fireItem
+import app.hearth.wildfire.firelight.wildfire.itemShare
+import app.hearth.wildfire.firelight.wildfire.onFocus
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -139,7 +153,7 @@ object Icons {
     val text = listOf("M4 19l5-14 5 14", "M6 14h6", "M16 19l2.5-7 2.5 7")
     val history = listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2")
     val download = listOf("M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
-    val find = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6")
+    val find = search
     val reader = listOf("M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z", "M20 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z")
     val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
     val pad = listOf("M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z", "M7 11v3M5.5 12.5h3", "M16 12h.01M18 13.5h.01")
@@ -188,26 +202,77 @@ fun T(
     maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
 
-@Composable
-fun SubLabel(text: String, modifier: Modifier = Modifier, size: Int = 13, maxLines: Int = Int.MAX_VALUE) =
-    T(text, modifier, size, LocalPal.current.sub, maxLines = maxLines)
-
 // ---- focus ----
 
-/** A shadow that is a little stronger on dark themes, where shadows hardly show. Tinted for the focused item, as in Hearth. */
+/** What [rememberFocusItem] gives: the focus and click modifiers of an item, and whether it has the focus now. */
+class FocusItem(val modifier: Modifier, val focused: Boolean)
+
+/** How far from the edge of its list a focused item is scrolled: more than the list fades there. */
+val LocalFocusAir = staticCompositionLocalOf { 14.dp }
+
+/**
+ * The focus and click handling of FocusBox, without any drawing: focus requesters, bringing the item into view with air,
+ * the last focus, the long press, the move sound and the click. A Firelight layout that takes `modifierOf` / `itemModifier`
+ * gets [FocusItem.modifier] and draws the focus itself from [FocusItem.focused]. The modifiers are the same, in the same
+ * order, as FocusBox has always put them, so where focus goes does not change.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modifier {
-    if (elevation <= 0.dp) return this
-    val e = if (LocalPal.current.dark) elevation * 1.6f else elevation
-    return this.shadow(e, shape, clip = false, ambientColor = tint, spotColor = tint)
+fun rememberFocusItem(
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+): FocusItem {
+    val haptics = LocalHaptics.current
+    val view = LocalView.current
+    var focused by remember { mutableStateOf(false) }
+    val self = remember { FocusRequester() }
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val room = LocalFocusAir.current
+    val air = with(androidx.compose.ui.platform.LocalDensity.current) { room.toPx() }
+    if (focused) LongPress.current = onLongClick
+    val m = Modifier
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .focusRequester(self)
+        .onSizeChanged { size = it }
+        .bringIntoViewRequester(bring)
+        .onFocusChanged {
+            val was = focused
+            focused = it.isFocused
+            if (it.isFocused && !was) {
+                LastFocus.current = self
+                scope.launch {
+                    runCatching {
+                        bring.bringIntoView(androidx.compose.ui.geometry.Rect(-air, -air, size.width + air, size.height + air))
+                    }
+                }
+                onFocus?.invoke()
+                Sounds.move()
+                if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
+            }
+            if (!it.isFocused && was && LongPress.current === onLongClick) LongPress.current = null
+        }
+        .combinedClickable(
+            remember { MutableInteractionSource() }, indication = null,
+            onLongClick = if (onLongClick != null) ({ Sounds.press(onLongClick) }) else null,
+            onClick = { if (enabled) Sounds.press(onClick) },
+        )
+    return FocusItem(m, focused)
 }
 
 /**
- * The one building block for everything that can be focused with a controller, as in Hearth: focused, it gets the lighter fill,
- * a 2-unit accent ring and a faint accent shadow; with animations on it grows a little. An accent-filled item keeps its fill and
- * gets a ring in the text colour.
+ * The one building block for everything that can be focused with a controller. It keeps Wildfire's focus handling
+ * ([rememberFocusItem]) and draws it the Firelight way through the bridge: [FireFocusKind.Dense] for rows, buttons and
+ * fields, [FireFocusKind.Grow] for tiles and cards; the cream fill when focused, glass otherwise (nothing for a
+ * transparent background, the accent kept for the main action). Everything inside reads the dark text colours on the
+ * cream of focus from [LocalPal].
+ *
+ * [plain]: draw nothing; a Firelight part inside draws the item and learns from [LocalItemFocused] whether it has focus.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FocusBox(
     onClick: () -> Unit,
@@ -219,67 +284,52 @@ fun FocusBox(
     contentAlignment: Alignment = Alignment.CenterStart,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    elevate: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") elevate: Boolean = true,
     enabled: Boolean = true,
+    kind: FireFocusKind = FireFocusKind.Dense,
+    plain: Boolean = false,
+    /** What a [background] item sits on: glass over Wildfire's own screens, solid on a solid panel. */
+    surface: FireSurface = FireSurface.Glass,
+    /** What it sits on without focus, in place of [background] and [surface] (a quiet pill). */
+    restLook: Modifier? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val p = LocalPal.current
+    val fire = LocalFire.current
     val anim = LocalAnim.current
-    val haptics = LocalHaptics.current
-    val view = LocalView.current
-    var focused by remember { mutableStateOf(false) }
-    val self = remember { FocusRequester() }
-    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val air = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
-    val scale by animateFloatAsState(if (focused && anim) 1.03f else 1f, tween(120), label = "focusScale")
-    val keepFill = background == p.accent || background == Danger
-    val rest = background ?: if (selected) p.accent.copy(alpha = 0.16f) else Color.Transparent
-    val raised = elevate && background != null && background != Color.Transparent
-    val lifted by animateDpAsState(if (!elevate) 0.dp else if (focused) 4.dp else if (raised) 3.dp else 0.dp, tween(if (anim) 120 else 0), label = "focusLift")
-    val elev = if (!focused && !raised) 0.dp else lifted
-    if (focused) LongPress.current = onLongClick
+    val item = rememberFocusItem(onClick, focusRequester, onFocus, onLongClick, enabled)
+    val focused = item.focused
+    if (plain) {
+        Box(modifier.then(item.modifier), contentAlignment = contentAlignment) {
+            CompositionLocalProvider(LocalItemFocused provides focused) { content() }
+        }
+        return
+    }
+    // the main action keeps its accent (and red its red) and only gets the ring; a see-through item stays see-through
+    val keep = background == p.accent
+    val rest = when {
+        restLook != null -> restLook
+        keep -> Modifier.background(fire.accent, shape)
+        background == null || background == Color.Transparent ->
+            if (selected) Modifier.background(fire.accent.copy(alpha = 0.16f), shape) else Modifier
+        else -> null
+    }
+    val share = itemShare(focused, anim)
     Box(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .lift(elev, shape, if (focused && elevate) p.accent.copy(alpha = 0.45f) else Color.Black)
-            .clip(shape)
-            .background(if (focused && !keepFill) p.surface2 else rest, shape)
-            .then(if (focused) Modifier.border(2.dp, if (keepFill) p.text else p.accent, shape) else Modifier)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusRequester(self)
-            .onSizeChanged { size = it }
-            .bringIntoViewRequester(bring)
-            .onFocusChanged {
-                val was = focused
-                focused = it.isFocused
-                if (it.isFocused && !was) {
-                    LastFocus.current = self
-                    scope.launch {
-                        runCatching {
-                            bring.bringIntoView(androidx.compose.ui.geometry.Rect(-air, -air, size.width + air, size.height + air))
-                        }
-                    }
-                    onFocus?.invoke()
-                    Sounds.move()
-                    if (haptics) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Rumble.tick() }
-                }
-                if (!it.isFocused && was && LongPress.current === onLongClick) LongPress.current = null
-            }
-            .combinedClickable(
-                remember { MutableInteractionSource() }, indication = null,
-                onLongClick = if (onLongClick != null) ({ onLongClick() }) else null,
-                onClick = { if (enabled) { Sounds.select(); onClick() } },
-            ),
+            .fireItem(focused, shape, kind, surface, anim, rest, keep)
+            .then(item.modifier),
         contentAlignment = contentAlignment,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(
+            LocalPal provides if (keep) p else p.onFocus(fire, share),
+            LocalItemFocused provides focused,
+        ) { content() }
+    }
 }
 
-val Danger = Color(0xFFD93B3B)
 
-enum class Kind { Normal, Primary, Danger }
+enum class Kind { Normal, Primary }
 
 /**
  * Hearth's button: a pill with a word, a circle with only an icon, or, with [stacked], an icon above a small word, as in the
@@ -298,24 +348,25 @@ fun HButton(
     onFocus: (() -> Unit)? = null,
 ) {
     val p = LocalPal.current
-    val bg = when (kind) { Kind.Primary -> p.accent; Kind.Danger -> Danger; Kind.Normal -> p.btn }
-    val fg = when (kind) { Kind.Primary -> p.onAccent; Kind.Danger -> Color.White; Kind.Normal -> p.text }
+    // Firelight: the main action in the accent; everything else, deleting too, in the normal colours (red is only for power off)
+    val bg = when (kind) { Kind.Primary -> p.accent; Kind.Normal -> p.btn }
+    @Composable fun fg(): Color = if (kind == Kind.Primary) LocalPal.current.onAccent else LocalPal.current.text
     val faded = if (enabled) 1f else 0.4f
     val shape = RoundedCornerShape(50)
     when {
         stacked -> FocusBox(onClick, modifier.height(56.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
             Column(Modifier.graphicsLayer { alpha = faded }, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (icon != null) SvgIcon(icon, size = 20.dp, color = fg)
-                if (label != null) T(label, Modifier.padding(top = 3.dp), 12, p.sub, maxLines = 1)
+                if (icon != null) SvgIcon(icon, size = 20.dp, color = fg())
+                if (label != null) T(label, Modifier.padding(top = 3.dp), 12, LocalPal.current.sub, maxLines = 1)
             }
         }
-        label == null && icon != null -> FocusBox(onClick, modifier.size(40.dp), CircleShape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
-            SvgIcon(icon, Modifier.graphicsLayer { alpha = faded }, 20.dp, fg)
+        label == null && icon != null -> FocusBox(onClick, modifier.size(44.dp), CircleShape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
+            SvgIcon(icon, Modifier.graphicsLayer { alpha = faded }, 18.dp, fg())
         }
-        else -> FocusBox(onClick, modifier.heightIn(min = 40.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp).graphicsLayer { alpha = faded }, verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) { SvgIcon(icon, size = 18.dp, color = fg); Spacer(Modifier.width(8.dp)) }
-                T(label ?: "", size = 15, color = fg, weight = FontWeight.Medium, maxLines = 1)
+        else -> FocusBox(onClick, modifier.heightIn(min = 44.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
+            Row(Modifier.padding(horizontal = 22.dp, vertical = 9.dp).graphicsLayer { alpha = faded }, verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) { SvgIcon(icon, size = 18.dp, color = fg()); Spacer(Modifier.width(8.dp)) }
+                T(label ?: "", size = 15, color = fg(), weight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -328,18 +379,38 @@ fun Modifier.tap(onClick: () -> Unit) = this
     .focusProperties { canFocus = false }
     .clickable(MutableInteractionSource(), indication = null, onClick = onClick)
 
-/** A grey round key with the button's name, as in Hearth. Touching it presses that button. */
+/** What a hint presses: its button by role ("A" for confirm, whatever letter is printed on it). It travels with the hint itself. */
+private data class HintButton(val role: String, val press: (String) -> Unit) : () -> Unit {
+    override fun invoke() = press(role)
+}
+
+/** [hints] ("A" to "Open", by the button's role) for Firelight's hint row: the letter this device shows, and the priority by the role, not the printed letter. */
 @Composable
-fun HintKey(key: String, shown: String = key) {
-    val p = LocalPal.current
+fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
+    val look = LocalLook.current
     val press = LocalPress.current
-    Box(
-        Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).lift(3.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(p.btn)
-            .tap { press(key) }.padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        T(shown, size = if (shown.length > 2) 12 else 14, color = p.text, weight = FontWeight.SemiBold, maxLines = 1)
+    return hints.map { (k, v) ->
+        val keys = k.split("/")
+        val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
+        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(keys[0], press))
     }
+}
+
+/**
+ * One hint made by [fireHints], drawn Wildfire's way: the kit's key and word with a tour target, both a touch target. It
+ * takes its button from the hint, never from the hint's place in a list: when a hint changes (Type becomes Open), the row
+ * may still draw the old one for a moment.
+ */
+@Composable
+fun HintOf(hint: FireHint) {
+    val button = hint.onClick as? HintButton
+    FireHintItem(hint, LocalFire.current, if (button != null) Modifier.tourTarget("hint-${button.role}").tap(button) else Modifier)
+}
+
+/** The hints of a bar, Firelight's: measured and dropped by priority, each one a touch target, key and word, and a tour target. */
+@Composable
+fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    FireHintRow(fireHints(hints), modifier, spacing = 20.dp) { HintOf(it) }
 }
 
 /**
@@ -348,8 +419,6 @@ fun HintKey(key: String, shown: String = key) {
  */
 @Composable
 fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, side: Dp = -1.dp, always: Boolean = false) {
-    val look = LocalLook.current
-    val press = LocalPress.current
     val compact = LocalCompact.current
     if (!always && compact && !LocalController.current) return
     val pad = if (side >= 0.dp) side else if (compact) 16.dp else 28.dp
@@ -357,21 +426,7 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, si
         modifier.fillMaxWidth().height(56.dp).padding(horizontal = pad),
         horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
     ) {
-        hints.forEach { (k, v) ->
-            val keys = k.split("/")
-            Row(Modifier.padding(start = 12.dp).tourTarget("hint-${keys[0]}"), verticalAlignment = Alignment.CenterVertically) {
-                keys.forEachIndexed { i, part ->
-                    if (i > 0) Spacer(Modifier.width(4.dp))
-                    val shown = when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part }
-                    HintKey(part, shown)
-                }
-                if (v.isNotEmpty()) {
-                    Box(Modifier.heightIn(min = 40.dp).tap { press(keys[0]) }.padding(start = 6.dp), contentAlignment = Alignment.Center) {
-                        T(v, size = 14, color = LocalPal.current.sub, maxLines = 1)
-                    }
-                }
-            }
-        }
+        FireHintsOf(hints)
     }
 }
 
@@ -391,25 +446,24 @@ fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
             delay(30_000)
         }
     }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        T(time, size = size, maxLines = 1)
-        if (level >= 0) {
-            BatteryIcon(level, p.text)
-            T("$level%", size = size, maxLines = 1)
-        }
-    }
+    @Suppress("UNUSED_VARIABLE") val unused = p to size
+    FireStatus(time, level.takeIf { it >= 0 }, LocalFire.current, modifier)
 }
 
+/** The time, formatted the phone's way, and the battery in percent (null without one), refreshed every 30 seconds. */
 @Composable
-fun BatteryIcon(level: Int, color: Color) {
-    val frac = (level / 100f).coerceIn(0f, 1f)
-    val fill = if (level <= 15) Color(0xFFFF6B6B) else color
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 26.dp, height = 13.dp).border(1.5.dp, color, RoundedCornerShape(3.dp)).padding(2.dp)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(fill, RoundedCornerShape(1.dp)))
+fun rememberClock(): Pair<String, Int?> {
+    val ctx = LocalContext.current
+    var time by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
+            level = batteryLevel(ctx)
+            delay(30_000)
         }
-        Box(Modifier.size(width = 2.dp, height = 6.dp).background(color, RoundedCornerShape(topEnd = 1.dp, bottomEnd = 1.dp)))
     }
+    return time to level.takeIf { it >= 0 }
 }
 
 fun batteryLevel(ctx: Context): Int {
@@ -421,48 +475,6 @@ fun batteryLevel(ctx: Context): Int {
 
 // ---- rows ----
 
-@Composable
-fun Toggle(on: Boolean) {
-    val p = LocalPal.current
-    Box(
-        Modifier.size(width = 44.dp, height = 24.dp).clip(RoundedCornerShape(50)).background(if (on) p.accent else p.btn).padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) p.onAccent else p.sub))
-    }
-}
-
-/** Hearth's settings row: a title, an optional line under it, and a value, a switch or nothing on the right. */
-@Composable
-fun SettingRow(
-    title: String,
-    sub: String? = null,
-    value: String? = null,
-    toggle: Boolean? = null,
-    enabled: Boolean = true,
-    chevron: Boolean = false,
-    focusRequester: FocusRequester? = null,
-    onFocus: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    val p = LocalPal.current
-    FocusBox(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), focusRequester = focusRequester, onFocus = onFocus, enabled = enabled) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                T(title, size = 16, color = if (enabled) p.text else p.sub, weight = FontWeight.Medium, maxLines = 2)
-                if (sub != null) T(sub, Modifier.padding(top = 2.dp), 13, p.sub, maxLines = 3)
-            }
-            if (value != null) T(value, Modifier.padding(start = 12.dp), 15, if (enabled) p.accent else p.sub, maxLines = 1)
-            if (toggle != null) { Spacer(Modifier.width(12.dp)); Toggle(toggle) }
-            if (chevron) { Spacer(Modifier.width(8.dp)); SvgIcon(Icons.chevron, size = 16.dp, color = p.sub) }
-        }
-    }
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    T(text.uppercase(), modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp), 12, LocalPal.current.sub, FontWeight.SemiBold)
-
 /** Swallows touches, so a touch on a panel does not reach what is behind it. */
 fun Modifier.solid() = this.pointerInput(Unit) { detectTapGestures { } }
 
@@ -471,6 +483,9 @@ fun Modifier.stop() = this.focusable()
 
 /** Asks for the focus once the screen is drawn; quietly does nothing if the target is gone. */
 fun FocusRequester.tryFocus() { runCatching { requestFocus() } }
+
+/** The focus of a screen that just opened: a part that is only laid out with the screen can't take it at once, so it is asked again in the next frames. */
+suspend fun FocusRequester.startHere() = repeat(3) { tryFocus(); androidx.compose.runtime.withFrameNanos { } }
 
 
 /** A short rumble on the controller, where it has a motor: with Vibration on, the controller ticks like the phone. */
@@ -485,7 +500,7 @@ object Rumble {
             for (id in android.view.InputDevice.getDeviceIds()) {
                 val d = android.view.InputDevice.getDevice(id) ?: continue
                 if (d.isVirtual || d.sources and android.view.InputDevice.SOURCE_GAMEPAD != android.view.InputDevice.SOURCE_GAMEPAD) continue
-                val v: android.os.Vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") d.vibrator
+                val v: android.os.Vibrator = d.vibratorManager.defaultVibrator
                 if (!v.hasVibrator()) continue
                 v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength.coerceIn(1, 255)))
             }

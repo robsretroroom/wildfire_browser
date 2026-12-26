@@ -1,23 +1,10 @@
 package app.hearth.wildfire
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,31 +14,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.min
+import app.hearth.wildfire.firelight.*
+import app.hearth.wildfire.firelight.wildfire.LocalFire
 
 /** Marks a part of the screen that the tour can point at. */
 fun Modifier.tourTarget(key: String) = this.onGloballyPositioned { MainActivity.instance?.tourRects?.set(key, it.boundsInRoot()) }
 
-/** One card: what it rings ([target]), the controller key it explains ([key], outlined in the hint bar too), and its words. */
+/** One card: what it lights ([target]), the controller key it explains ([key], lit in the hint bar too), and its words. */
 private class TourStep(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
 
 /** The setup already covered the settings: the tour only shows the buttons, five cards. */
@@ -73,79 +53,97 @@ private fun tourSteps(ember: Boolean) = listOf(
         "This button opens your bookmarks and their folders. Save the page you are on from the quick menu.", touchTarget = "bookmarks"),
 )
 
-/** Hearth's tour: the screen darkened, a ring around what the card explains, "N OF M" and dots. */
+/**
+ * The holes around [items]: [air] wider on every side, less where two would touch, and never past the edge of the screen, as in
+ * Hearth's tour. A hole in the header or the hint bar also ends at the edge of the [page]: a white one would shine in from behind the dim.
+ */
+internal fun tourHoles(items: List<Rect>, air: Float, width: Float, height: Float, page: Rect? = null): List<Rect> {
+    var p = air
+    for (i in items.indices) for (j in i + 1 until items.size) {
+        val a = items[i]
+        val b = items[j]
+        p = minOf(p, maxOf(0f, maxOf(a.left - b.right, b.left - a.right, maxOf(a.top - b.bottom, b.top - a.bottom)) / 2))
+    }
+    return items.map { r ->
+        // the page's own light ends at its edge too, or it would shine on the keys of the hint bar
+        if (r == page) return@map r
+        val top = if (page != null && r.top >= page.bottom) page.bottom else 0f
+        val bottom = if (page != null && r.bottom <= page.top) page.top else height
+        Rect(maxOf(r.left - p, 0f), maxOf(r.top - p, top), minOf(r.right + p, width), minOf(r.bottom + p, bottom))
+    }
+}
+
+/** Hearth's tour: the screen dimmed, a glow around what the card explains and around its hint, and the card beside it. */
 @Composable
 fun TourOverlay(a: MainActivity) {
-    val p = LocalPal.current
     var i by remember { mutableIntStateOf(0) }
-    val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
+    val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
     val steps = remember(ember) { tourSteps(ember) }
     val step = steps[i]
-    val touchPhone = !a.controller
-    val hintsShown = a.controller && a.prefs.showHints
-    val next = remember { FocusRequester() }
-    LaunchedEffect(i) { next.tryFocus() }
-    a.tourBack = { if (i > 0) i-- else a.endTour() }
+    a.tourBack = { if (i > 0) { Sounds.back(); i-- } else a.skipTour() }
     // the targets are measured from the window's corner, the overlay may start lower (below the camera)
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val ring: Rect? = (if (touchPhone) step.touchTarget else step.target)?.let { a.tourRects[it] }?.translate(-origin)
-    // on a handheld the key in the hint bar gets a ring too, so the button and where it shows go together
-    val keyRing: Rect? = if (hintsShown) step.key?.let { a.tourRects["hint-$it"] }?.translate(-origin) else null
-    val density = LocalDensity.current
+    fun at(key: String?): Rect? = key?.let { a.tourRects[it] }?.translate(-origin)
     val trap = rememberTrap(hold = true) { a.dialog == null && a.touring }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.then(trap).solid()) {
-        val pad = with(density) { 6.dp.toPx() }
-        val edge = with(density) { 4.dp.toPx() }
-        val screenW = with(density) { maxWidth.toPx() }
-        val screenH = with(density) { maxHeight.toPx() }
-        // the ring always fits on the screen, so all of it shows, also around something as wide as the page
-        fun fit(r: Rect) = Rect(
-            (r.left - pad).coerceAtLeast(edge), (r.top - pad).coerceAtLeast(edge),
-            (r.right + pad).coerceAtMost(screenW - edge), (r.bottom + pad).coerceAtMost(screenH - edge),
+    TourView(
+        i, steps.size, step.title, if (a.controller) step.pad else step.touch,
+        target = at(if (a.controller) step.target else step.touchTarget), sheet = step.target == "page",
+        // on a handheld the key in the hint bar is lit too, so the button and where it shows go together
+        hint = if (a.controller && a.prefs.showHints) at(step.key?.let { "hint-$it" }) else null,
+        controller = a.controller, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
+        onBack = { if (i == 0) a.skipTour() else { Sounds.back(); i-- } },
+        onNext = { if (i == steps.lastIndex) a.endTour() else i++ },
+    )
+}
+
+/** What a tour step draws: [target] is the whole element it names ([sheet]: the page), [hint] its hint; both in this layer's own pixels. */
+@Composable
+fun TourView(
+    step: Int, count: Int, title: String, text: String, target: Rect?, sheet: Boolean, hint: Rect?, controller: Boolean, page: Rect?, modifier: Modifier = Modifier,
+    onBack: () -> Unit, onNext: () -> Unit,
+) {
+    val fire = LocalFire.current
+    val next = remember { FocusRequester() }
+    LaunchedEffect(step) { next.startHere() }
+    BoxWithConstraints(modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+        val d = LocalDensity.current
+        val width = with(d) { maxWidth.toPx() }
+        val height = with(d) { maxHeight.toPx() }
+        val edge = with(d) { FireSpec.EDGE.toPx() }
+        val gap = with(d) { 18.dp.toPx() }
+        // a hint has no edge of its own: its glow gets some room after the word
+        val key = hint?.let { Rect(it.left, it.top, it.right + with(d) { 7.dp.toPx() }, it.bottom) }
+        val items = listOfNotNull(target, key)
+        val corner = with(d) { 20.dp.toPx() }
+        FireTourVeil(
+            fire, items, tourHoles(items, edge, width, height, page),
+            items.map { if (sheet && it === target) minOf(corner, it.height / 2) else it.height / 2 },
         )
-        val keyBox: Rect? = keyRing?.let { fit(it) }
-        // the card keeps clear of the main ring; with only a key to show (Bookmarks on a handheld), of that key
-        val box: Rect? = ring?.let { fit(it) } ?: keyBox
-        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-            drawRect(Color.Black.copy(alpha = 0.74f))
-            listOfNotNull(box, keyBox).distinct().forEach { r ->
-                val corner = CornerRadius(minOf(r.height / 2f, 22.dp.toPx()))
-                drawRoundRect(Color.Transparent, Offset(r.left, r.top), Size(r.width, r.height), corner, blendMode = BlendMode.Clear)
-                drawRoundRect(p.accent, Offset(r.left, r.top), Size(r.width, r.height), corner, style = Stroke(2.dp.toPx()))
-            }
+        val anchor = target ?: key
+        // the card stands beside what it explains and never over it: below it, else above it. In something as big as the page it stands low inside it
+        val place = if (anchor == null) Modifier.align(Alignment.Center) else Modifier.align(Alignment.TopStart).layout { m, c ->
+            val p = m.measure(c)
+            val y = when {
+                anchor.bottom + gap + p.height + edge <= height -> anchor.bottom + gap
+                anchor.top - gap - p.height >= edge -> anchor.top - gap - p.height
+                else -> minOf(anchor.bottom, height) - 2 * edge - p.height
+            }.coerceIn(edge, maxOf(edge, height - p.height - edge))
+            val x = (anchor.center.x - p.width / 2f).coerceIn(edge, maxOf(edge, width - p.width - edge))
+            layout(p.width, p.height) { p.place(x.toInt(), y.toInt()) }
         }
-        val w = min(360.dp, maxWidth - 24.dp)
-        val cardH = 250.dp
-        val top = box?.let { with(density) { it.top.toDp() } }
-        val bottom = box?.let { with(density) { it.bottom.toDp() } }
-        // the card never covers what it explains: below it, else above it, else (a target as big as the page) low inside it
-        val y = when {
-            box == null -> (maxHeight - cardH) / 2
-            bottom!! + 16.dp + cardH <= maxHeight -> bottom + 16.dp
-            top!! - 16.dp - cardH >= 0.dp -> top - 16.dp - cardH
-            else -> (bottom - cardH - 24.dp).coerceAtLeast(12.dp)
-        }
-        Column(
-            Modifier.offset(x = (maxWidth - w) / 2, y = y.coerceIn(12.dp, (maxHeight - cardH).coerceAtLeast(12.dp))).width(w)
-                .lift(24.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(p.surface).solid().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                T("${i + 1} OF ${steps.size}", Modifier.weight(1f), 12, p.accent, FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    steps.indices.forEach { d ->
-                        Box(Modifier.height(6.dp).width(if (d == i) 20.dp else 6.dp).clip(RoundedCornerShape(50)).background(if (d == i) p.accent else p.line))
-                    }
-                }
-            }
-            DTitle(step.title)
-            SubLabel(if (a.controller) step.pad else step.touch, size = 15)
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth()) {
-                HButton({ if (i == 0) a.endTour() else i-- }, label = if (i == 0) "Skip" else "Back")
+        val last = step == count - 1
+        FireTourCard(title, text, step, count, fire, place.width(min(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)).pointerInput(Unit) { detectTapGestures { } }) {
+            // two buttons that stay on every card and only change their words, so the focus never leaves them
+            val back = rememberFocusItem(onBack)
+            FireButton(if (step == 0) "Skip tour" else "Back", fire, back.focused, back.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
+            Spacer(Modifier.weight(1f))
+            // Start skips on every card; the first says it on its button, on the last there is nothing left to skip
+            if (controller && step > 0 && !last) {
+                fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it) }
                 Spacer(Modifier.weight(1f))
-                HButton({ if (i == steps.lastIndex) a.endTour() else i++ }, label = if (i == steps.lastIndex) "Start browsing" else "Next", kind = Kind.Primary, focusRequester = next)
             }
+            val go = rememberFocusItem(onNext, next)
+            FireButton(if (last) "Start browsing" else "Next", fire, go.focused, go.modifier, style = FireButtonStyle.Primary, animate = LocalAnim.current)
         }
     }
 }

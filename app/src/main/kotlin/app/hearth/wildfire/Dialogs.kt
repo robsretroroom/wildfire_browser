@@ -1,28 +1,34 @@
 package app.hearth.wildfire
 
-import android.text.format.DateUtils
+import app.hearth.wildfire.firelight.wildfire.fireItem
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import android.view.KeyEvent
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,27 +53,37 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.*
+import app.hearth.wildfire.firelight.wildfire.LocalFire
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What opens over everything else, as Hearth's dialogs. B or a touch beside it closes it. */
 sealed class Dlg {
-    class Pick(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : Dlg()
+    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val onPick: (Int) -> Unit) : Dlg()
     class Confirm(
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
         val onNo: () -> Unit = {}, val onYes: () -> Unit,
     ) : Dlg()
     object Licences : Dlg()
+    /** Typing an address: not a box, but the header itself (AddressScreen). */
     object Address : Dlg()
     object Bookmarks : Dlg()
     object History : Dlg()
@@ -78,298 +94,280 @@ sealed class Dlg {
     /** A line of text to type, such as a folder's name. */
     class TextEntry(val title: String, val value: String, val ok: String = "OK", val onDone: (String) -> Unit) : Dlg()
     object Passwords : Dlg()
+    /** A value from 0 to 100 on a slider. [live] gets it while it moves, and null when the dialog closes: back to what is saved. */
+    class Slider(val title: String, val value: Int, val live: (Int?) -> Unit, val onSave: (Int) -> Unit) : Dlg()
     /** What went wrong the last time Wildfire closed by itself. */
     class Crash(val report: String) : Dlg()
 }
 
+/** The open dialog. [bar] is how high the hint bar under it is: a window with a list ends above it (0 when there is none). */
 @Composable
-fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
-
-/** Hearth's dialog box: a dark layer, a rounded box in the middle, the focus inside. */
-@Composable
-fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, top: Boolean = false, content: @Composable () -> Unit) {
-    val p = LocalPal.current
-    // as in Hearth: the dialog takes the controller until it really has it, and the D-pad cannot leave it
-    val trap = rememberTrap(a.dialog)
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).tap { a.closeDialog() },
-        contentAlignment = if (top) Alignment.TopCenter else Alignment.Center,
-    ) {
-        Box(
-            Modifier.padding(vertical = if (top) 24.dp else 12.dp).fillMaxWidth(0.94f).widthIn(max = maxWidth)
-                .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).solid().then(trap).padding(20.dp),
-        ) { content() }
-    }
-}
-
-@Composable
-fun DialogHost(a: MainActivity) {
+fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
     when (val d = a.dialog) {
         null -> {}
-        is Dlg.Pick -> PickDialog(a, d.title, d.options, d.selected) { i -> a.dialog = null; d.onPick(i) }
-        is Dlg.Confirm -> ConfirmDialog(a, d)
-        is Dlg.Licences -> LicencesDialog(a)
-        is Dlg.Address -> AddressDialog(a)
-        is Dlg.Bookmarks -> BookmarksDialog(a)
-        is Dlg.History -> HistoryDialog(a)
-        is Dlg.Downloads -> DownloadsDialog(a)
-        is Dlg.LearnConfirm -> LearnConfirmDialog(a)
-        is Dlg.Prompt -> PromptDialog(a, d.prompt)
-        is Dlg.TextEntry -> TextEntryDialog(a, d)
-        is Dlg.Passwords -> PasswordsDialog(a)
-        is Dlg.Crash -> CrashDialog(a, d)
+        is Dlg.Pick -> PickDialog(a, bar, d)
+        is Dlg.Confirm -> ConfirmDialog(a, bar, d)
+        is Dlg.Licences -> LicencesDialog(a, bar)
+        is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
+        is Dlg.Bookmarks -> BookmarksDialog(a, bar)
+        is Dlg.History -> HistoryDialog(a, bar)
+        is Dlg.Downloads -> DownloadsDialog(a, bar)
+        is Dlg.LearnConfirm -> LearnConfirmDialog(a, bar)
+        is Dlg.Prompt -> PromptDialog(a, bar, d)
+        is Dlg.TextEntry -> TextEntryDialog(a, bar, d)
+        is Dlg.Passwords -> PasswordsDialog(a, bar)
+        is Dlg.Slider -> SliderDialog(a, d, bar)
+        is Dlg.Crash -> CrashDialog(a, d, bar)
     }
 }
 
-/** A list to choose one from, with a tick on the current choice. */
+/**
+ * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar), the focus
+ * inside. It comes from its data alone, so the pictures can draw it too. [typing]: it has a text field; where the room above the
+ * keyboard is too low for the card, the card scrolls. [content] gets the height there is. The focus starts on [first].
+ */
 @Composable
-fun PickDialog(a: MainActivity, title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+fun DialogFrame(
+    title: String, bar: Dp, trap: Modifier, first: FocusRequester, hints: List<Pair<String, String>>, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+    text: String? = null, typing: Boolean = false, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, content: (@Composable ColumnScope.(Dp) -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
+) {
+    val fire = LocalFire.current
+    SideEffect { onHints(hints) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        val room = maxHeight
+        // in here, where the card is: from outside it would ask before the card is there
+        LaunchedEffect(title) { first.tryFocus() }
+        // the layer that closes it lies behind the card, never around it (FireScrim)
+        FireScrim(fire, Modifier.tap { onClose() })
+        FireDialogCard(
+            title, fire, Modifier.align(Alignment.Center).solid().then(if (typing) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = if (content == null) null else ({ content(this, room) }), buttons = buttons,
+        )
+    }
+}
+
+/** A button of a dialog: the main action in the accent, everything else quiet. */
+@Composable
+private fun DialogButton(label: String, main: Boolean = false, focusRequester: FocusRequester? = null, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+    val item = rememberFocusItem(onClick, focusRequester, onFocus)
+    FireButton(label, LocalFire.current, item.focused, item.modifier, style = if (main) FireButtonStyle.Accent else FireButtonStyle.Quiet, animate = LocalAnim.current)
+}
+
+/** A text of any length: it scrolls inside the dialog, with the soft fade. */
+@Composable
+private fun ColumnScope.LongText(text: String, modifier: Modifier = Modifier.weight(1f, fill = false)) {
+    val scroll = rememberScrollState()
+    BasicText(text, modifier.fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll), style = fireText(FireType.BODY, LocalFire.current.sub))
+}
+
+/** A text up to this length stands under the title, as in the kit; a longer one, as a web page may send, scrolls. */
+private const val SHORT = 160
+
+/** The text field of a dialog, drawn like the kit's FireField. */
+@Composable
+private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, focus: FocusRequester, onDone: () -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    var on by remember { mutableStateOf(false) }
+    CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.onFocusAccent, fire.accent.copy(alpha = 0.35f))) {
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { on = it.isFocused },
+            textStyle = fireText(16.sp, fireInk(on, fire.onFocus, fire.text, anim)), singleLine = true, cursorBrush = SolidColor(fire.onFocusAccent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
+            decorationBox = { inner ->
+                val shape = RoundedCornerShape(50)
+                Box(
+                    Modifier.fillMaxWidth().height(44.dp).fireFocus(on, FireFocusKind.Dense, 22.dp, fire, anim).clip(shape)
+                        .fireFocusFill(on, fire, shape, anim, Modifier.fireGlass(fire, shape)).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { inner() }
+            },
+        )
+    }
+}
+
+/** One line of a list to choose from. A [heading] only names the ones after it. */
+class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true, val heading: Boolean = false, val sub: String? = null)
+
+/** A list to choose one from: the kit's rows, a lit ember on the current choice. The focus starts there, or on the first one. */
+@Composable
+fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onPick: (Int) -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(title) { first.tryFocus() }
-    DialogBox(a) {
-        Column {
-            DTitle(title)
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+    // a greyed one can have the focus, but A does nothing on it
+    var works by remember { mutableStateOf(true) }
+    val start = options.indexOfFirst { it.chosen && it.enabled }.let { if (it < 0) options.indexOfFirst { o -> o.enabled && !o.heading } else it }
+    DialogFrame(
+        title, bar, trap, first, listOfNotNull(if (works) "A" to "Select" else null, "B" to "Cancel"), onHints, onClose, buttonsTop = 0.dp,
+        content = {
+            val scroll = rememberScrollState()
+            // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
+            val air = with(LocalDensity.current) { 14.dp.roundToPx() }
+            val top = with(LocalDensity.current) { 8.dp.roundToPx() }
+            var end by remember { mutableIntStateOf(-1) }
+            LaunchedEffect(Unit) { snapshotFlow { end }.first { it >= 0 }; (end + air - scroll.viewportSize).let { if (it > scroll.value) scroll.scrollTo(it) } }
+            Column(
+                // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
+                Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
+                    .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 options.forEachIndexed { i, o ->
-                    SettingRow(o, value = if (i == selected) "✓" else null, focusRequester = if (i == selected.coerceAtLeast(0)) first else null) { onPick(i) }
+                    if (o.heading) BasicText(o.label.uppercase(), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
+                    else {
+                        val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { works = o.enabled }, enabled = o.enabled)
+                        // where the first focus ends in the list, with the 8 above the first row
+                        val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
+                        FireRow(
+                            o.label, fire, item.focused, placed.then(if (o.enabled) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
+                            sub = o.sub, ember = if (o.chosen) true else null, animate = anim,
+                        )
+                    }
                 }
             }
-        }
+        },
+    ) {}
+}
+
+@Composable
+private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
+    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
+
+/**
+ * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out:
+ * all of Wildfire's questions delete something, or a website brought them up.
+ */
+@Composable
+fun ConfirmView(title: String, message: String, yes: String, no: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onNo: () -> Unit, onYes: () -> Unit) {
+    val first = remember(title) { FocusRequester() }
+    DialogFrame(
+        title, bar, trap, first, listOf("A" to "Select", "B" to no), onHints, onNo, text = message.takeIf { it.isNotEmpty() && it.length <= SHORT },
+        content = if (message.length > SHORT) ({ LongText(message) }) else null,
+    ) {
+        DialogButton(no, focusRequester = first) { onNo() }
+        DialogButton(yes, main = true) { onYes() }
     }
 }
 
 @Composable
-private fun ConfirmDialog(a: MainActivity, d: Dlg.Confirm) {
-    val first = remember(d) { FocusRequester() }
-    LaunchedEffect(d) { first.tryFocus() }
-    DialogBox(a) {
-        Column {
-            DTitle(d.title)
-            if (d.message.isNotEmpty()) SubLabel(d.message, Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), 16)
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = d.no, focusRequester = first)
-                HButton({ a.dialog = null; d.onYes() }, label = d.yes, kind = if (d.danger) Kind.Danger else Kind.Primary)
-            }
-        }
-    }
-}
+private fun ConfirmDialog(a: MainActivity, bar: Dp, d: Dlg.Confirm) =
+    ConfirmView(d.title, d.message, d.yes, d.no, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { a.dialog = null; if (d.danger) Sounds.back(); d.onYes() }
 
-// ---- address bar ----
-
-/** "Go to": Hearth's text dialog, with what was visited and what the search engine suggests under it. */
+/** Something to type, with a question above it when a page asks one. */
 @Composable
-private fun AddressDialog(a: MainActivity) {
-    val p = LocalPal.current
-    val t = a.browser.tab
-    val start = if (t == null || t.isStart) "" else t.url
+fun TypeView(
+    title: String, question: String, start: String, ok: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onDone: (String) -> Unit,
+) {
+    val first = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.tryFocus(); keyboard?.show() }
-    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    val typed = value.text
-    val private = t?.private == true
-    LaunchedEffect(typed) {
-        if (typed == start || typed.isBlank() || private || !a.prefs.suggestions || typed.contains("://")) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(180)
-        Suggest.get(a.prefs, typed) { suggestions = it }
-    }
-    val visits = if (typed == start || private) emptyList() else History.matches(typed)
-    DialogBox(a, top = true) {
-        Column {
-            DTitle("Go to")
-            Box(Modifier.fillMaxWidth().lift(2.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
-                if (typed.isEmpty()) {
-                    T("Search with ${searchNames.getOrElse(a.prefs.search) { searchNames[0] }} or type an address", size = 16, color = p.sub, maxLines = 1)
-                }
-                BasicTextField(
-                    value, { value = it },
-                    Modifier.fillMaxWidth().focusRequester(focus),
-                    textStyle = TextStyle(color = p.text, fontSize = 16.sp),
-                    singleLine = true,
-                    cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onGo = { a.go(value.text) }),
-                )
-            }
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                visits.forEach { v ->
-                    SuggestRow(Icons.history, v.title.ifBlank { host(v.url) }, v.url) { a.go(v.url) }
-                }
-                suggestions.filter { it != typed }.forEach { s ->
-                    SuggestRow(Icons.search, s, null) { a.go(s) }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = "Cancel")
-                HButton({ a.go(value.text) }, label = "Go", kind = Kind.Primary)
-            }
-        }
+    DialogFrame(
+        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose, typing = true,
+        content = { room ->
+            // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard
+            if (question.isNotBlank()) LongText(question, Modifier.padding(bottom = 12.dp).heightIn(max = (room - 230.dp).coerceAtLeast(40.dp)))
+            DialogField(value, { value = it }, first) { onDone(value.text) }
+        },
+    ) {
+        DialogButton("Cancel") { onClose() }
+        DialogButton(ok, main = true) { onDone(value.text) }
     }
 }
 
 @Composable
-private fun SuggestRow(icon: List<String>, title: String, sub: String?, onClick: () -> Unit) {
-    val p = LocalPal.current
-    FocusBox(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SvgIcon(icon, size = 18.dp, color = p.sub)
-            Column(Modifier.padding(start = 12.dp)) {
-                T(title, size = 15, maxLines = 1)
-                if (sub != null) T(sub, size = 12, color = p.sub, maxLines = 1)
-            }
-        }
+private fun TextEntryDialog(a: MainActivity, bar: Dp, d: Dlg.TextEntry) = key(d) {
+    TypeView(d.title, "", d.value, d.ok, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { typed ->
+        val v = typed.trim()
+        if (v.isNotEmpty()) { a.dialog = null; d.onDone(v) }
     }
 }
 
 // ---- lists ----
 
-/** A site's own icon, or its first letter on a colour when it has none. */
+/**
+ * A site's own icon in its own colours, or its first letter on one warm tone when it has none. The tone and the letter come
+ * from [LocalPal], Firelight's colours, so they follow the accent and Light, and turn dark on the cream of a focused item.
+ */
 @Composable
-fun SiteIcon(host: String, label: String, size: Dp, tint: Color) {
-    val icon = if (host.isEmpty()) null else favicon(host)
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else tint), contentAlignment = Alignment.Center) {
-        if (icon != null) Image(icon, null, Modifier.size(size * 0.8f).clip(RoundedCornerShape(size * 0.18f)))
-        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = Color(0xFF1B1409), weight = FontWeight.Bold)
-    }
-}
-
-/** A row of a list dialog: the row opens, the round X beside it removes, and X on the controller removes the focused one. */
-@Composable
-fun RemovableRow(
-    title: String, sub: String, onOpen: () -> Unit, onRemove: () -> Unit,
-    focusRequester: FocusRequester? = null, onHold: (() -> Unit)? = null, leading: @Composable () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusBox(onOpen, Modifier.weight(1f).heightIn(min = 52.dp), focusRequester = focusRequester, onFocus = { MainActivity.removeFocused = onRemove }, onLongClick = onHold ?: onRemove) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                leading()
-                Column(Modifier.padding(start = 12.dp)) {
-                    T(title, size = 16, weight = FontWeight.Medium, maxLines = 1)
-                    SubLabel(sub, maxLines = 1)
-                }
-            }
-        }
-        HButton(onRemove, icon = Icons.close, onFocus = { MainActivity.removeFocused = onRemove })
-    }
-}
-
-@Composable
-private fun HistoryDialog(a: MainActivity) {
-    val list = History.items
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a, maxWidth = 560.dp) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DTitle("History") }
-                if (list.isNotEmpty()) HButton({
-                    a.dialog = Dlg.Confirm("Clear history?", "Every visited page is removed from this list.", "Clear", danger = true, onNo = { a.dialog = Dlg.History }) {
-                        History.clear(); a.toast("History cleared")
-                    }
-                }, label = "Clear", kind = Kind.Danger)
-            }
-            if (list.isEmpty()) SubLabel("Pages you visit in normal tabs show up here. Private tabs leave no history.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                itemsIndexed(list, key = { _, v -> v.url + v.time }) { i, v ->
-                    val ago = DateUtils.getRelativeTimeSpanString(v.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-                    RemovableRow(v.title.ifBlank { host(v.url) }, "${host(v.url)} · $ago", { a.openUrl(v.url) }, { History.remove(v) }, if (i == 0) first else null) {
-                        SiteIcon(host(v.url), v.title.ifBlank { host(v.url) }, 28.dp, tileColor(i))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DownloadsDialog(a: MainActivity) {
+fun SiteIcon(host: String, label: String, size: Dp) {
     val p = LocalPal.current
-    val list = Downloads.items
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a, maxWidth = 560.dp) {
-        Column {
-            DTitle("Downloads")
-            if (list.isEmpty()) SubLabel("Files you download show up here, and in Android's Download folder.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                itemsIndexed(list) { i, d ->
-                    val sub = when (d.state) {
-                        DState.RUNNING -> if (d.total > 0) "${sizeText(d.done)} of ${sizeText(d.total)}" else "${sizeText(d.done)} so far"
-                        DState.DONE -> listOf(sizeText(d.total), "Tap to open").filter { it.isNotEmpty() }.joinToString(" · ")
-                        DState.FAILED -> "Failed"
-                    }
-                    RemovableRow(d.name, sub, { if (d.state == DState.DONE && !Downloads.open(a, d)) a.toast("No app can open this file") }, { Downloads.remove(a.prefs, d) }, if (i == 0) first else null) {
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(p.btn), contentAlignment = Alignment.Center) {
-                            SvgIcon(Icons.download, size = 18.dp, color = if (d.state == DState.FAILED) Danger else p.accent)
-                        }
-                    }
-                    if (d.state == DState.RUNNING && d.total > 0) {
-                        Box(Modifier.padding(start = 14.dp, end = 62.dp, bottom = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(p.line)) {
-                            Box(Modifier.fillMaxWidth((d.done.toFloat() / d.total).coerceIn(0f, 1f)).height(4.dp).background(p.accent))
-                        }
-                    }
-                }
-            }
-        }
+    val icon = if (host.isEmpty()) null else favicon(host)
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else p.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+        if (icon != null) Image(icon, null, Modifier.size(size * 0.8f).clip(RoundedCornerShape(size * 0.18f)))
+        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = p.text, weight = FontWeight.Bold)
     }
 }
 
 // ---- what pages ask ----
 
 @Composable
-private fun PromptDialog(a: MainActivity, prompt: PagePrompt) {
-    val p = LocalPal.current
-    val first = remember(prompt) { FocusRequester() }
-    LaunchedEffect(prompt) { first.tryFocus() }
-    DialogBox(a) {
-        Column {
-            if (prompt.title.isNotBlank()) DTitle(prompt.title)
-            when (prompt) {
-                is PagePrompt.Message -> {
-                    SubLabel(prompt.text, Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), 16)
-                    Spacer(Modifier.height(18.dp))
-                    HButton({ a.answerPrompt(null) }, label = "OK", kind = Kind.Primary, focusRequester = first)
-                }
-                is PagePrompt.Question -> {
-                    SubLabel(prompt.text, Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), 16)
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HButton({ a.answerPrompt(false) }, label = "Cancel", focusRequester = first)
-                        HButton({ a.answerPrompt(true) }, label = "OK", kind = Kind.Primary)
-                    }
-                }
-                is PagePrompt.TextInput -> {
-                    var value by remember { mutableStateOf(TextFieldValue(prompt.value, TextRange(0, prompt.value.length))) }
-                    if (prompt.text.isNotBlank()) SubLabel(prompt.text, Modifier.padding(bottom = 10.dp), 16)
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
-                        BasicTextField(
-                            value, { value = it }, Modifier.fillMaxWidth().focusRequester(first),
-                            textStyle = TextStyle(color = p.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(p.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { a.answerPrompt(value.text) }),
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HButton({ a.answerPrompt(null) }, label = "Cancel")
-                        HButton({ a.answerPrompt(value.text) }, label = "OK", kind = Kind.Primary)
-                    }
-                }
-                is PagePrompt.Choice -> {
-                    val sel = prompt.options.indexOfFirst { it.selected && it.enabled }.let { if (it < 0) prompt.options.indexOfFirst { o -> o.enabled } else it }
-                    Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                        prompt.options.forEachIndexed { i, o ->
-                            if (o.heading) SectionTitle(o.label)
-                            else SettingRow(o.label, value = if (o.selected) "✓" else null, enabled = o.enabled, focusRequester = if (i == sel) first else null) { a.answerPrompt(o) }
-                        }
-                    }
-                }
-            }
-        }
+private fun PromptDialog(a: MainActivity, bar: Dp, d: Dlg.Prompt) = key(d.prompt) {
+    val prompt = d.prompt
+    val title = prompt.title.ifBlank { host(d.tab.url) }
+    val trap = rememberTrap(a.dialog)
+    val onHints = rememberHintsOf(a)
+    when (prompt) {
+        is PagePrompt.Message -> MessageView(title, prompt.text, bar, trap, onHints) { a.answerPrompt(null) }
+        is PagePrompt.Question -> ConfirmView(title, prompt.text, "OK", "Cancel", bar, trap, onHints, { a.answerPrompt(false) }) { a.answerPrompt(true) }
+        is PagePrompt.TextInput -> TypeView(title, prompt.text, prompt.value, "OK", bar, trap, onHints, { a.answerPrompt(null) }) { a.answerPrompt(it) }
+        is PagePrompt.Choice -> PickView(title, prompt.options.map { Choice(it.label, it.selected, it.enabled, it.heading) }, bar, trap, onHints, { a.closeDialog() }) { i -> a.answerPrompt(prompt.options[i]) }
     }
+}
+
+/** What a page says: one button, B does the same. */
+@Composable
+fun MessageView(title: String, text: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit) {
+    val first = remember { FocusRequester() }
+    DialogFrame(
+        title, bar, trap, first, listOf("A" to "Select", "B" to "Close"), onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
+        content = if (text.length > SHORT) ({ LongText(text) }) else null,
+    ) { DialogButton("OK", main = true, focusRequester = first) { onClose() } }
+}
+
+/** Hearth's slider dialog: left and right change the value in steps of 5, a finger taps or drags the bar; Cancel brings the old one back. */
+@Composable
+fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onLive: (Int) -> Unit, onClose: () -> Unit, onSave: (Int) -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val first = remember { FocusRequester() }
+    var value by remember { mutableIntStateOf(start.coerceIn(0, 100)) }
+    var onBar by remember { mutableStateOf(true) }
+    fun put(v: Int) { val to = v.coerceIn(0, 100); if (to != value) { value = to; onLive(to) } }
+    fun at(x: Float, width: Int) = put((x / width * 20).roundToInt() * 5)
+    val item = rememberFocusItem({}, first, onFocus = { onBar = true }, enabled = false)
+    DisposableEffect(onBar) { MainActivity.sideways = onBar; onDispose { MainActivity.sideways = false } }
+    DialogFrame(
+        title, bar, trap, first, listOf(if (onBar) "\u25C0\u25B6" to "Change" else "A" to "Select", "B" to "Cancel"), onHints, onClose,
+        content = {
+            Row(
+                Modifier.onPreviewKeyEvent { e ->
+                    val by = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_LEFT -> -5; KeyEvent.KEYCODE_DPAD_RIGHT -> 5; else -> 0 }
+                    // heard at the new volume, step by step
+                    if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put(value + by); Sounds.step(value != old) }
+                    by != 0
+                }.then(item.modifier).fillMaxWidth().heightIn(min = 56.dp).fireItem(item.focused, RoundedCornerShape(50), animate = anim).padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.weight(1f).height(28.dp)
+                        // a finger makes no steps one could hear, so the volume is heard when it lets go
+                        .pointerInput(Unit) { detectTapGestures { o -> at(o.x, size.width); Sounds.select() } }
+                        .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { Sounds.select() }) { change, _ -> at(change.position.x, size.width) } },
+                    contentAlignment = Alignment.CenterStart,
+                ) { FireBarTrack(value / 100f, fire, fireInk(item.focused, fire.onFocusSub, fire.sub, anim).copy(alpha = 0.25f), height = 8.dp) }
+                BasicText(if (value == 0) "Off" else "$value%", Modifier.width(48.dp), style = fireText(FireType.ROW, fireInk(item.focused, fire.onFocus, fire.text, anim), FontWeight.SemiBold), maxLines = 1)
+            }
+        },
+    ) {
+        DialogButton("Cancel", onFocus = { onBar = false }) { onClose() }
+        DialogButton("Save", main = true, onFocus = { onBar = false }) { onSave(value) }
+    }
+}
+
+@Composable
+private fun SliderDialog(a: MainActivity, d: Dlg.Slider, bar: Dp) {
+    DisposableEffect(d) { onDispose { d.live(null) } }
+    SliderView(d.title, d.value, bar, rememberTrap(a.dialog), rememberHintsOf(a), { d.live(it) }, { a.closeDialog() }) { v -> a.dialog = null; d.onSave(v) }
 }
 
 // ---- licences ----
@@ -380,139 +378,116 @@ private fun licenceTexts(ctx: android.content.Context): List<String> {
     return licenceParagraphs(read("NOTICE.md") + "\n\n\n\n" + read("LICENSE") + "\n\n\n\n" + read("MPL-2.0.txt"))
 }
 
-/** Hearth's long-text dialog: only the text scrolls, Close keeps the focus. Up and down scroll, B closes. */
 @Composable
-private fun LicencesDialog(a: MainActivity) {
-    val p = LocalPal.current
+private fun LicencesDialog(a: MainActivity, bar: Dp) {
     val texts = remember { licenceTexts(a) }
+    LicencesView(texts, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.dialogScroll = it }) { a.closeDialog() }
+}
+
+/** Hearth's long-text dialog, 640 wide: only the text scrolls, Close keeps the focus. Up and down scroll ([onScroller] gets what does that), B closes. */
+@Composable
+fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onScroller: (((Int) -> Unit)?) -> Unit, onClose: () -> Unit) {
+    val fire = LocalFire.current
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 120.dp.toPx() }
     val close = remember { FocusRequester() }
     val compact = LocalCompact.current
-    LaunchedEffect(Unit) { close.tryFocus() }
     DisposableEffect(step) {
-        a.dialogScroll = { dir -> scope.launch { list.animateScrollBy(dir * step) } }
-        onDispose { a.dialogScroll = null }
+        onScroller { dir -> scope.launch { list.animateScrollBy(dir * step) } }
+        onDispose { onScroller(null) }
     }
-    DialogBox(a, maxWidth = 640.dp) {
-        Column(Modifier.fillMaxHeight(0.9f)) {
-            DTitle("Licences")
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(texts) { T(it, Modifier.fillMaxWidth(), if (compact) 12 else 13, p.sub, lineHeight = if (compact) 16 else 17) }
+    DialogFrame(
+        "Licences", bar, trap, close, listOf("A" to "Select", "B" to "Close"), onHints, onClose, buttonsTop = 16.dp, maxWidth = FireDialogSpec.WIDE,
+        content = {
+            LazyColumn(
+                Modifier.weight(1f, fill = false).fillMaxWidth().fireEdgeFade({ list.above() }, { list.below() }), list, verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(texts) { BasicText(it, Modifier.fillMaxWidth(), style = fireText(if (compact) FireType.CAPS else FireType.SMALL, fire.sub).copy(lineHeight = if (compact) 16.sp else 17.sp)) }
             }
-            Spacer(Modifier.height(16.dp))
-            HButton({ a.closeDialog() }, label = "Close", kind = Kind.Primary, focusRequester = close)
-        }
-    }
+        },
+    ) { DialogButton("Close", main = true, focusRequester = close) { onClose() } }
 }
 
+/** The next A or B decides the layout here, so there is no hint for either. */
 @Composable
-private fun LearnConfirmDialog(a: MainActivity) {
+private fun LearnConfirmDialog(a: MainActivity, bar: Dp) {
     val cancel = remember { FocusRequester() }
-    LaunchedEffect(Unit) { cancel.tryFocus() }
-    DialogBox(a) {
-        Column {
-            DTitle("Press the confirm button")
-            SubLabel(
-                "Press the button on your controller that should confirm, the one labeled A on the controller. Wildfire sets the layout from what the controller reports. Close this window to cancel.",
-                size = 16,
-            )
-            Spacer(Modifier.height(18.dp))
-            HButton({ a.closeDialog() }, label = "Cancel", focusRequester = cancel)
-        }
-    }
-}
-
-@Composable
-private fun TextEntryDialog(a: MainActivity, d: Dlg.TextEntry) {
-    val p = LocalPal.current
-    val first = remember(d) { FocusRequester() }
-    LaunchedEffect(d) { first.tryFocus() }
-    var value by remember(d) { mutableStateOf(TextFieldValue(d.value, TextRange(0, d.value.length))) }
-    fun done() { val v = value.text.trim(); if (v.isNotEmpty()) { a.dialog = null; d.onDone(v) } }
-    DialogBox(a) {
-        Column {
-            DTitle(d.title)
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
-                BasicTextField(
-                    value, { value = it }, Modifier.fillMaxWidth().focusRequester(first),
-                    textStyle = TextStyle(color = p.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { done() }),
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = "Cancel")
-                HButton({ done() }, label = d.ok, kind = Kind.Primary)
-            }
-        }
-    }
+    DialogFrame(
+        "Press the confirm button", bar, rememberTrap(a.dialog), cancel, emptyList(), rememberHintsOf(a), { a.closeDialog() },
+        text = "Press the button on your controller that should confirm, the one labeled A on the controller. Wildfire sets the layout from what the controller reports. Close this window to cancel.",
+    ) { DialogButton("Cancel", focusRequester = cancel) { a.closeDialog() } }
 }
 
 /** The saved sign-ins: the row copies the password, X or the round X removes it. */
 @Composable
-private fun PasswordsDialog(a: MainActivity) {
-    val list = Passwords.items
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a, maxWidth = 560.dp) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DTitle("Passwords") }
-                if (list.isNotEmpty()) HButton({
-                    a.dialog = Dlg.Confirm("Remove every password?", "Wildfire forgets all ${list.size} saved sign-ins.", "Remove all", danger = true, onNo = { a.dialog = Dlg.Passwords }) {
-                        Passwords.clear(); a.toast("Passwords removed")
-                    }
-                }, label = "Remove all", kind = Kind.Danger)
+private fun PasswordsDialog(a: MainActivity, bar: Dp) {
+    val list = Passwords.items.sortedBy { it.host }
+    PasswordsView(
+        list.map { Triple(it.guid, it.host, it.username) }, bar, rememberTrap(a.dialog),
+        onCopy = { i ->
+            val cm = a.getSystemService(android.content.ClipboardManager::class.java)
+            val clip = android.content.ClipData.newPlainText("Password", list[i].password)
+            clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            cm?.setPrimaryClip(clip)
+            a.toast("Password copied", ok = true)
+        },
+        onRemove = { i -> Passwords.remove(list[i]) },
+        onClear = {
+            a.dialog = Dlg.Confirm("Remove every password?", "Wildfire forgets all ${list.size} saved sign-ins.", "Remove all", danger = true, onNo = { a.dialog = Dlg.Passwords }) {
+                Passwords.clear(); a.toast("Passwords removed", ok = true)
             }
-            if (list.isEmpty()) SubLabel("After you sign in on a site, Wildfire offers to keep the password. Saved ones show up here.", size = 15)
-            else SubLabel("Press one to copy its password. They are kept encrypted on this device only.", Modifier.padding(bottom = 6.dp), 14)
-            LazyColumn(Modifier.heightIn(max = 400.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                itemsIndexed(list.sortedBy { it.host }, key = { _, l -> l.guid }) { i, l ->
-                    RemovableRow(l.host, l.username.ifEmpty { "(no name)" }, {
-                        val cm = a.getSystemService(android.content.ClipboardManager::class.java)
-                        val clip = android.content.ClipData.newPlainText("Password", l.password)
-                        if (android.os.Build.VERSION.SDK_INT >= 24) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                        cm?.setPrimaryClip(clip)
-                        a.toast("Password for ${l.host} copied")
-                    }, { Passwords.remove(l) }, if (i == 0) first else null) {
-                        SiteIcon(l.host, l.host, 28.dp, tileColor(i))
+        },
+        onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
+    )
+}
+
+/** Shown once after Wildfire closed by itself. Nothing is sent: Report copies the details and opens a new issue on GitHub. */
+@Composable
+private fun CrashDialog(a: MainActivity, d: Dlg.Crash, bar: Dp) {
+    fun copy() = a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
+    CrashView(
+        bar > 0.dp, rememberTrap(a.dialog), { a.closeDialog(); Sounds.select() },
+        onCopy = { copy(); a.toast("Copied", ok = true) },
+        onReport = {
+            copy()
+            a.dialog = null
+            a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
+            a.toast("Copied. Paste it into the issue", ok = true, toDo = true)
+        },
+    )
+}
+
+/** The kit's error layout over the whole screen, with its own hint bar ([hints]: there is one). The focus starts on Continue. */
+@Composable
+fun CrashView(hints: Boolean, trap: Modifier, onContinue: () -> Unit, onCopy: () -> Unit, onReport: () -> Unit) {
+    val fire = LocalFire.current
+    val first = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().then(trap).solid()) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        FireBackdrop(fire) {
+            Column(Modifier.fillMaxSize()) {
+                FireStateScreen(
+                    "Wildfire stopped",
+                    "Something went wrong. Nothing was sent anywhere. Copying the details into a report on GitHub helps to fix it. Your pages are not in it.",
+                    fire, Modifier.weight(1f), mark = { FireCoal(fire) },
+                ) {
+                    val buttons = @Composable {
+                        CrashButton("Continue", first, onContinue)
+                        CrashButton("Copy details", onClick = onCopy)
+                        CrashButton("Report on GitHub", onClick = onReport)
                     }
+                    // three do not fit beside each other on an upright phone
+                    if (LocalCompact.current) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(FireDialogSpec.BUTTON_GAP)) { buttons() } else buttons()
                 }
+                if (hints) HintBar(listOf("A" to "Select", "B" to "Close"))
             }
         }
     }
 }
 
-/** Shown once after Wildfire closed by itself: what happened, to copy or to report. */
 @Composable
-private fun CrashDialog(a: MainActivity, d: Dlg.Crash) {
-    val p = LocalPal.current
-    val first = remember(d) { FocusRequester() }
-    LaunchedEffect(d) { first.tryFocus() }
-    DialogBox(a, maxWidth = 640.dp) {
-        Column {
-            DTitle("Wildfire closed unexpectedly")
-            SubLabel("This is what went wrong. Copying it into a report on GitHub helps to fix it. Your pages are not in it.", Modifier.padding(bottom = 10.dp), 15)
-            Box(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)).background(p.surface2).verticalScroll(rememberScrollState()).padding(12.dp)) {
-                T(d.report, size = 12, color = p.sub)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = "Close", focusRequester = first)
-                HButton({
-                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
-                    a.toast("Copied")
-                }, label = "Copy")
-                HButton({
-                    a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
-                    a.dialog = null
-                    a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
-                    a.toast("The report is copied: paste it into the issue")
-                }, label = "Report", kind = Kind.Primary)
-            }
-        }
-    }
+private fun CrashButton(label: String, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+    val item = rememberFocusItem(onClick, focusRequester)
+    FireButton(label, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
 }

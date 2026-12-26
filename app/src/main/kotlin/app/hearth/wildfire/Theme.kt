@@ -17,8 +17,8 @@ data class Pal(
 enum class ThemeMode { LIGHT, DARK, AMOLED }
 
 /** Hearth's theme choices, in Hearth's order; the last follows Android's dark mode. */
-val themeNames = listOf("Off white", "Dark grey", "Black", "Follow system")
-val themeSubs = listOf("Warm light background", "The default", "True black for AMOLED screens", "Switches with Android")
+val themeNames = listOf("Light", "Dark", "AMOLED", "Follow system")
+val themeSubs = listOf("Warm light background", "The default", "True black", "Switches with Android")
 val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey")
 val accentColors = listOf(
     Color(0xFFFFB454), Color(0xFF7CE0C3), Color(0xFF6AA9FF), Color(0xFFA58BFF), Color(0xFFFF7EB6), Color(0xFFFF6B6B),
@@ -49,3 +49,10 @@ val LocalPal = staticCompositionLocalOf { palette(ThemeMode.DARK, 0) }
 val Coral = Color(0xFFFF7A45)
 /** The green of the shield badge. */
 val ShieldGreen = Color(0xFF6FD08C)
+
+/** The style of Android's start screen that goes with [pal]: the same three as Firelight's (Pal.fire). */
+fun startTheme(pal: Pal): Int = when {
+    !pal.dark -> R.style.Wildfire_Light
+    pal.bg == Color.Black -> R.style.Wildfire_Amoled
+    else -> R.style.Wildfire
+}

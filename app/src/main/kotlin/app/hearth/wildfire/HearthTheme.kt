@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import java.util.concurrent.Executors
@@ -54,10 +57,10 @@ object HearthTheme {
     private val main = Handler(Looper.getMainLooper())
 
     // everything below is only touched on the main thread
-    var status = Status.UNKNOWN
+    var status by mutableStateOf(Status.UNKNOWN)
         private set
     /** Hearth is there, but too old to answer. */
-    var installed = false
+    var installed by mutableStateOf(false)
         private set
     private val listeners = mutableSetOf<() -> Unit>()
     private val visible = mutableSetOf<Any>()
@@ -98,8 +101,9 @@ object HearthTheme {
                 if (answer != null) {
                     prefs.hearthLook = answer.first.save()
                     prefs.hearthConfirm = answer.second
+                    prefs.hearthVolume = answer.third
                     observe(app, prefs)
-                }
+                } else if (!there) prefs.hearthVolume = -1
                 listeners.toList().forEach { it() }
                 if (again) { again = false; refresh(ctx, prefs) }
             }
@@ -122,8 +126,8 @@ object HearthTheme {
         }
     }
 
-    /** Hearth's look and its confirm button, or null when there is no usable answer. */
-    private fun ask(app: Context, dark: Boolean): Pair<HearthLook, String>? {
+    /** Hearth's look, its confirm button and its sound volume (-1: an older Hearth), or null when there is no usable answer. */
+    private fun ask(app: Context, dark: Boolean): Triple<HearthLook, String, Int>? {
         val cancel = CancellationSignal()
         val stop = Runnable { cancel.cancel() }
         main.postDelayed(stop, 3000)
@@ -137,7 +141,7 @@ object HearthTheme {
         }
     }
 
-    private fun read(c: Cursor): Pair<HearthLook, String>? {
+    private fun read(c: Cursor): Triple<HearthLook, String, Int>? {
         fun text(name: String): String? = c.getColumnIndex(name).takeIf { it >= 0 }?.let { c.getString(it) }
         fun color(name: String): Color = readColor(requireNotNull(text(name)))
         if ((text("format")?.toIntOrNull() ?: 0) < 1) return null
@@ -147,7 +151,7 @@ object HearthTheme {
         )
         // the names go into one saved line, which is split at "|"
         val look = HearthLook(pal, text("mode").orEmpty().replace("|", ""), text("accentName").orEmpty().replace("|", ""))
-        return look to text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty()
+        return Triple(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1)
     }
 
     private fun isInstalled(app: Context): Boolean = try {

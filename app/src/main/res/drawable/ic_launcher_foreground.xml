@@ -1,20 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Wildfire's logo: three mountains with a fire behind them and three embers flying off, on a warm dark glow, in the colours of Hearth, Cauldron and Ember: coral fire, an amber heart of the same shape, amber embers. -->
+<!-- Firelight launcher icon: the cream logo, as FireMark draws it. Also on Android's start screen in Dark and AMOLED. The treeline: two pines, Hearth's flame between them, three sparks. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- scaled into the safe zone that every icon shape keeps, the circle included -->
-    <group android:pivotX="54" android:pivotY="56" android:scaleX="0.64" android:scaleY="0.64">
-        <path android:fillColor="#2A1E16" android:pathData="M 26.07,60.52 A 27.93,27.93 0 1,0 81.93,60.52 A 27.93,27.93 0 1,0 26.07,60.52 Z" />
-        <path android:fillColor="#FF7A45" android:pathData="M 34.26,81.00 L 37.61,58.28 Q 39.10,62.01 43.57,63.50 Q 40.59,43.39 60.89,31.10 Q 59.59,38.54 63.31,43.01 Q 66.66,46.74 71.13,43.01 Q 72.25,53.44 77.83,59.77 L 67.41,81.00 Z" />
-        <path android:fillColor="#FFB454" android:pathData="M 42.46,67.97 L 44.13,56.61 Q 44.88,58.47 47.11,59.21 Q 45.62,49.16 55.77,43.01 Q 55.12,46.74 56.98,48.97 Q 58.66,50.83 60.89,48.97 Q 61.45,54.19 64.24,57.35 L 59.03,67.97 Z" />
-        <path android:fillColor="#D98A35" android:pathData="M 13.78,90.68 L 30.54,58.28 L 46.92,90.68 Z" />
-        <path android:fillColor="#D98A35" android:pathData="M 59.03,90.68 L 77.09,59.03 L 94.41,90.68 Z" />
-        <path android:fillColor="#A85A24" android:pathData="M 33.52,90.68 L 51.58,50.83 L 69.64,90.68 Z" />
-        <path android:fillColor="#FFB454" android:pathData="M 70.94,24.58 A 1.30,1.30 0 1,0 73.55,24.58 A 1.30,1.30 0 1,0 70.94,24.58 Z" />
-        <path android:fillColor="#FFB454" android:pathData="M 76.53,31.84 A 2.05,2.05 0 1,0 80.63,31.84 A 2.05,2.05 0 1,0 76.53,31.84 Z" />
-        <path android:fillColor="#FFB454" android:pathData="M 83.98,40.78 A 1.30,1.30 0 1,0 86.59,40.78 A 1.30,1.30 0 1,0 83.98,40.78 Z" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="31.714" android:translateY="31.714" android:scaleX="0.9286" android:scaleY="0.9286">
+        <path android:pathData="M10.4,16.1 10.12,16.18 9.91,16.37 4.54,24.82 4.45,25.11 4.52,25.41 4.73,25.62 5.02,25.7 6.16,25.7 2.6,32.15 2.53,32.43 2.61,32.72 2.82,32.92 3.1,33 4.69,33 0.88,39.43 0.8,39.72 0.88,40.01 1.09,40.22 1.38,40.3 8.19,40.3 8.19,42.6 8.27,42.89 8.48,43.1 8.77,43.18 12.03,43.18 12.32,43.1 12.53,42.89 12.61,42.6 12.61,40.3 16.26,40.3 15.91,39.67 15.69,39.18 15.5,38.67 15.31,38.04 15.2,37.5 15.13,37.05 15.07,36.49 15.05,35.93 15.07,35.36 15.11,34.89 15.24,34.08 15.37,33.57 15.65,32.75 15.96,32.05 16.35,31.32 16.78,30.64 17.11,30.17 14.64,25.7 15.78,25.7 16.07,25.62 16.28,25.41 16.35,25.11 16.26,24.82 10.89,16.37 10.68,16.18ZM37.6,16.1 37.32,16.18 37.11,16.37 31.74,24.82 31.65,25.11 31.72,25.41 31.93,25.62 32.22,25.7 33.36,25.7 31.93,28.29 32.34,29.01 32.64,29.6 32.89,30.15 33.15,30.79 33.39,31.47 33.62,32.27 33.78,33.03 33.9,33.82 33.98,34.64 34,35.41 33.98,36.11 33.91,36.71 33.83,37.18 33.7,37.75 33.49,38.42 33.27,38.96 33.01,39.48 32.78,39.88 32.5,40.3 35.39,40.3 35.39,42.6 35.47,42.89 35.68,43.1 35.97,43.18 39.23,43.18 39.52,43.1 39.73,42.89 39.81,42.6 39.81,40.3 46.62,40.3 46.91,40.22 47.12,40.01 47.2,39.72 47.12,39.43 43.31,33 44.9,33 45.18,32.92 45.39,32.72 45.47,32.43 45.4,32.15 41.84,25.7 42.98,25.7 43.27,25.62 43.48,25.41 43.55,25.11 43.46,24.82 38.09,16.37 37.88,16.18Z" android:fillColor="#FFFFF6EC"/>
+        <group android:pivotX="24" android:pivotY="37" android:translateY="5.6" android:scaleX="1.05" android:scaleY="1.05">
+            <path android:pathData="M24,37c-4.4,0 -7,-2.8 -7,-6.4c0,-3 2,-5 3.7,-7c0.6,1.6 1.5,2.4 2.5,3c0,-3.2 1.6,-6.4 4,-8.6c0.4,4 4.8,6.2 4.8,12.2c0,3.8 -3,6.8 -8,6.8z M24,37c-2.2,0 -3.6,-1.4 -3.6,-3.2c0,-1.9 1.4,-3 2.2,-4.2c0.5,0.9 1.2,1.3 1.7,1.7c0.4,-1.4 1.3,-2.4 2,-3.3c0.9,2 1.3,3.2 1.3,4.8c0,2.4 -1.8,4.2 -3.6,4.2z" android:fillColor="#FFFFF6EC" android:fillType="evenOdd"/>
+        </group>
+        <path android:pathData="M24.9,11.8a1.7,1.7 0 1,0 3.4,0a1.7,1.7 0 1,0 -3.4,0zM20.3,16a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM21.9,6.4a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0z" android:fillColor="#FFE8C9AE"/>
     </group>
 </vector>

@@ -2,6 +2,7 @@ package app.hearth.wildfire
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableIntStateOf
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -29,15 +30,22 @@ val suggestUrls = listOf(
 val speedNames = listOf("Slow", "Normal", "Fast")
 /** How Wildfire is used: Auto follows the last input, as Hearth does. */
 val layoutNames = listOf("Auto", "On", "Off")
-val soundNames = listOf("Ember wood", "Hearth glow", "Chime")
 val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
 val cursorModeNames = listOf("Auto", "Always", "Off")
+/** When the button hints show: always, on web pages only while the cursor moves, or never. */
+val hintNames = listOf("Always", "With the cursor", "Off")
+val hintSubs = listOf(null, "Hidden on web pages until you move it", null)
+const val HINTS_CURSOR = 1
+const val HINTS_OFF = 2
 val protectionNames = listOf("Standard", "Strict")
 /** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
 val buttonLayoutNames = listOf("Standard: the button labeled A confirms", "Swapped: the button labeled B confirms")
 
-/** Wildfire's own settings. */
+/**
+ * Wildfire's own settings. Whatever shows one is drawn again as soon as it changes: reading a setting also reads its [Tick], which
+ * every change moves on. A part of the screen that is given nothing but the activity would otherwise never notice.
+ */
 class Prefs(ctx: Context) {
     private val app: Context = ctx.applicationContext
     private val p: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire", Context.MODE_PRIVATE)
@@ -47,7 +55,9 @@ class Prefs(ctx: Context) {
     var matchHearth by bool("matchHearth", false)
     var themeIndex by int("theme", 1)
     var accent by int("accent", 0)
-    var showHints by bool("showHints", true)
+    /** The button hints at the bottom ([hintNames]). Who had them off before there were three choices keeps them off. */
+    var hintMode by int("hintMode", if (p.getBoolean("showHints", true)) 0 else HINTS_OFF)
+    val showHints get() = hintMode != HINTS_OFF
     var animations by bool("animations", true)
     /** Hide the bars while scrolling down a page. */
     var hideBars by bool("hideBars", true)
@@ -56,7 +66,8 @@ class Prefs(ctx: Context) {
 
     // Sound and vibration
     var sounds by bool("sounds", true)
-    var soundStyle by int("soundStyle", 0)
+    /** How loud Wildfire's own sounds are, 0 to 100. Hearth's value counts while Match Hearth is on and Hearth is installed ([Sounds.hearthVolume]). */
+    var soundVolume by int("soundVolume", 60)
     var haptics by bool("haptics", false)
     /** Ask sites for their dark design (prefers-color-scheme). */
     var darkSites by bool("darkSites", true)
@@ -84,6 +95,8 @@ class Prefs(ctx: Context) {
     var suggestions by bool("suggestions", false)
 
     // Sites
+    /** What a new normal tab opens; empty for Wildfire's start page. Private tabs always open the start page. */
+    var homepage by str("homepage", "")
     /** Offer to open links in the app that handles them, such as a video app. */
     var openInApps by bool("openInApps", true)
     /** A playing video goes on in a small window when leaving Wildfire. */
@@ -94,6 +107,8 @@ class Prefs(ctx: Context) {
 
     // Updates and first start
     var checkUpdates by bool("checkUpdates", true)
+    /** Also offers test versions (beta, rc), as in Hearth. Off at first. */
+    var preReleases by bool("preReleases", false)
     var tourDone by bool("tourDone", false)
     /** The first-time setup is done. Someone who already took the tour of an earlier version skips it. */
     var setupDone by bool("setupDone", p.getBoolean("tourDone", false))
@@ -109,6 +124,8 @@ class Prefs(ctx: Context) {
     var zoomEverywhere by bool("zoomEverywhere", true)
     /** A line at the bottom that shows each button press and where it went, to find controller problems. */
     var diag by bool("diagLine", false)
+    /** Downloads go to the SD card's Download folder, while there is a card. */
+    var downloadsOnCard by bool("downloadsOnCard", false)
     /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
     var downloads by str("downloads", "")
 
@@ -118,19 +135,23 @@ class Prefs(ctx: Context) {
     /** The last look Hearth sent (see HearthLook.save) and its confirm button: "bottom", "right" or "". */
     var hearthLook by str("hearthLook", "")
     var hearthConfirm by str("hearthConfirm", "")
+    /** Hearth's "Sound volume", 0 to 100; -1 without Hearth, or with one that does not send it. */
+    var hearthVolume by int("hearthVolume", -1)
 
     /** The open normal tabs, one address per line, so they come back after a restart. Private tabs are never saved. */
     var openTabs by str("openTabs", "")
     var currentTab by int("currentTab", 0)
 
+    private val bookmarkTick = Tick()
     var bookmarks: List<Bookmark>
-        get() = (p.getString("bookmarks", null) ?: defaultBookmarks).lines().mapNotNull { line ->
+        get() = bookmarkTick.read { p.getString("bookmarks", null) ?: defaultBookmarks }.lines().mapNotNull { line ->
             val parts = line.split('\t')
             if (parts.size >= 2 && parts[1].isNotBlank()) Bookmark(parts[0], parts[1], parts.getOrElse(2) { "" }) else null
         }
         set(v) {
             fun clean(t: String) = t.replace('\t', ' ').replace('\n', ' ')
             p.edit().putString("bookmarks", v.joinToString("\n") { "${clean(it.title)}\t${it.url}\t${clean(it.folder)}" }).apply()
+            bookmarkTick.move()
         }
 
     /** Folders without a bookmark in them yet, so a new folder shows up before anything is moved into it. */
@@ -159,16 +180,26 @@ class Prefs(ctx: Context) {
         searchUrls.getOrElse(search) { searchUrls[0] } + android.net.Uri.encode(query)
 
     private fun bool(k: String, d: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getBoolean(k, d)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getBoolean(k, d) }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(k, value).apply(); tick.move() }
     }
     private fun int(k: String, d: Int) = object : ReadWriteProperty<Any?, Int> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getInt(k, d)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getInt(k, d) }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(k, value).apply(); tick.move() }
     }
     private fun str(k: String, d: String) = object : ReadWriteProperty<Any?, String> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getString(k, d) ?: d
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getString(k, d) ?: d }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(k, value).apply(); tick.move() }
+    }
+
+    /** Counts the changes of one setting. Made with the settings themselves, never while a screen is being drawn. */
+    private class Tick {
+        private val count = mutableIntStateOf(0)
+        fun <T> read(value: () -> T): T { count.intValue; return value() }
+        fun move() { count.intValue++ }
     }
 
     private companion object {

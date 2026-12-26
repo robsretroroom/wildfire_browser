@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release-*"]
   pull_request:
   workflow_dispatch:
 
@@ -14,6 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # The Firelight kit is shared by Hearth, Cauldron, Ember and Wildfire: this app's copy must match Hearth's.
+      # A release branch carries the kit from Hearth's firelight-kit, until that is on Hearth's main.
+      - name: Check the Firelight kit
+        env:
+          FIRELIGHT_HEARTH_REF: ${{ startsWith(github.ref_name, 'release-') && 'firelight-kit' || '' }}
+        run: bash tools/check-firelight.sh app/src/main/kotlin/app/hearth/wildfire/firelight
 
       - uses: actions/setup-java@v5
         with:
@@ -98,9 +105,28 @@ jobs:
             app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+      # The Firelight alpha (0.2.9.9): its own app that installs beside the normal one. Only from the firelight-kit
+      # branch, never released: the APKs are on the run's page.
+      - name: Build the Firelight alpha
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle -Pfirelight=true assembleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        with:
+          name: wildfire-firelight-alpha
+          path: |
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       # A permanent release for every version number. An existing one is never touched, so older versions stay available.
+      # From main, and from a release branch only versions with "rc": a finished one comes from main.
       - name: Create the release for this version
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref_name == 'main' || startsWith(github.ref_name, 'release-'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -111,6 +137,10 @@ jobs:
           TITLE="Wildfire $VERSION"
           if [ -n "$NAME" ]; then TITLE="$TITLE \"$NAME\""; fi
           echo "version $VERSION, title: $TITLE"
+          case "$GITHUB_REF_NAME:$VERSION" in
+            release-*:*rc*) ;;
+            release-*) echo "a release branch only releases versions with rc"; exit 0;;
+          esac
           if gh api "repos/$REPO/releases/tags/v$VERSION" > /dev/null 2>&1; then echo "v$VERSION already exists, left as it is"; exit 0; fi
           mkdir rel
           cp app/build/outputs/apk/release/*.apk "rel/Wildfire-$VERSION.apk"
@@ -121,16 +151,16 @@ jobs:
           {
             echo
             echo "---"
-            echo "Check the download against \`Wildfire-$VERSION.apk.sha256\`. Needs Android 8.0 or newer on a 64-bit ARM device (arm64)."
+            echo "Check the download against \`Wildfire-$VERSION.apk.sha256\`. Needs Android 12 or newer on a 64-bit ARM device (arm64)."
             echo "Built from commit ${GITHUB_SHA::7}."
           } >> notes.md
           FLAGS="--latest"
           case "$VERSION" in *rc*|*beta*|*alpha*) FLAGS="--prerelease";; esac
           gh release create "v$VERSION" "rel/Wildfire-$VERSION.apk" "rel/Wildfire-$VERSION.apk.sha256" --target "$GITHUB_SHA" $FLAGS --title "$TITLE" --notes-file notes.md
 
-      # A normal download link for the newest commit, so the APK does not have to be fetched from the Actions page.
+      # A normal download link for the newest commit, so the APK does not have to be fetched from the Actions page. Only from main.
       - name: Put the newest build on a release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -141,3 +171,57 @@ jobs:
           gh release create latest-debug Wildfire.apk Wildfire-debug.apk Wildfire.sha256 \
             --prerelease --target "$GITHUB_SHA" --title "Latest debug build" \
             --notes "Rolling build of the latest commit (${GITHUB_SHA::7}), for testing. It can be unfinished. Use the numbered releases for everyday use. Wildfire.apk is the optimized build, Wildfire-debug.apk is slow and only for debugging."
+
+  # The Firelight tests and pictures, beside the build of the alpha instead of after it (as in Hearth).
+  pictures:
+    if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      # The library the tests run on. Its server sometimes refuses the download, so it is kept from one run to the next.
+      - uses: actions/cache/restore@v4
+        id: stored
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk34
+
+      # Pictures of the Firelight screens (FirelightShotsTest), in the log, one line each, to compare with the canvas.
+      - name: Draw the Firelight pictures
+        continue-on-error: true
+        run: gradle -Pfirelight=true testDebugUnitTest --tests "*.FirelightShotsTest" --stacktrace
+
+      # Kept only when it is complete: after a refused download there is nothing to keep.
+      - name: Is the test library there
+        id: library
+        run: ls ~/.m2/repository/org/robolectric/android-all-instrumented/*/*.jar && echo "there=yes" >> "$GITHUB_OUTPUT" || true
+
+      - uses: actions/cache/save@v4
+        if: steps.library.outputs.there == 'yes' && steps.stored.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk34
+
+      - name: Firelight pictures in the log
+        continue-on-error: true
+        run: for f in app/build/screens/*.png; do echo "FIREPIC $(basename "$f") $(base64 -w0 "$f")"; done; grep -h -A3 "<failure" app/build/test-results/*/*.xml 2>/dev/null | head -60 || true
+
+      # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
+      # A changed picture that was not meant to change means something else moved along. See docs/FIRELIGHT.md.
+      - name: Compare the Firelight pictures
+        continue-on-error: true
+        run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
