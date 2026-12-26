@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.FireFocusKind
@@ -168,3 +169,13 @@ fun onItem(focused: Boolean): Color = LocalFire.current.let { if (focused) it.on
 /** The colour of a second line on an item drawn by [fireItem]. */
 @Composable
 fun onItemSub(focused: Boolean): Color = LocalFire.current.let { if (focused) it.onFocusSub else it.sub }
+
+/**
+ * [color] as a text on [on], still readable: moved towards [text], the normal text colour there, only as far as it takes
+ * to reach a contrast of 4.5 to 1. Some accents (mint, lime, cyan, yellow) are too light for the cream of focus or for Light.
+ */
+fun readable(color: Color, on: Color, text: Color): Color {
+    fun contrast(c: Color): Float { val a = c.luminance() + 0.05f; val b = on.luminance() + 0.05f; return maxOf(a, b) / minOf(a, b) }
+    for (i in 0..9) { val c = fireMix(color, text, i / 10f); if (contrast(c) >= 4.5f) return c }
+    return text
+}

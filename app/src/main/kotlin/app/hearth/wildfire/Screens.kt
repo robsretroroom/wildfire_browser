@@ -35,6 +35,8 @@ import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
 import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
 import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
+import app.hearth.wildfire.firelight.wildfire.readable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,9 +123,6 @@ import kotlin.math.roundToInt
 private val PillShape = RoundedCornerShape(50)
 /** The violet of private tabs. */
 val PrivateViolet = Color(0xFFA58BFF)
-
-/** Bookmark tiles and letters get their colour by position, so neighbours always differ. Grey is left out. */
-fun tileColor(i: Int): Color = accentColors[i % (accentColors.size - 1)]
 
 @Composable
 fun BrowserScreen(a: MainActivity) {
@@ -550,7 +549,7 @@ fun StartPageView(
                                 onLongClick = { hold(b) }, kind = FireFocusKind.Grow,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    SiteIcon(host(b.url), b.title, 40.dp, tileColor(i))
+                                    SiteIcon(host(b.url), b.title, 40.dp)
                                     T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp), 14, weight = FontWeight.SemiBold, maxLines = 1)
                                 }
                             }
@@ -756,6 +755,8 @@ fun TabCard(
                 contentAlignment = Alignment.TopStart, kind = FireFocusKind.Grow, surface = FireSurface.Solid,
             ) {
                 val p = LocalPal.current
+                // the current tab's title is in the accent, on the solid card and on the cream of focus
+                val mine = readable(p.accent, if (LocalItemFocused.current) fire.focusFill else fire.solid, p.text)
                 Column(Modifier.padding(10.dp)) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(fire.text.copy(alpha = 0.06f)),
@@ -767,13 +768,13 @@ fun TabCard(
                             // the start page of a private tab shows the private mask, a normal one Wildfire's W ridge
                             face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = PrivateViolet)
                             face.isStart -> FireMark(FireApp.Wildfire, fire, 52.dp, label = null)
-                            else -> T(face.title.take(1).uppercase(), size = 22, color = if (isCurrent) p.accent else p.sub, weight = FontWeight.SemiBold)
+                            else -> T(face.title.take(1).uppercase(), size = 22, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
                         }
                     }
                     Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!face.isStart) { SiteIcon(host(face.url), face.title, 22.dp, tileColor(face.title.length)); Spacer(Modifier.width(10.dp)) }
+                        if (!face.isStart) { SiteIcon(host(face.url), face.title, 22.dp); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
-                            T(face.title, size = 14, color = if (isCurrent) p.accent else p.text, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(face.title, size = 14, color = if (isCurrent) mine else p.text, weight = FontWeight.SemiBold, maxLines = 1)
                             T(face.host, size = 12, color = p.sub, maxLines = 1)
                         }
                     }

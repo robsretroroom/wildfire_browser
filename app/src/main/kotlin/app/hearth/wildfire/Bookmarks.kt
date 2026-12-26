@@ -73,7 +73,7 @@ fun BookmarksDialog(a: MainActivity) {
                         is Entry.Folder -> SettingRow(e.name, if (e.count == 1) "1 bookmark" else "${e.count} bookmarks", chevron = true, focusRequester = fr, onFocus = { MainActivity.removeFocused = null }) {
                             a.bookmarkFolder = e.name
                         }
-                        is Entry.Mark -> MarkRow(a, e.b, e.index, fr)
+                        is Entry.Mark -> MarkRow(a, e.b, fr)
                     }
                 }
             }
@@ -83,10 +83,10 @@ fun BookmarksDialog(a: MainActivity) {
 }
 
 @Composable
-private fun MarkRow(a: MainActivity, b: Bookmark, index: Int, fr: FocusRequester?) {
+private fun MarkRow(a: MainActivity, b: Bookmark, fr: FocusRequester?) {
     Box {
         RemovableRow(b.title, host(b.url), { a.openUrl(b.url) }, { a.removeBookmark(b) }, fr, onHold = { moveBookmark(a, b) }) {
-            SiteIcon(host(b.url), b.title, 28.dp, tileColor(index))
+            SiteIcon(host(b.url), b.title, 28.dp)
         }
     }
 }

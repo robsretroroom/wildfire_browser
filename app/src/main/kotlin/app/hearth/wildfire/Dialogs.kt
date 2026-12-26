@@ -156,13 +156,17 @@ private fun ConfirmDialog(a: MainActivity, d: Dlg.Confirm) {
 
 // ---- lists ----
 
-/** A site's own icon, or its first letter on a colour when it has none. */
+/**
+ * A site's own icon in its own colours, or its first letter on one warm tone when it has none. The tone and the letter come
+ * from [LocalPal], Firelight's colours, so they follow the accent and Light, and turn dark on the cream of a focused item.
+ */
 @Composable
-fun SiteIcon(host: String, label: String, size: Dp, tint: Color) {
+fun SiteIcon(host: String, label: String, size: Dp) {
+    val p = LocalPal.current
     val icon = if (host.isEmpty()) null else favicon(host)
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else tint), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else p.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
         if (icon != null) Image(icon, null, Modifier.size(size * 0.8f).clip(RoundedCornerShape(size * 0.18f)))
-        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = Color(0xFF1B1409), weight = FontWeight.Bold)
+        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = p.text, weight = FontWeight.Bold)
     }
 }
 
@@ -206,7 +210,7 @@ private fun HistoryDialog(a: MainActivity) {
                 itemsIndexed(list, key = { _, v -> v.url + v.time }) { i, v ->
                     val ago = DateUtils.getRelativeTimeSpanString(v.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
                     RemovableRow(v.title.ifBlank { host(v.url) }, "${host(v.url)} · $ago", { a.openUrl(v.url) }, { History.remove(v) }, if (i == 0) first else null) {
-                        SiteIcon(host(v.url), v.title.ifBlank { host(v.url) }, 28.dp, tileColor(i))
+                        SiteIcon(host(v.url), v.title.ifBlank { host(v.url) }, 28.dp)
                     }
                 }
             }
@@ -408,7 +412,7 @@ private fun PasswordsDialog(a: MainActivity) {
                         cm?.setPrimaryClip(clip)
                         a.toast("Password for ${l.host} copied")
                     }, { Passwords.remove(l) }, if (i == 0) first else null) {
-                        SiteIcon(l.host, l.host, 28.dp, tileColor(i))
+                        SiteIcon(l.host, l.host, 28.dp)
                     }
                 }
             }

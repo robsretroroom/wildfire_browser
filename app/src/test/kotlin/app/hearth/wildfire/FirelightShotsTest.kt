@@ -294,7 +294,10 @@ class FirelightShotsTest {
     )
 
     /** New tab: Wildfire's start page (StartPageView) under the header with "Search or type an address". */
-    @Test fun realNewTab() = realScreen("real_newtab") {
+    @Test fun realNewTab() = realScreen("real_newtab") { NewTab() }
+
+    @Composable
+    private fun NewTab() {
         Column(Modifier.fillMaxSize()) {
             BrowseTop(
                 tabs = 4, url = null, isStart = true, private = false, blocked = null,
@@ -308,7 +311,10 @@ class FirelightShotsTest {
     }
 
     /** Tabs on a handheld: Wildfire's own tab view (TabsFrame, Segment, NewTabCard, TabCard) over the page, a start tab first. */
-    @Test fun realTabs() = realScreen("real_tabs") {
+    @Test fun realTabs() = realScreen("real_tabs") { Tabs() }
+
+    @Composable
+    private fun Tabs() {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 BrowseTop(
@@ -391,6 +397,12 @@ class FirelightShotsTest {
 
     /** Address and suggestions, the focus on a suggestion: the address bar is quiet, the hint says Open. */
     @Test fun realAddressRow() = realScreen("real_address_row", { focusOn("super metroid speedrun") }) { Addressing() }
+
+    /** New tab with the focus on a bookmark: its letter tile on the cream. */
+    @Test fun realNewTabFocus() = realScreen("real_newtab_focus", { focusOn("Wikipedia") }) { NewTab() }
+
+    /** Tabs with the focus on the open tab's card: its title in the accent on the cream. */
+    @Test fun realTabsFocus() = realScreen("real_tabs_focus", { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
 
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {
