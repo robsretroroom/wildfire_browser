@@ -286,9 +286,15 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             }
             SettingRow("Version", value = BuildConfig.VERSION_NAME + if (BuildConfig.UPDATE_NAME.isNotEmpty()) " “${BuildConfig.UPDATE_NAME}”" else "", focusRequester = if (upd == null) first else null) {}
             SettingRow("Check for updates", "Looks for a newer version on GitHub once a day. Nothing is installed without asking", toggle = s.checkUpdates) {
-                s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(force = true); a.changed()
+                s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(s.preReleases, force = true); a.changed()
             }
-            SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
+            SettingRow("Include pre-releases", toggle = s.preReleases) {
+                s.preReleases = !s.preReleases
+                // looks again at once; with the daily check off, what was found before is only forgotten
+                if (s.checkUpdates) Updater.check(s.preReleases, force = true) else Updater.available = null
+                a.changed()
+            }
+            SettingRow("Check now") { Updater.check(s.preReleases, force = true); a.toast("Looking for a newer version…") }
             SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
             SectionTitle("Diagnostics")
             SettingRow("Diagnostic line", "Shows each button press at the bottom of the screen, and where it went", toggle = s.diag) {

@@ -94,6 +94,8 @@ class Prefs(ctx: Context) {
 
     // Updates and first start
     var checkUpdates by bool("checkUpdates", true)
+    /** Also offers test versions (beta, rc), as in Hearth. Off at first. */
+    var preReleases by bool("preReleases", false)
     var tourDone by bool("tourDone", false)
     /** The first-time setup is done. Someone who already took the tour of an earlier version skips it. */
     var setupDone by bool("setupDone", p.getBoolean("tourDone", false))

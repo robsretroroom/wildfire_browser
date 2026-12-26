@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
         HearthTheme.addListener(themeListener)
         if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
-        if (prefs.checkUpdates) Updater.check()
+        if (prefs.checkUpdates) Updater.check(prefs.preReleases)
         setContent {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
                 // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen

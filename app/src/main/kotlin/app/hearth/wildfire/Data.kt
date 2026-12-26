@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
+import org.json.JSONObject
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebRequest
@@ -417,31 +418,36 @@ object Updater {
         return ra > rb
     }
 
-    fun check(force: Boolean = false) {
+    /**
+     * The newest release that is newer than [current], from GitHub's list of [releases] (newest first): the numbered ones only, and
+     * test versions only with [preReleases]. Null when there is none.
+     */
+    fun newest(releases: JSONArray, current: String, preReleases: Boolean): JSONObject? =
+        (0 until releases.length()).map { releases.getJSONObject(it) }
+            .firstOrNull { it.optString("tag_name").startsWith("v") && !it.optBoolean("draft") && (preReleases || !it.optBoolean("prerelease")) }
+            ?.takeIf { isNewer(it.optString("tag_name"), current) }
+
+    /** Looks for a newer version. Test versions count only with [preReleases]. */
+    fun check(preReleases: Boolean, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - checked < 24 * 3600_000L) return
         // the Firelight alpha is its own app: the normal releases are not updates of it
         if (BuildConfig.FIRELIGHT) return
         checked = now
-        Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=10", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
+        Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=30", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
             runCatching {
-                val arr = JSONArray(String(bytes ?: return@runCatching))
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val tag = r.optString("tag_name")
-                    if (!tag.startsWith("v")) continue
-                    if (isNewer(tag, BuildConfig.VERSION_NAME)) {
-                        available = tag.removePrefix("v")
-                        page = r.optString("html_url", page)
-                        val assets = r.optJSONArray("assets")
-                        if (assets != null) for (j in 0 until assets.length()) {
-                            val name = assets.getJSONObject(j).optString("name")
-                            val link = assets.getJSONObject(j).optString("browser_download_url")
-                            if (name.endsWith(".apk") && !name.contains("debug")) apkUrl = link
-                            if (name.endsWith(".apk.sha256")) shaUrl = link
-                        }
-                    }
-                    break
+                val r = newest(JSONArray(String(bytes ?: return@runCatching)), BuildConfig.VERSION_NAME, preReleases)
+                // what was offered before may not count any more (Include pre-releases was switched off)
+                available = null; apkUrl = null; shaUrl = null
+                if (r == null) return@runCatching
+                available = r.optString("tag_name").removePrefix("v")
+                page = r.optString("html_url", page)
+                val assets = r.optJSONArray("assets") ?: return@runCatching
+                for (j in 0 until assets.length()) {
+                    val name = assets.getJSONObject(j).optString("name")
+                    val link = assets.getJSONObject(j).optString("browser_download_url")
+                    if (name.endsWith(".apk") && !name.contains("debug")) apkUrl = link
+                    if (name.endsWith(".apk.sha256")) shaUrl = link
                 }
             }
         }

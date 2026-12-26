@@ -622,6 +622,17 @@ class FirelightShotsTest {
         org.junit.Assert.assertTrue(file in org.robolectric.Shadows.shadowOf(app.contentResolver).deletedUris)
     }
 
+    /** The update check: a test version is only offered with "Include pre-releases", and the rolling build never. */
+    @Test fun preReleasesOnlyWhenAsked() {
+        val list = org.json.JSONArray("""[{"tag_name":"latest-debug","prerelease":true},{"tag_name":"v0.3.0-rc2","prerelease":true},{"tag_name":"v0.2.1","prerelease":false}]""")
+        fun offer(current: String, pre: Boolean) = Updater.newest(list, current, pre)?.optString("tag_name")
+        org.junit.Assert.assertEquals("v0.2.1", offer("0.2.0", false))
+        org.junit.Assert.assertEquals("v0.3.0-rc2", offer("0.2.0", true))
+        org.junit.Assert.assertEquals(null, offer("0.2.1", false))
+        org.junit.Assert.assertEquals(null, offer("0.3.0-rc2", true))
+        org.junit.Assert.assertEquals(null, offer("0.3.0", true))
+    }
+
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
     @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }
