@@ -37,6 +37,8 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.hearth.wildfire.firelight.FireSound
+import app.hearth.wildfire.firelight.FireSounds
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
@@ -616,6 +618,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (prefs.animations) splash = true else afterSplash()
     }
 
+    /** Any button or a tap: its sound stops too, so it does not play on over the start page. */
+    fun skipSplash() {
+        FireSounds.stop(FireSound.SplashWildfire)
+        endSplash()
+    }
+
     fun endSplash() {
         if (!splash) return
         splash = false
@@ -626,6 +634,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (emberAfterSetup) { emberAfterSetup = false; browser.open("https://github.com/robsretroroom/ember_keyboard/releases", private = false) }
         if (!prefs.tourDone) touring = true
     }
+
+    /** Start, on any card of the tour, and "Skip tour" on its first. */
+    fun skipTour() { Sounds.back(); endTour() }
 
     fun endTour() {
         touring = false
@@ -908,7 +919,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Goes one step back: whatever is open closes first. False when there is nothing to go back to. */
     private fun goBack(fromB: Boolean): Boolean {
-        if (splash) { endSplash(); return true }
+        if (splash) { skipSplash(); return true }
         if (touring) { tourBack?.invoke(); return true }
         sliderCancel?.let { it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
@@ -1050,7 +1061,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
         }
         // the logo animation: any button skips it
-        if (splash) { if (first) endSplash(); return true }
+        if (splash) { if (first) skipSplash(); return true }
         if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
         if (first && !isDpad) barsHidden = false
 
@@ -1076,7 +1087,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             when (code) {
                 back -> { if (first) tourBack?.invoke(); return true }
                 confirm -> { if (!down) clickFocused(ev); return true }
-                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_START -> { if (first) skipTour(); return true }
+                KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> return true
             }
             return uiKey(ev)

@@ -59,7 +59,7 @@ private val ABOUT_FROM = 800.dp
 private val ABOUT_WIDTH = 244.dp
 
 /** The soft end of the kit's settings list is 24 high: a focused row keeps a little more than that from the edge, as in Hearth. */
-private val LIST_AIR = 26.dp
+internal val LIST_AIR = 26.dp
 
 /**
  * Settings, as in Hearth: the cards first; A opens one, B goes back to them. L1 and R1 switch between the pages and go round.
@@ -91,7 +91,7 @@ fun SettingsScreen(
 }
 
 /** Makes room for the hint bar's height below the edge. */
-private fun Modifier.reachBelow(): Modifier = layout { m, c ->
+internal fun Modifier.reachBelow(): Modifier = layout { m, c ->
     val more = FireSpec.BAR.roundToPx()
     val p = m.measure(c.copy(minHeight = c.maxHeight + more, maxHeight = c.maxHeight + more))
     layout(p.width, c.maxHeight) { p.place(0, 0) }
@@ -110,7 +110,7 @@ private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Co
     val focus = remember { SettingsPages.cards.map { FocusRequester() } }
     val back = rememberFocusItem({ a.settingsBack() })
     val cards = SettingsPages.cards.indices.map { i -> rememberFocusItem({ a.openSettingsPage(i) }, focus[i]) }
-    LaunchedEffect(Unit) { focus[page].tryFocus(); a.settingsParked = false }
+    LaunchedEffect(Unit) { focus[page].startHere(); a.settingsParked = false }
     FireSettingsHome(
         FireApp.Wildfire, "Wildfire", WildfireSettingsCards, LocalFire.current, cards.indexOfFirst { it.focused }, animate = LocalAnim.current,
         headerRight = status, hints = settingsHints(a, touch, "A" to "Open", "B" to "Back"), cardModifier = { cards[it].modifier },
@@ -119,13 +119,13 @@ private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Co
 }
 
 /** What the page's rows share: where the first one gets the focus, the list, and what the focused one says and does. */
-private class SettingRows(val first: FocusRequester, val list: ScrollState) {
+internal class SettingRows(val first: FocusRequester, val list: ScrollState) {
     var about by mutableStateOf<Pair<String, String>?>(null)
     /** A does something on the focused row. */
     var works by mutableStateOf(true)
 }
 
-private val LocalSettingRows = compositionLocalOf<SettingRows> { error("Only on a page of Settings") }
+internal val LocalSettingRows = compositionLocalOf<SettingRows> { error("Only on a page of Settings") }
 
 @Composable
 private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: Boolean, status: @Composable () -> Unit) {
@@ -135,7 +135,7 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
     val rows = remember { SettingRows(FocusRequester(), list) }
     val back = rememberFocusItem({ a.settingsBack() }, onFocus = { rows.works = true })
     // a page opens with the focus on its first row
-    LaunchedEffect(Unit) { rows.first.tryFocus(); a.settingsParked = false }
+    LaunchedEffect(Unit) { rows.first.startHere(); a.settingsParked = false }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= ABOUT_FROM
         FireSettingsPage(
@@ -164,7 +164,7 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
  * and A does nothing. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
  */
 @Composable
-private fun Setting(
+internal fun Setting(
     title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
     bar: Int? = null, locked: String? = null, acts: Boolean = true, first: Boolean = false, last: Boolean = false, onClick: () -> Unit = {},
 ) {
@@ -187,7 +187,7 @@ private fun Setting(
 
 /** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit. */
 @Composable
-private fun Swatches(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
+internal fun Swatches(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
     val p = LocalPal.current
     val rows = LocalSettingRows.current
     val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
@@ -211,11 +211,11 @@ private fun Swatches(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
 }
 
 @Composable
-private fun Group(label: String) = FireSettingGroup(label, LocalFire.current)
+internal fun Group(label: String) = FireSettingGroup(label, LocalFire.current)
 
 /** A line of text between the rows. */
 @Composable
-private fun SettingNote(text: String) = BasicText(text, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = fireText(FireType.SMALL, LocalFire.current.sub))
+internal fun SettingNote(text: String) = BasicText(text, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = fireText(FireType.SMALL, LocalFire.current.sub))
 
 private fun MainActivity.changed() = updateLook()
 

@@ -512,37 +512,6 @@ fun Toggle(on: Boolean) {
     FireSwitch(on, LocalFire.current, onFocusFill = LocalItemFocused.current)
 }
 
-/** Hearth's settings row: a title, an optional line under it, and a value, a switch or nothing on the right. */
-@Composable
-fun SettingRow(
-    title: String,
-    sub: String? = null,
-    value: String? = null,
-    toggle: Boolean? = null,
-    enabled: Boolean = true,
-    chevron: Boolean = false,
-    focusRequester: FocusRequester? = null,
-    onFocus: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    FocusBox(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp), background = Color.Transparent, focusRequester = focusRequester, onFocus = onFocus, enabled = enabled) {
-        val p = LocalPal.current
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                T(title, size = 16, color = if (enabled) p.text else p.sub, weight = FontWeight.Medium, maxLines = 2)
-                if (sub != null) T(sub, Modifier.padding(top = 2.dp), 13, p.sub, maxLines = 3)
-            }
-            if (value != null) T(value, Modifier.padding(start = 12.dp), 15, if (enabled) p.accent else p.sub, maxLines = 1)
-            if (toggle != null) { Spacer(Modifier.width(12.dp)); Toggle(toggle) }
-            if (chevron) { Spacer(Modifier.width(8.dp)); SvgIcon(Icons.chevron, size = 16.dp, color = p.sub) }
-        }
-    }
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    T(text.uppercase(), modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp), 12, LocalPal.current.sub, FontWeight.SemiBold)
-
 /** Swallows touches, so a touch on a panel does not reach what is behind it. */
 fun Modifier.solid() = this.pointerInput(Unit) { detectTapGestures { } }
 
@@ -551,6 +520,9 @@ fun Modifier.stop() = this.focusable()
 
 /** Asks for the focus once the screen is drawn; quietly does nothing if the target is gone. */
 fun FocusRequester.tryFocus() { runCatching { requestFocus() } }
+
+/** The focus of a screen that just opened: a part that is only laid out with the screen can't take it at once, so it is asked again in the next frames. */
+suspend fun FocusRequester.startHere() = repeat(3) { tryFocus(); androidx.compose.runtime.withFrameNanos { } }
 
 
 /** A short rumble on the controller, where it has a motor: with Vibration on, the controller ticks like the phone. */

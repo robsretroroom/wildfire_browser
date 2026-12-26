@@ -50,9 +50,9 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 | 11 | Settings | Settings.kt `SettingsScreen`, `SettingsHome`, `SettingsDetail`, `Setting`, `Swatches`, one function per page; Dialogs.kt `SliderView`; Sounds.kt | Settings — Wildfire, settings pages | `FireSettingsHome` with `WildfireSettingsCards`; `FireSettingsPage`, `FireSettingRow`, `FireAboutPanel` 244 wide as in Hearth. Pages: Privacy, Sites, Hearth, Look and sound, Controls, System (Paul). No phone reference of the cards before kit 28 |
 | 12 | Licences | Dialogs.kt `LicencesDialog`, `LicencesView` | Hearth's own dialog, 640 wide, not the board's page (few licences) | `DialogFrame` 640 wide: NOTICE.md, LICENSE, then the MPL; `fireEdgeFade` |
 | 13 | Crash | Dialogs.kt `CrashDialog`, `CrashView`, Crash.kt | Crash screen | `FireStateScreen` with `FireCoal`: Continue in place of Restart (Wildfire runs again already), Copy details, Report on GitHub |
-| 14 | Setup | Setup.kt `SetupScreen`, `StepText`, `Buttons`, `Welcome`, `Search`, `LookPicker`, `HearthStep`, `LookStep`, `Links`, `Done` | Setup — Wildfire, step 2 | `FireSetupFrame`, `FireOptionCard`, `WildfireSetupSteps` |
-| 15 | Splash | Setup.kt `SetupSplash`, `WildfireMark` | Splash — Wildfire | `FireSplashFrame` with Wildfire's logo animation |
-| 16 | Tour | Tour.kt `TourOverlay` | Tour — Wildfire | `FireTourVeil` around the **whole** element (`tourTarget` bounds), `FireTourCard` |
+| 14 | Setup | Setup.kt `SetupScreen`, `Choices`, `Welcome`, `Search`, `LookPicker`, `HearthStep`, `Links`, `Option`, `Done`; its rows are Settings.kt `Setting`, `Swatches` | Setup — Wildfire, step 2, and Hearth's real setup | `FireSetupFrame` with Wildfire's own five steps, no band; `FireSettingRow` for what has a value, `FireOptionCard` with `task` for the links step, one button under each step (`fireSetupNext`) |
+| 15 | Splash | Setup.kt `SetupSplash`, `SplashView`; MainActivity.kt `skipSplash` | Splash — Wildfire, with the W ridge's animation | `FireSplashFrame`, `FireSound.SplashWildfire`; the peaks grow, the flame opens, the embers fly off |
+| 16 | Tour | Tour.kt `TourOverlay`, `TourView`, `tourHoles`; MainActivity.kt `skipTour` | Tour — Wildfire | `FireTourVeil` around the **whole** element (`tourTarget` bounds) and its hint, `FireTourCard`; Start skips, B and Back go back |
 
 ## Notes
 

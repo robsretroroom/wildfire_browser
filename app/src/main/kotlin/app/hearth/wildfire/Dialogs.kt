@@ -100,9 +100,6 @@ sealed class Dlg {
     class Crash(val report: String) : Dlg()
 }
 
-@Composable
-fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
-
 /** The open dialog. [bar] is how high the hint bar under it is: a window with a list ends above it (0 when there is none). */
 @Composable
 fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {

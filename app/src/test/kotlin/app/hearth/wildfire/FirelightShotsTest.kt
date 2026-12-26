@@ -825,6 +825,83 @@ class FirelightShotsTest {
         org.junit.Assert.assertFalse(a.settingsDetail)
     }
 
+    /** The setup, drawn by Wildfire's own screen on a new install at [step] (0 to 4). [set] changes the settings first. */
+    @Composable
+    private fun AppSetup(step: Int, set: (Prefs) -> Unit = {}) {
+        val a = remember {
+            org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+                prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE; it.setupStep = step }.also(set)
+                setup = true
+            }
+        }
+        SetupScreen(a) { FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) }
+    }
+    @Test @Config(qualifiers = G2) fun realSetupWelcome() = realScreen("real_setup_welcome") { AppSetup(0) }
+    @Test @Config(qualifiers = G2) fun realSetupSearch() = realScreen("real_setup_search") { AppSetup(1) }
+    @Test @Config(qualifiers = G2) fun realSetupLook() = realScreen("real_setup_look") { AppSetup(2) }
+    @Test @Config(qualifiers = G2) fun realSetupLinks() = realScreen("real_setup_links") { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun realSetupDone() = realScreen("real_setup_done") { AppSetup(4) }
+    @Test fun realSetupLight() = realScreen("real_setup_light", ThemeMode.LIGHT) { AppSetup(3) { it.themeIndex = 0 } }
+    @Test @Config(qualifiers = PHONE) fun realSetupPhone() = realScreen("real_setup_phone", phone = true) { AppSetup(0) }
+    @Test @Config(qualifiers = PHONE) fun realSetupLinksPhone() = realScreen("real_setup_links_phone", phone = true) { AppSetup(3) }
+
+    /** Every step starts on its first item, the last on its button; B goes back; the button says "Skip" where tasks are left. */
+    @Test @Config(qualifiers = G2) fun setupSteps() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+            prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.setupStep = 0 }
+            setup = true
+        }
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { SetupScreen(a) }
+            }
+        }
+        fun starts(item: String) { rule.waitForIdle(); rule.onNode(hasText(item) and hasClickAction()).assertIsFocused() }
+        fun press(word: String) { rule.onNode(hasText(word) and hasClickAction()).performClick() }
+        starts("Button layout"); press("Next")
+        starts("Search engine"); press("Next")
+        starts("Light"); press("Next")
+        starts("Default browser"); press("Skip")
+        starts("Start browsing")
+        rule.runOnIdle { a.setupBack?.invoke() }; starts("Default browser")
+        rule.runOnIdle { a.setupBack?.invoke() }; starts("Light")
+    }
+
+    /** The splash: the peaks and the spark, the flame opening, and its end. */
+    @Test @Config(qualifiers = G2) fun realSplashStart() = realScreen("real_splash_start") { SplashView(16f) }
+    @Test @Config(qualifiers = G2) fun realSplashMid() = realScreen("real_splash_mid") { SplashView(40f) }
+    @Test @Config(qualifiers = G2) fun realSplash() = realScreen("real_splash") { SplashView(75f) }
+    @Test fun realSplashLight() = realScreen("real_splash_light", ThemeMode.LIGHT) { SplashView(75f) }
+    @Test @Config(qualifiers = PHONE) fun realSplashPhone() = realScreen("real_splash_phone", phone = true) { SplashView(75f) }
+
+    /** The tour over a page (over the start page with [start]), drawn by Wildfire's own overlay from the places the header, page and hints report. */
+    @Composable
+    private fun Touring(start: Boolean = false) {
+        val pad = LocalController.current
+        val a = remember {
+            org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+                prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+                controller = pad
+                touring = true
+                MainActivity.instance = this
+            }
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MainActivity.instance = null } }
+        Box(Modifier.fillMaxSize()) {
+            if (start) NewTab() else Browsing()
+            TourOverlay(a)
+        }
+    }
+    private fun next(times: Int) = repeat(times) { rule.onNode(hasText("Next") and hasClickAction()).performClick(); rule.waitForIdle() }
+    @Test @Config(qualifiers = G2) fun realTourAddress() = realScreen("real_tour_address") { Touring(start = true) }
+    @Test @Config(qualifiers = G2) fun realTourPage() = realScreen("real_tour_page", focus = { next(1) }) { Touring() }
+    @Test @Config(qualifiers = G2) fun realTourTabs() = realScreen("real_tour_tabs", focus = { next(2) }) { Touring() }
+    @Test @Config(qualifiers = G2) fun realTourMenu() = realScreen("real_tour_menu", focus = { next(3) }) { Touring() }
+    @Test @Config(qualifiers = G2) fun realTourBookmarks() = realScreen("real_tour_bookmarks", focus = { next(4) }) { Touring() }
+    @Test fun realTourLight() = realScreen("real_tour_light", ThemeMode.LIGHT, focus = { next(2) }) { Touring() }
+    @Test @Config(qualifiers = PHONE) fun realTourPhone() = realScreen("real_tour_phone", phone = true, focus = { next(3) }) { Touring() }
+
     /** The licences: 640 wide, the text scrolls. */
     @Composable
     private fun Licences() = Window { bar, hints ->
