@@ -1,0 +1,335 @@
+package app.hearth.wildfire
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.FireButton
+import app.hearth.wildfire.firelight.FireButtonStyle
+import app.hearth.wildfire.firelight.FireDialogCard
+import app.hearth.wildfire.firelight.FireDialogSpec
+import app.hearth.wildfire.firelight.FireIcon
+import app.hearth.wildfire.firelight.FireIconButton
+import app.hearth.wildfire.firelight.FireIcons
+import app.hearth.wildfire.firelight.FireScrim
+import app.hearth.wildfire.firelight.FireType
+import app.hearth.wildfire.firelight.fireEdgeFade
+import app.hearth.wildfire.firelight.fireSideFade
+import app.hearth.wildfire.firelight.fireText
+import app.hearth.wildfire.firelight.wildfire.FireWildfireRow
+import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.itemShare
+import app.hearth.wildfire.firelight.wildfire.onFocus
+import kotlinx.coroutines.delay
+
+// ---- Bookmarks and History: a window with a list, over the dimmed page ----
+
+/** What of a list window has the focus: a row, the round button beside it, one of the window's own buttons, or nothing that A does something on. */
+enum class ListPart { ROW, SIDE, BUTTON, NOTHING }
+
+/** Where the focus is in a list window, for its hints, and which row it goes to: the first at the start, the next one after a row is gone. */
+class ListSpot {
+    var part by mutableStateOf(ListPart.ROW)
+        private set
+    var row by mutableIntStateOf(-1)
+        private set
+    /** The row that still has to get the focus, or -1. */
+    var goTo by mutableIntStateOf(0)
+
+    /** The row the hints are about: the one with the focus, or the one about to get it. */
+    val shown get() = if (row >= 0) row else goTo.coerceAtLeast(0)
+
+    fun on(i: Int, p: ListPart) { row = i; part = p; goTo = -1 }
+    fun off(p: ListPart) { part = p }
+    /** Row [i] was taken off the list, which has [left] rows now: the one in its place gets the focus, as when a tab closes. */
+    fun gone(i: Int, left: Int) { row = -1; part = ListPart.ROW; goTo = i.coerceAtMost(left - 1).coerceAtLeast(0) }
+}
+
+private const val FAR = 10_000
+
+/** How many pixels of the list lie above and below what shows (at least; [FAR] when whole rows do), for the soft fade. */
+private fun LazyListState.above() = if (firstVisibleItemIndex > 0) FAR else firstVisibleItemScrollOffset
+private fun LazyListState.below(): Int {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return 0
+    return if (last.index < info.totalItemsCount - 1) FAR else (last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).coerceAtLeast(0)
+}
+
+/**
+ * A window with a list: the kit's solid card, 640 wide, over the dimmed page, ending [bar] above the bottom (the hint bar).
+ * Only the list scrolls, with a soft fade. [top] are buttons above it, [clear] is "Clear all" at the bottom right, [empty] the
+ * line in place of an empty list. The focus starts on the first row; without one, on the first button of [top], or on nothing.
+ */
+@Composable
+fun ListWindow(
+    title: String,
+    bar: Dp,
+    trap: Modifier,
+    spot: ListSpot,
+    count: Int,
+    empty: String,
+    onClose: () -> Unit,
+    top: (@Composable (FocusRequester) -> Unit)? = null,
+    foot: String? = null,
+    clear: (() -> Unit)? = null,
+    rows: LazyListScope.() -> Unit,
+) {
+    val fire = LocalFire.current
+    val list = rememberLazyListState()
+    val start = remember { FocusRequester() }
+    LaunchedEffect(count == 0) { if (count == 0) { spot.off(if (top == null) ListPart.NOTHING else ListPart.BUTTON); start.tryFocus() } }
+    // the row that should get the focus went too (the same page saved twice): the last one gets it
+    LaunchedEffect(count, spot.goTo) { if (count > 0 && spot.goTo >= count) spot.goTo = count - 1 }
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        // the layer that closes it lies behind the card, never around it (FireScrim)
+        FireScrim(fire, Modifier.tap { onClose() })
+        FireDialogCard(
+            title, fire, Modifier.align(Alignment.Center).solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
+            content = {
+                if (top != null) {
+                    val across = rememberScrollState()
+                    val reach = with(LocalDensity.current) { 34.dp.toPx() }
+                    Row(
+                        Modifier.fillMaxWidth().edgeAir(horizontal = true)
+                            .fireSideFade({ (across.value / reach).coerceIn(0f, 1f) }, { ((across.maxValue - across.value) / reach).coerceIn(0f, 1f) })
+                            .horizontalScroll(across).edgeAirInside(horizontal = true).padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { top(start) }
+                }
+                if (count == 0) BasicText(
+                    // without a button to start on the line itself takes the focus, so the D-pad and A never reach what is behind the window
+                    empty, Modifier.fillMaxWidth().padding(vertical = 8.dp).then(if (top == null) Modifier.focusRequester(start).stop() else Modifier),
+                    style = fireText(FireType.BODY, fire.sub),
+                )
+                // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
+                else LazyColumn(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ list.above() }, { list.below() }),
+                    list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                    content = rows,
+                )
+                if (foot != null) BasicText(foot, Modifier.padding(top = 8.dp), style = fireText(FireType.SMALL, fire.sub))
+            },
+        ) { if (clear != null) WindowButton("Clear all", spot, onClick = clear) }
+    }
+}
+
+/** One of the window's own buttons, the kit's quiet pill. A greyed one keeps its place, but A does nothing on it. */
+@Composable
+private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = null, focusRequester: FocusRequester? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val item = rememberFocusItem(
+        onClick, focusRequester, enabled = enabled,
+        onFocus = { spot.off(if (enabled) ListPart.BUTTON else ListPart.NOTHING); MainActivity.removeFocused = null },
+    )
+    FireButton(
+        label, LocalFire.current, item.focused, item.modifier.then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }),
+        style = FireButtonStyle.Quiet, icon = icon, animate = LocalAnim.current,
+    )
+}
+
+/**
+ * A row of a list window and, with [onRemove], the round X beside it, a focus stop of its own. X on the controller removes from
+ * both. [onHold] is what holding A does: moving a bookmark, or removing.
+ */
+@Composable
+private fun WindowRow(
+    i: Int, spot: ListSpot, title: String, sub: String, onOpen: () -> Unit, onRemove: (() -> Unit)?, onHold: (() -> Unit)? = onRemove,
+    chevron: Boolean = false, lead: @Composable () -> Unit,
+) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val here = remember { FocusRequester() }
+    val row = rememberFocusItem(onOpen, here, onFocus = { spot.on(i, ListPart.ROW); MainActivity.removeFocused = onRemove }, onLongClick = onHold)
+    // asks until it has the focus: the window may not be ready for it at once
+    LaunchedEffect(spot, spot.goTo, i) {
+        if (spot.goTo != i) return@LaunchedEffect
+        repeat(25) { here.tryFocus(); delay(60) }
+        if (spot.goTo == i) spot.goTo = -1
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron) {
+            // the icon reads its colours from the palette: dark on the cream of focus
+            CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) { lead() }
+        }
+        if (onRemove != null) {
+            val side = rememberFocusItem(onRemove, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
+            Box(side.modifier) { FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim) }
+            SideEffect { if (row.focused || side.focused) MainActivity.removeFocused = onRemove }
+        }
+    }
+}
+
+/** The hints of a list window: only what a button does where the focus is. On the round button A and X do the same: one hint, as in Tabs. */
+private fun listHints(spot: ListSpot, open: Boolean, remove: String?, back: String = "Close"): List<Pair<String, String>> = when (spot.part) {
+    ListPart.ROW -> listOfNotNull(if (open) "A" to "Open" else null, remove?.let { "X" to it })
+    ListPart.SIDE -> listOfNotNull(remove?.let { "A/X" to it })
+    ListPart.BUTTON -> listOf("A" to "Select")
+    ListPart.NOTHING -> emptyList()
+} + ("B" to back)
+
+/** Gives the hints of the open list window to the hint bar, and takes them back when it closes. */
+@Composable
+private fun rememberHintsOf(a: MainActivity): (List<Pair<String, String>>) -> Unit {
+    DisposableEffect(Unit) { onDispose { a.listHints = null } }
+    return remember { { a.listHints = it } }
+}
+
+// ---- bookmarks ----
+
+/** One entry of the bookmarks list: a folder, or a bookmark. */
+sealed class Entry {
+    class Folder(val name: String, val count: Int) : Entry()
+    class Mark(val b: Bookmark) : Entry()
+}
+
+/** What the bookmarks window can do; [BookmarksDialog] gives it the real things. */
+class BookmarkActions(
+    val open: (Bookmark) -> Unit = {}, val remove: (Bookmark) -> Unit = {}, val move: (Bookmark) -> Unit = {}, val enter: (String) -> Unit = {},
+    val leave: () -> Unit = {}, val rename: () -> Unit = {}, val removeFolder: () -> Unit = {},
+    val newFolder: () -> Unit = {}, val import: () -> Unit = {}, val export: () -> Unit = {},
+)
+
+/** The bookmarks window from its data alone, so the pictures can draw it too: folders first, then the bookmarks outside any; or one folder's. */
+@Composable
+fun BookmarksView(
+    folder: String?, entries: List<Entry>, canExport: Boolean, bar: Dp, trap: Modifier, act: BookmarkActions, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+) {
+    val spot = remember { ListSpot() }
+    val at = entries.getOrNull(spot.shown)
+    val hints = listHints(spot, open = at != null, remove = if (at is Entry.Mark) "Remove" else null, back = if (folder != null) "Back" else "Close")
+    SideEffect { onHints(hints) }
+    // the same page can be saved twice: its rows are told apart by their order
+    val keys = remember(entries) {
+        val seen = HashMap<String, Int>()
+        entries.map { e ->
+            val k = when (e) { is Entry.Folder -> "folder ${e.name}"; is Entry.Mark -> "page ${e.b.url}" }
+            val n = seen.merge(k, 1, Int::plus)
+            "$n $k"
+        }
+    }
+    ListWindow(
+        folder ?: "Bookmarks", bar, trap, spot, entries.size,
+        empty = if (folder != null) "Nothing in this folder yet. Hold A on a bookmark, or touch and hold it, to move it here."
+        else "No bookmarks yet. Save a page in the quick menu: Save to bookmarks.",
+        onClose = onClose,
+        top = { first ->
+            if (folder != null) {
+                WindowButton("All bookmarks", spot, FireIcons.back, first) { act.leave() }
+                WindowButton("Rename", spot) { act.rename() }
+                WindowButton("Remove folder", spot) { act.removeFolder() }
+            } else {
+                WindowButton("New folder", spot, FireIcons.plus, first) { act.newFolder() }
+                WindowButton("Import", spot) { act.import() }
+                WindowButton("Export", spot, enabled = canExport) { act.export() }
+            }
+        },
+        foot = if (LocalController.current && entries.any { it is Entry.Mark }) "Hold A on a bookmark to move it to a folder" else null,
+    ) {
+        itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, e ->
+            when (e) {
+                is Entry.Folder -> WindowRow(i, spot, e.name, if (e.count == 1) "1 bookmark" else "${e.count} bookmarks", { act.enter(e.name) }, null, chevron = true) {
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { FireIcon(FireIcons.folder, LocalPal.current.accent, size = 20.dp) }
+                }
+                is Entry.Mark -> WindowRow(i, spot, e.b.title, host(e.b.url), { act.open(e.b) }, { spot.gone(i, entries.size - 1); act.remove(e.b) }, onHold = { act.move(e.b) }) {
+                    SiteIcon(host(e.b.url), e.b.title, 28.dp)
+                }
+            }
+        }
+    }
+}
+
+// ---- history ----
+
+/** The history window from its data alone. [ago] says when a page was visited. */
+@Composable
+fun HistoryView(
+    list: List<Visit>, ago: (Long) -> String, bar: Dp, trap: Modifier, onOpen: (Visit) -> Unit, onRemove: (Visit) -> Unit, onClear: () -> Unit,
+    onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+) {
+    val spot = remember { ListSpot() }
+    val hints = listHints(spot, open = list.isNotEmpty(), remove = if (list.isEmpty()) null else "Remove")
+    SideEffect { onHints(hints) }
+    ListWindow(
+        "History", bar, trap, spot, list.size, "Pages you visit in normal tabs show up here. Private tabs leave no history.", onClose,
+        clear = if (list.isEmpty()) null else onClear,
+    ) {
+        itemsIndexed(list, key = { _, v -> v.url + v.time }) { i, v ->
+            val name = v.title.ifBlank { host(v.url) }
+            WindowRow(i, spot, name, "${host(v.url)} · ${ago(v.time)}", { onOpen(v) }, { spot.gone(i, list.size - 1); onRemove(v) }) { SiteIcon(host(v.url), name, 28.dp) }
+        }
+    }
+}
+
+/** History (quick menu, Settings): A opens a page, X or the round X takes it off the list, "Clear all" asks first. */
+@Composable
+fun HistoryDialog(a: MainActivity, bar: Dp) {
+    HistoryView(
+        History.items, { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }, bar, rememberTrap(a.dialog),
+        onOpen = { a.openUrl(it.url) }, onRemove = { History.remove(it) },
+        onClear = {
+            a.dialog = Dlg.Confirm("Clear history?", "Every visited page is removed from this list.", "Clear", danger = true, onNo = { a.dialog = Dlg.History }) {
+                History.clear(); a.toast("History cleared")
+            }
+        },
+        onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
+    )
+}
+
+/**
+ * Bookmarks (Y): A opens, holding A (or a long touch) moves a bookmark to a folder, X removes. In a folder the first button and
+ * B lead back.
+ */
+@Composable
+fun BookmarksDialog(a: MainActivity, bar: Dp) {
+    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
+    val folder = a.bookmarkFolder
+    val all = a.prefs.bookmarks
+    val entries: List<Entry> = remember(folder, all, a.prefs.folders) {
+        if (folder == null) a.prefs.folders.map { f -> Entry.Folder(f, all.count { it.folder == f }) } + all.filter { it.folder.isEmpty() }.map { Entry.Mark(it) }
+        else all.filter { it.folder == folder }.map { Entry.Mark(it) }
+    }
+    val act = BookmarkActions(
+        open = { a.openUrl(it.url) }, remove = { a.removeBookmark(it) }, move = { moveBookmark(a, it) }, enter = { a.bookmarkFolder = it },
+        leave = { a.bookmarkFolder = null }, rename = { if (folder != null) renameFolder(a, folder) },
+        removeFolder = {
+            if (folder != null) a.dialog = Dlg.Confirm("Remove the folder $folder?", "Its bookmarks stay, outside any folder.", "Remove", danger = true, onNo = { a.dialog = Dlg.Bookmarks }) {
+                a.removeFolder(folder); a.dialog = Dlg.Bookmarks
+            }
+        },
+        newFolder = { newFolder(a, null) }, import = { a.importBookmarks() }, export = { a.exportBookmarks() },
+    )
+    val trap = rememberTrap(a.dialog)
+    val onHints = rememberHintsOf(a)
+    // a folder is a list of its own: from its top, with the focus on its first row
+    androidx.compose.runtime.key(folder) { BookmarksView(folder, entries, all.isNotEmpty(), bar, trap, act, onHints) { a.closeDialog() } }
+}

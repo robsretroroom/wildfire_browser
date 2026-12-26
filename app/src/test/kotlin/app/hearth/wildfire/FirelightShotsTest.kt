@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -457,6 +459,83 @@ class FirelightShotsTest {
     /** Tabs with the focus on a start tab and on a private start tab: the logo and the mask on the cream. */
     @Test fun realTabsFocusStart() = realScreen("real_tabs_focus_start", focus = { focusOn("Start page") }) { Tabs() }
     @Test fun realTabsFocusPrivate() = realScreen("real_tabs_focus_private", focus = { focusOn("Private tab") }) { Tabs(privateStart = true) }
+
+    /** A window with a list over the dimmed page; it ends above the hint bar, which shows the window's hints. On a phone there is no hint bar. */
+    @Composable
+    private fun Window(view: @Composable (androidx.compose.ui.unit.Dp, (List<Pair<String, String>>) -> Unit) -> Unit) {
+        var hints by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Top()
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+                Bottom(hints)
+            }
+            view(if (LocalCompact.current) 0.dp else FireSpec.BAR) { hints = it }
+        }
+    }
+
+    private val entries = listOf(Entry.Folder("Games", 4), Entry.Folder("Reading", 1)) + marks.map { Entry.Mark(it) }
+
+    @Composable
+    private fun BookmarkWindow(folder: String? = null, list: List<Entry> = entries) =
+        Window { bar, hints -> BookmarksView(folder, list, canExport = true, bar = bar, trap = Modifier, act = BookmarkActions(), onHints = hints) {} }
+
+    private val visits = listOf(
+        Visit("https://en.wikipedia.org/wiki/Super_Metroid", "Super Metroid – Wikipedia", 1), Visit("https://github.com/robsretroroom/hearth_frontend/releases", "Releases · hearth_frontend", 2),
+        Visit("https://reddit.com/r/SBCGaming", "Retroid Pocket G2 setup", 3), Visit("https://steamgriddb.com", "SteamGridDB", 4),
+        Visit("https://youtube.com", "YouTube", 5), Visit("https://speedrun.com", "Speedrun", 6), Visit("https://wikipedia.org", "Wikipedia", 7),
+        Visit("https://duckduckgo.com", "DuckDuckGo", 8), Visit("https://github.com", "GitHub", 9),
+    )
+    private val ages = listOf("8 min. ago", "1 hr. ago", "Yesterday", "Yesterday", "2 days ago", "2 days ago", "3 days ago", "3 days ago", "4 days ago")
+
+    @Composable
+    private fun HistoryWindow(list: List<Visit> = visits) =
+        Window { bar, hints -> HistoryView(list, { ages[it.toInt() - 1] }, bar, Modifier, {}, {}, {}, hints) {} }
+
+    /** Bookmarks: the window with folders first, the focus on the first row; a page's row with the focus; inside a folder; empty. */
+    @Test fun realBookmarks() = realScreen("real_bookmarks") { BookmarkWindow() }
+    @Test fun realBookmarksRow() = realScreen("real_bookmarks_row", focus = { focusOn("Wikipedia") }) { BookmarkWindow() }
+    @Test fun realBookmarksFolder() = realScreen("real_bookmarks_folder") { BookmarkWindow("Games", entries.drop(2).take(3)) }
+    @Test fun realBookmarksEmpty() = realScreen("real_bookmarks_empty") { BookmarkWindow(list = emptyList()) }
+    @Test fun realBookmarksLight() = realScreen("real_bookmarks_light", ThemeMode.LIGHT) { BookmarkWindow() }
+    @Test @Config(qualifiers = PHONE) fun realBookmarksPhone() = realScreen("real_bookmarks_phone", phone = true) { BookmarkWindow() }
+
+    /** History: the same window with "Clear all"; on the G2 the list scrolls inside; the round X with the focus; empty. */
+    @Test fun realHistory() = realScreen("real_history") { HistoryWindow() }
+    @Test @Config(qualifiers = G2) fun realHistoryG2() = realScreen("real_history_g2") { HistoryWindow() }
+    @Test fun realHistoryRemove() = realScreen("real_history_remove", focus = {
+        rule.onAllNodes(hasContentDescription("Remove") and hasClickAction())[1].performSemanticsAction(SemanticsActions.RequestFocus)
+    }) { HistoryWindow() }
+    @Test fun realHistoryEmpty() = realScreen("real_history_empty") { HistoryWindow(emptyList()) }
+    @Test fun realHistoryLight() = realScreen("real_history_light", ThemeMode.LIGHT) { HistoryWindow() }
+    @Test @Config(qualifiers = PHONE) fun realHistoryPhone() = realScreen("real_history_phone", phone = true) { HistoryWindow() }
+
+    /** Taking pages off the list one after the other: the row in the place of the removed one gets the focus, so X takes that one next. */
+    @Test fun removeGoesOn() {
+        val list = androidx.compose.runtime.mutableStateListOf(*visits.take(3).toTypedArray())
+        var hints = emptyList<Pair<String, String>>()
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { HistoryView(list, { "" }, 0.dp, Modifier, {}, { list.remove(it) }, {}, { hints = it }) {} }
+            }
+        }
+        rule.waitForIdle()
+        focusOn(visits[1].title)
+        rule.waitForIdle()
+        rule.runOnIdle { MainActivity.removeFocused?.invoke() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf(visits[0], visits[2]), list.toList())
+        rule.onNode(hasText(visits[2].title) and hasClickAction()).assertIsFocused()
+        // the last row: the one before it gets the focus
+        rule.runOnIdle { MainActivity.removeFocused?.invoke() }
+        rule.waitForIdle()
+        rule.onNode(hasText(visits[0].title) and hasClickAction()).assertIsFocused()
+        org.junit.Assert.assertEquals(listOf("A" to "Open", "X" to "Remove", "B" to "Close"), hints)
+        rule.runOnIdle { MainActivity.removeFocused?.invoke() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("B" to "Close"), hints)
+    }
 
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -553,6 +554,43 @@ fun FireWildfireList(
                 }
             }
         }
+    }
+}
+
+/**
+ * One row of Wildfire's list windows (Bookmarks, History), after the rows of the boards: its picture, its name and the line
+ * under it. A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
+ */
+@Composable
+fun FireWildfireRow(
+    title: String,
+    sub: String,
+    pal: FirePal,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    chevron: Boolean = false,
+    lead: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
+    val ink = fireInk(focused, pal.onFocus, pal.text, animate)
+    val inkSub = fireInk(focused, pal.onFocusSub, pal.sub, animate)
+    Row(
+        modifier.fillMaxWidth()
+            .fireFocus(focused, FireFocusKind.Dense, FireSpec.ROW_RADIUS, pal, animate)
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .fireFocusFill(focused, pal, shape, animate)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        lead()
+        Column(Modifier.weight(1f)) {
+            BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(sub, style = fireText(13.sp, inkSub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (chevron) FireIcon(app.hearth.wildfire.Icons.chevron, inkSub, size = 16.dp)
     }
 }
 

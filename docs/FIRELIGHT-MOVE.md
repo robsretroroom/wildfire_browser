@@ -43,7 +43,7 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 | 4 | Tabs | Screens.kt `TabsPanel`, `Segment`, `TabCard` | Wildfire — Tabs | `FireWildfireTabs` (the shown Normal/Private is the quiet pill) |
 | 5 | Find bar | Screens.kt `FindBar` | Find bar | `FireWildfireFindBar` |
 | 6 | Address and suggestions | Address.kt `AddressScreen`, `AddressView`; Screens.kt `BrowseTop(ownField)` | Wildfire — address suggestions | `FireWildfireHeader(editing = true)`, `FireWildfireSuggestions` |
-| 7 | Bookmarks, History | Bookmarks.kt `BookmarksDialog`, `MarkRow`; Dialogs.kt `HistoryDialog`, `RemovableRow`, `SiteIcon` | Wildfire — Bookmarks, History | `FireWildfireList` |
+| 7 | Bookmarks, History | Lists.kt `ListWindow`, `BookmarksView`, `HistoryView`, `WindowRow`; Dialogs.kt `SiteIcon`; Bookmarks.kt | Wildfire — Bookmarks, History: only their rows | Windows as before, not the boards' pages: `FireScrim` and `FireDialogCard` 640 wide, ending above the hint bar; `FireWildfireRow`, `fireEdgeFade`, `FireButton` and `FireIconButton` (Quiet) |
 | 8 | Downloads | Dialogs.kt `DownloadsDialog` | Wildfire — Downloads | `FireWildfireDownloads` |
 | 9 | Quick menu | Qam.kt `QuickMenu`, `RailButton`, `QRow`, `PageTab`, `ZoomRow`, `QuickTab`, `Tile`, `SliderRow`, `BatteryCard`, `NotificationsTab`, `NotifRow`, `MediaCard` | Wildfire — Quick menu | `FireWildfireQuick` with `FireQuickRow`, `FireStepper`, `FireSliderCard`, `FireToggleTile`, `FireMediaCard`, `FireNoticeRow` |
 | 10 | Dialogs | Dialogs.kt `DialogBox`, `DTitle`, `PickDialog`, `ConfirmDialog`, `PromptDialog`, `TextEntryDialog`, `LearnConfirmDialog`, `PasswordsDialog` | Dialog, Picker | `FireScrim`, `FireDialogCard`, `FireRow` with `ember` |

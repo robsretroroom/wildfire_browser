@@ -109,6 +109,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var addressOnRow by mutableStateOf(false)
     var addressKeyboard: (() -> Unit)? = null
 
+    /** The hints of the open window with a list (Bookmarks, History), for the hint bar under it; null while none is open. */
+    var listHints by mutableStateOf<List<Pair<String, String>>?>(null)
+
     // tabs
     var tabsPrivate by mutableStateOf(false)
     var focusedTab: Tab? = null

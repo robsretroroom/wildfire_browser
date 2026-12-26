@@ -1,6 +1,5 @@
 package app.hearth.wildfire
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,16 +100,17 @@ fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, content: @Composable () ->
     }
 }
 
+/** The open dialog. [bar] is how high the hint bar under it is: a window with a list ends above it (0 when there is none). */
 @Composable
-fun DialogHost(a: MainActivity) {
+fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
     when (val d = a.dialog) {
         null -> {}
         is Dlg.Pick -> PickDialog(a, d.title, d.options, d.selected) { i -> a.dialog = null; d.onPick(i) }
         is Dlg.Confirm -> ConfirmDialog(a, d)
         is Dlg.Licences -> LicencesDialog(a)
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
-        is Dlg.Bookmarks -> BookmarksDialog(a)
-        is Dlg.History -> HistoryDialog(a)
+        is Dlg.Bookmarks -> BookmarksDialog(a, bar)
+        is Dlg.History -> HistoryDialog(a, bar)
         is Dlg.Downloads -> DownloadsDialog(a)
         is Dlg.LearnConfirm -> LearnConfirmDialog(a)
         is Dlg.Prompt -> PromptDialog(a, d.prompt)
@@ -187,34 +187,6 @@ fun RemovableRow(
             }
         }
         HButton(onRemove, icon = Icons.close, onFocus = { MainActivity.removeFocused = onRemove })
-    }
-}
-
-@Composable
-private fun HistoryDialog(a: MainActivity) {
-    val list = History.items
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a, maxWidth = 560.dp) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DTitle("History") }
-                if (list.isNotEmpty()) HButton({
-                    a.dialog = Dlg.Confirm("Clear history?", "Every visited page is removed from this list.", "Clear", danger = true, onNo = { a.dialog = Dlg.History }) {
-                        History.clear(); a.toast("History cleared")
-                    }
-                }, label = "Clear", kind = Kind.Danger)
-            }
-            if (list.isEmpty()) SubLabel("Pages you visit in normal tabs show up here. Private tabs leave no history.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                itemsIndexed(list, key = { _, v -> v.url + v.time }) { i, v ->
-                    val ago = DateUtils.getRelativeTimeSpanString(v.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-                    RemovableRow(v.title.ifBlank { host(v.url) }, "${host(v.url)} · $ago", { a.openUrl(v.url) }, { History.remove(v) }, if (i == 0) first else null) {
-                        SiteIcon(host(v.url), v.title.ifBlank { host(v.url) }, 28.dp)
-                    }
-                }
-            }
-        }
     }
 }
 
