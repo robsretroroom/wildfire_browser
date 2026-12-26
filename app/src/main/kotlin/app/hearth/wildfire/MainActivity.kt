@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var addressOnRow by mutableStateOf(false)
     var addressKeyboard: (() -> Unit)? = null
 
-    /** The hints of the open window with a list (Bookmarks, History), for the hint bar under it; null while none is open. */
+    /** The hints of the open window with a list (Bookmarks, History, Downloads), for the hint bar under it; null while none is open. */
     var listHints by mutableStateOf<List<Pair<String, String>>?>(null)
 
     // tabs
@@ -705,7 +705,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             onNo = { runCatching { response.body?.close() } },
         ) {
             toast("Downloading $name")
-            Downloads.start(this, prefs, response, name, mime.ifEmpty { "application/octet-stream" }, total) { d -> toast("Downloaded ${d.name}") }
+            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total) { d -> toast("Downloaded ${d.name}") }
         }
     }
 

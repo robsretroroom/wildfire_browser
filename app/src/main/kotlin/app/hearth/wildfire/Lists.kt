@@ -53,7 +53,7 @@ import app.hearth.wildfire.firelight.wildfire.itemShare
 import app.hearth.wildfire.firelight.wildfire.onFocus
 import kotlinx.coroutines.delay
 
-// ---- Bookmarks and History: a window with a list, over the dimmed page ----
+// ---- Bookmarks, History and Downloads: a window with a list, over the dimmed page ----
 
 /** What of a list window has the focus: a row, the round button beside it, one of the window's own buttons, or nothing that A does something on. */
 enum class ListPart { ROW, SIDE, BUTTON, NOTHING }
@@ -159,17 +159,18 @@ private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = nu
 
 /**
  * A row of a list window and, with [onRemove], the round X beside it, a focus stop of its own. X on the controller removes from
- * both. [onHold] is what holding A does: moving a bookmark, or removing.
+ * both. [onHold] is what holding A does: moving a bookmark, or removing. With [stop] the button says "Stop" (a download that
+ * runs); it stays the same focus stop when the download ends and it turns into the X. [opens]: A does something on the row.
  */
 @Composable
 private fun WindowRow(
     i: Int, spot: ListSpot, title: String, sub: String, onOpen: () -> Unit, onRemove: (() -> Unit)?, onHold: (() -> Unit)? = onRemove,
-    chevron: Boolean = false, lead: @Composable () -> Unit,
+    chevron: Boolean = false, opens: Boolean = true, stop: Boolean = false, ember: Boolean? = null, progress: Float? = null, lead: @Composable () -> Unit,
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
     val here = remember { FocusRequester() }
-    val row = rememberFocusItem(onOpen, here, onFocus = { spot.on(i, ListPart.ROW); MainActivity.removeFocused = onRemove }, onLongClick = onHold)
+    val row = rememberFocusItem(onOpen, here, onFocus = { spot.on(i, ListPart.ROW); MainActivity.removeFocused = onRemove }, onLongClick = onHold, enabled = opens)
     // asks until it has the focus: the window may not be ready for it at once
     LaunchedEffect(spot, spot.goTo, i) {
         if (spot.goTo != i) return@LaunchedEffect
@@ -177,13 +178,16 @@ private fun WindowRow(
         if (spot.goTo == i) spot.goTo = -1
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron) {
+        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, progress = progress) {
             // the icon reads its colours from the palette: dark on the cream of focus
             CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) { lead() }
         }
         if (onRemove != null) {
             val side = rememberFocusItem(onRemove, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
-            Box(side.modifier) { FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim) }
+            Box(side.modifier) {
+                if (stop) FireButton("Stop", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
+                else FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
+            }
             SideEffect { if (row.focused || side.focused) MainActivity.removeFocused = onRemove }
         }
     }
@@ -288,6 +292,55 @@ fun HistoryView(
             WindowRow(i, spot, name, "${host(v.url)} · ${ago(v.time)}", { onOpen(v) }, { spot.gone(i, list.size - 1); onRemove(v) }) { SiteIcon(host(v.url), name, 28.dp) }
         }
     }
+}
+
+// ---- downloads ----
+
+/** The downloads window from its data alone: what is done opens, what runs can be stopped, "Clear all" takes the rest off the list. */
+@Composable
+fun DownloadsView(
+    list: List<Download>, bar: Dp, trap: Modifier, onOpen: (Download) -> Unit, onRemove: (Download) -> Unit, onClear: () -> Unit,
+    onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+) {
+    val spot = remember { ListSpot() }
+    val at = list.getOrNull(spot.shown)
+    val hints = listHints(spot, open = at?.state == DState.DONE, remove = when (at?.state) { null -> null; DState.RUNNING -> "Stop"; else -> "Remove" })
+    SideEffect { onHints(hints) }
+    ListWindow(
+        "Downloads", bar, trap, spot, list.size, "Files you download show up here, and in Android's Download folder.", onClose,
+        clear = if (list.none { it.state != DState.RUNNING }) null else ({
+            // the button goes with what it clears: the focus goes to the first download that still runs, if there is one
+            spot.gone(0, list.count { it.state == DState.RUNNING })
+            onClear()
+        }),
+    ) {
+        itemsIndexed(list, key = { _, d -> d.id }) { i, d ->
+            val running = d.state == DState.RUNNING
+            val sub = when (d.state) {
+                DState.RUNNING -> if (d.total > 0) "${sizeText(d.done)} of ${sizeText(d.total)}" else "${sizeText(d.done)} so far"
+                DState.DONE -> listOf(sizeText(d.total), "Tap to open").filter { it.isNotEmpty() }.joinToString(" · ")
+                DState.FAILED -> "Failed"
+            }
+            WindowRow(
+                i, spot, d.name, sub, { onOpen(d) }, { spot.gone(i, list.size - 1); onRemove(d) }, opens = d.state == DState.DONE, stop = running,
+                ember = when (d.state) { DState.RUNNING -> null; DState.DONE -> true; DState.FAILED -> false },
+                progress = if (!running) null else if (d.total > 0) d.done.toFloat() / d.total else -1f,
+            ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { FireIcon(FireIcons.page, LocalPal.current.text, size = 20.dp) } }
+        }
+    }
+}
+
+/**
+ * Downloads (quick menu): A opens a finished file. "Stop", or X, really ends a running download and deletes what there is of its
+ * file; on a finished or failed one the X only takes it off the list.
+ */
+@Composable
+fun DownloadsDialog(a: MainActivity, bar: Dp) {
+    DownloadsView(
+        Downloads.items, bar, rememberTrap(a.dialog),
+        onOpen = { if (!Downloads.open(a, it)) a.toast("No app can open this file") }, onRemove = { Downloads.remove(a, a.prefs, it) },
+        onClear = { Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
+    )
 }
 
 /** History (quick menu, Settings): A opens a page, X or the round X takes it off the list, "Clear all" asks first. */

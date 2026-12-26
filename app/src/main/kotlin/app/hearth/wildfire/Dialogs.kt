@@ -111,7 +111,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
         is Dlg.Bookmarks -> BookmarksDialog(a, bar)
         is Dlg.History -> HistoryDialog(a, bar)
-        is Dlg.Downloads -> DownloadsDialog(a)
+        is Dlg.Downloads -> DownloadsDialog(a, bar)
         is Dlg.LearnConfirm -> LearnConfirmDialog(a)
         is Dlg.Prompt -> PromptDialog(a, d.prompt)
         is Dlg.TextEntry -> TextEntryDialog(a, d)
@@ -187,39 +187,6 @@ fun RemovableRow(
             }
         }
         HButton(onRemove, icon = Icons.close, onFocus = { MainActivity.removeFocused = onRemove })
-    }
-}
-
-@Composable
-private fun DownloadsDialog(a: MainActivity) {
-    val p = LocalPal.current
-    val list = Downloads.items
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.tryFocus() }
-    DialogBox(a, maxWidth = 560.dp) {
-        Column {
-            DTitle("Downloads")
-            if (list.isEmpty()) SubLabel("Files you download show up here, and in Android's Download folder.", size = 15)
-            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                itemsIndexed(list) { i, d ->
-                    val sub = when (d.state) {
-                        DState.RUNNING -> if (d.total > 0) "${sizeText(d.done)} of ${sizeText(d.total)}" else "${sizeText(d.done)} so far"
-                        DState.DONE -> listOf(sizeText(d.total), "Tap to open").filter { it.isNotEmpty() }.joinToString(" · ")
-                        DState.FAILED -> "Failed"
-                    }
-                    RemovableRow(d.name, sub, { if (d.state == DState.DONE && !Downloads.open(a, d)) a.toast("No app can open this file") }, { Downloads.remove(a.prefs, d) }, if (i == 0) first else null) {
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(p.btn), contentAlignment = Alignment.Center) {
-                            SvgIcon(Icons.download, size = 18.dp, color = if (d.state == DState.FAILED) Danger else p.accent)
-                        }
-                    }
-                    if (d.state == DState.RUNNING && d.total > 0) {
-                        Box(Modifier.padding(start = 14.dp, end = 62.dp, bottom = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(p.line)) {
-                            Box(Modifier.fillMaxWidth((d.done.toFloat() / d.total).coerceIn(0f, 1f)).height(4.dp).background(p.accent))
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

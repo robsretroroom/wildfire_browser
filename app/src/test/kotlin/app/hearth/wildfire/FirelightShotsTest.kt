@@ -537,6 +537,88 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(listOf("B" to "Close"), hints)
     }
 
+    private fun files() = listOf(
+        Download("Cauldron-0.4.0.apk", "", 19_084_083).apply { state = DState.DONE },
+        Download("chrono_trigger_manual.pdf", "", 32_505_856).apply { done = 13_002_342 },
+        Download("live_recording.mp3", "", -1).apply { done = 4_404_019 },
+        Download("bios_pack.zip", "", 222_298_112).apply { state = DState.DONE },
+        Download("wallpaper_hearth.png", "", 0).apply { state = DState.FAILED },
+    )
+
+    @Composable
+    private fun DownloadWindow() {
+        val list = remember { files() }
+        Window { bar, hints -> DownloadsView(list, bar, Modifier, {}, {}, {}, hints) {} }
+    }
+
+    /** Downloads: done, running with and without a known size, failed; then the focus on "Stop", and on the one that failed. */
+    @Test fun realDownloads() = realScreen("real_downloads") { DownloadWindow() }
+    @Test fun realDownloadsStop() = realScreen("real_downloads_stop", focus = {
+        rule.onAllNodes(hasText("Stop") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+    }) { DownloadWindow() }
+    @Test fun realDownloadsFailed() = realScreen("real_downloads_failed", focus = { focusOn("wallpaper_hearth.png") }) { DownloadWindow() }
+    @Test fun realDownloadsLight() = realScreen("real_downloads_light", ThemeMode.LIGHT) { DownloadWindow() }
+    @Test @Config(qualifiers = PHONE) fun realDownloadsPhone() = realScreen("real_downloads_phone", phone = true) { DownloadWindow() }
+
+    /** "Stop" and the X are one focus stop: a download that ends while "Stop" has the focus does not lose it, and the hint follows. */
+    @Test fun stopBecomesRemove() {
+        val list = files()
+        var hints = emptyList<Pair<String, String>>()
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { DownloadsView(list, 0.dp, Modifier, {}, {}, {}, { hints = it }) {} }
+            }
+        }
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("Stop") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("A/X" to "Stop", "B" to "Close"), hints)
+        rule.runOnIdle { list[1].state = DState.DONE }
+        rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Remove") and hasClickAction())[1].assertIsFocused()
+        org.junit.Assert.assertEquals(listOf("A/X" to "Remove", "B" to "Close"), hints)
+    }
+
+    /** Stopping ends the transfer, deletes the unfinished file and never lets it count as complete; "Clear all" leaves what runs. */
+    @Test fun stopEndsTheDownload() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = Prefs(app)
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        fun until(what: () -> Boolean) {
+            val end = System.currentTimeMillis() + 10_000
+            while (!what() && System.currentTimeMillis() < end) { main.idle(); Thread.sleep(20) }
+            org.junit.Assert.assertTrue(what())
+        }
+        // a server that sends a little and then keeps quiet, until the stream is closed: then it ends like a finished one
+        val closed = java.util.concurrent.CountDownLatch(1)
+        val body = object : java.io.InputStream() {
+            private var sent = false
+            override fun read(): Int = -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (!sent) { sent = true; return 100 }
+                closed.await()
+                return -1
+            }
+            override fun close() = closed.countDown()
+        }
+        Downloads.items.clear()
+        var finished = false
+        Downloads.start(app, prefs, body, "manual.pdf", "application/pdf", 1000) { finished = true }
+        val d = Downloads.items.single()
+        until { d.uri != null }
+        Downloads.items += Download("old.zip", "", 5).apply { state = DState.FAILED }
+        Downloads.clear(prefs)
+        org.junit.Assert.assertEquals(listOf(d), Downloads.items.toList())
+        val file = d.uri
+        Downloads.remove(app, prefs, d)
+        org.junit.Assert.assertTrue(Downloads.items.isEmpty())
+        until { d.state == DState.FAILED }
+        org.junit.Assert.assertTrue(d.stopped)
+        org.junit.Assert.assertFalse(finished)
+        org.junit.Assert.assertTrue(file in org.robolectric.Shadows.shadowOf(app.contentResolver).deletedUris)
+    }
+
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
     @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }

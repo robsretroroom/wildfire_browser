@@ -558,8 +558,9 @@ fun FireWildfireList(
 }
 
 /**
- * One row of Wildfire's list windows (Bookmarks, History), after the rows of the boards: its picture, its name and the line
- * under it. A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
+ * One row of Wildfire's list windows (Bookmarks, History, Downloads), after the rows of the boards: its picture, its name and the
+ * line under it. A download has an [ember] at the end (lit: done, a coal: failed) and, while it runs, the loading line: filled as
+ * far as it is ([progress], 0 to 1), or moving while the size is not known (-1). A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
  */
 @Composable
 fun FireWildfireRow(
@@ -570,6 +571,8 @@ fun FireWildfireRow(
     modifier: Modifier = Modifier,
     animate: Boolean = true,
     chevron: Boolean = false,
+    ember: Boolean? = null,
+    progress: Float? = null,
     lead: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
@@ -589,7 +592,14 @@ fun FireWildfireRow(
         Column(Modifier.weight(1f)) {
             BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(sub, style = fireText(13.sp, inkSub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (progress != null) {
+                val track = fireInk(focused, pal.onFocusSub.copy(alpha = 0.25f), pal.text.copy(alpha = 0.14f), animate)
+                if (progress >= 0f) FireBarTrack(progress, pal, track, Modifier.padding(top = 5.dp), height = 4.dp)
+                else FireLoadingLine(pal, Modifier.padding(top = 5.dp).clip(RoundedCornerShape(50)).background(track), animate = animate)
+            }
         }
+        // on the cream the light of the ember would hardly show: it takes the accent's dark tone there
+        if (ember != null) FireEmberDot(ember, if (focused) pal.copy(ember = pal.onFocusAccent, coal = pal.onFocusSub) else pal)
         if (chevron) FireIcon(app.hearth.wildfire.Icons.chevron, inkSub, size = 16.dp)
     }
 }
