@@ -351,7 +351,7 @@ class FirelightShotsTest {
             )
             FindBarView("hearth", {}, "3 of 12", androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}, {}, {})
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+            BrowseBar(findHints)
         }
     }
 

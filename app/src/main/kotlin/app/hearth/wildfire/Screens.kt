@@ -178,7 +178,7 @@ fun BrowserScreen(a: MainActivity) {
         ) {
         val touchPhone = compact && !a.controller
         val hidden = a.barsHidden && !full && !addressing && tab != null && !tab.isStart
-        val barAway = full || hidden || (keyboardOpen && addressing)
+        val barAway = full || hidden || (keyboardOpen && (addressing || (a.findOpen && !touchPhone)))
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
         Column(Modifier.fillMaxSize()) {
             if (!full) {
@@ -219,6 +219,8 @@ fun BrowserScreen(a: MainActivity) {
                 else if (hintBar) {
                     val loading = tab?.loading == true
                     val hints = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
+                    // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
+                    else if (a.findOpen) findHints
                     else if (tab == null || tab.isStart) listOf(
                         "A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
                     ) else listOf(
@@ -835,6 +837,9 @@ private fun FindBar(a: MainActivity) {
         onClose = { a.closeFind() },
     )
 }
+
+/** The hints while the find bar is open. */
+val findHints = listOf("A" to "Select", "B" to "Close", "Select" to "Menu", "Start" to "Tabs")
 
 /**
  * The find bar, Firelight's (board "Find bar"): a solid bar at the top of the page, the shared field ("Find in page"),
