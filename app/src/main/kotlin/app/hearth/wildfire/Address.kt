@@ -1,5 +1,6 @@
 package app.hearth.wildfire
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -54,6 +56,8 @@ import kotlinx.coroutines.delay
 
 /** The room between the header and the suggestions, and between the address bar and the header's bottom edge. */
 private val UNDER = 6.dp
+/** The sides of a narrow screen, as everywhere there. */
+private val SIDE = 16.dp
 
 /**
  * Typing an address, in the header (board "Wildfire — address suggestions"): the address bar is the field, with the whole
@@ -130,6 +134,7 @@ fun AddressView(
     val w = with(density) { bar.width.toDp() }
     val h = with(density) { bar.height.toDp() }
     val under = top + h + UNDER
+    val wide = LocalCompact.current && LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     var typing by remember { mutableStateOf(true) }
     val rows = items.mapIndexed { i, _ -> key(i) { rememberFocusItem({ onOpen(i) }) } }
     val row = rows.indexOfFirst { it.focused }
@@ -159,10 +164,11 @@ fun AddressView(
                 },
             )
         }
-        // as wide as the address bar; it ends above the hint bar or the keyboard and scrolls inside when it is higher
+        // as wide as the address bar; on an upright phone, where that is narrow, as the screen's content (16 from each side). It ends above the hint bar or the keyboard and scrolls inside when it is higher
         if (items.isNotEmpty()) FireWildfireSuggestions(
             items, row, fire,
-            Modifier.padding(start = left, top = under + UNDER, bottom = barHeight + FireSpec.EDGE).width(w).solid(),
+            Modifier.padding(start = if (wide) SIDE else left, end = if (wide) SIDE else 0.dp, top = under + UNDER, bottom = barHeight + FireSpec.EDGE)
+                .then(if (wide) Modifier.fillMaxWidth() else Modifier.width(w)).solid(),
             animate = anim,
             rowModifier = { rows[it].modifier },
         )
