@@ -370,7 +370,8 @@ fun BrowseTop(
         tabs = tabs,
         host = if (isStart) "" else host(u),
         path = if (isStart) "" else rest,
-        blocked = if (isStart) null else blocked,
+        // an upright phone has no room for the blocked count beside "Private": it stays in the quick menu
+        blocked = if (isStart || (private && compact && upright)) null else blocked,
         progress = if (loading) (progress / 100f).coerceIn(0f, 1f) else null,
         time = time ?: clock.first,
         battery = if (time != null) battery else clock.second,
