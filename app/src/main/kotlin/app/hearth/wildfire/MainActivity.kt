@@ -1184,12 +1184,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var composeView: android.view.View? = null
     var focusManager: androidx.compose.ui.focus.FocusManager? = null
 
+    /** The last press of the D-pad led nowhere, and it is still held or was not followed by one that did. */
+    private var atEdge = false
+
     /**
      * The D-pad on Wildfire's own screens (start page, setup, tour, panels, dialogs): it moves the focus itself instead of handing
      * the key to Android, which on some handhelds gives it to the page view underneath, where it is lost. Other keys go on as before.
      */
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-    private var atEdge = false
     private fun uiKey(ev: KeyEvent): Boolean {
         val dir = when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up
