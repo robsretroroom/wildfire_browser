@@ -633,6 +633,18 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(null, offer("0.3.0", true))
     }
 
+    /** The messages at the bottom: done, failed and plain news, the longest ones on an upright phone. Each fits on its one line. */
+    @Test @Config(qualifiers = PHONE) fun realMessagesPhone() = realScreen("real_messages_phone", phone = true) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            listOf(
+                Message("Backup saved in Documents/Hearth/Wildfire", true), Message("Confirm is now the right button (Nintendo)", true), Message("Copied. Paste it into the issue", true),
+                Message("The bookmarks could not be saved there", false), Message("The language of this page is not known yet", false),
+                Message("The update file was damaged. Try again", false), Message("This home screen does not take shortcuts", false),
+                Message("Hold Select to get the controller back", null), Message("Translating… the first time takes longer", null),
+            ).forEach { FireMessage(it.text, LocalFire.current, ok = it.ok) }
+        }
+    }
+
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
     @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }

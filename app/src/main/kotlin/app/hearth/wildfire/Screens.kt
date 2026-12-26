@@ -263,7 +263,7 @@ fun BrowserScreen(a: MainActivity) {
         if (a.prefs.diag) DiagLine(a)
 
         a.message?.let { m ->
-            FireMessage(m, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = null)
+            FireMessage(m.text, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = m.ok)
         }
         }
         }

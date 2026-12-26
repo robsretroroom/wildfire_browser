@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
             dialogState = v
         }
-    var message by mutableStateOf<String?>(null)
+    var message by mutableStateOf<Message?>(null)
     private var messageUntil = 0L
     /** Bumped whenever a setting changes, so the screens draw the new values. */
     var settingsVersion by mutableIntStateOf(0)
@@ -187,17 +187,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bookmarksHtml(prefs.bookmarks).toByteArray()) } }
-            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported") }.onFailure { toast("The bookmarks could not be saved there") }
+            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported", ok = true) }.onFailure { toast("The bookmarks could not be saved there", ok = false) }
     }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val found = runCatching { contentResolver.openInputStream(uri)?.use { parseBookmarksHtml(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
-        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file"); return@registerForActivityResult }
+        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file", ok = false); return@registerForActivityResult }
         val have = prefs.bookmarks
         val add = found.filter { f -> have.none { it.url == f.url && it.folder == f.folder } }.distinctBy { it.url + "\t" + it.folder }
         prefs.bookmarks = have + add
         settingsVersion++
-        toast(if (add.isEmpty()) "All of them were already there" else "${add.size} bookmarks imported")
+        if (add.isEmpty()) toast("All of them were already there") else toast("${add.size} bookmarks imported", ok = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        Updater.allowed(this, ::toast)
         // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
         // once instead of after the first button press
         if (controller && !onPage) window.decorView.post { leaveTouchMode() }
@@ -309,13 +310,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // ---- what the screens call ----
 
-    fun toast(text: String) {
-        message = text
-        messageUntil = SystemClock.uptimeMillis() + 2500
+    /**
+     * A message at the bottom, one line that fits an upright phone: 3 seconds, 5 when it says what to do ([toDo]). [ok]: true for
+     * done (a lit ember), false for failed (a coal), null for plain news. Never the text of an exception, and never one right
+     * before another app takes the screen: nobody could read it.
+     */
+    fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false) {
+        message = Message(text, ok)
+        messageUntil = SystemClock.uptimeMillis() + if (toDo) 5000L else app.hearth.wildfire.firelight.FireMessageSpec.SHOW_MS
     }
 
     fun startSafe(i: Intent) {
-        try { startActivity(i) } catch (e: Exception) { toast("Android has no screen for this here") }
+        try { startActivity(i) } catch (e: Exception) { toast("Android has no screen for this here", ok = false) }
     }
 
     fun openTabs() {
@@ -398,7 +404,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val list = prefs.bookmarks
         val saved = list.any { it.url == t.url }
         prefs.bookmarks = if (saved) list.filter { it.url != t.url } else list + Bookmark(t.label, t.url)
-        toast(if (saved) "Removed from bookmarks" else "Saved to bookmarks")
+        toast(if (saved) "Removed from bookmarks" else "Saved to bookmarks", ok = true)
         settingsVersion++
     }
 
@@ -410,7 +416,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun setFolder(b: Bookmark, folder: String) {
         prefs.bookmarks = prefs.bookmarks.map { if (it == b) it.copy(folder = folder) else it }
         if (folder.isNotEmpty()) prefs.emptyFolders = prefs.emptyFolders.lines().filter { it.isNotBlank() && it != folder }.joinToString("\n")
-        toast(if (folder.isEmpty()) "Moved out of the folder" else "Moved to $folder")
+        toast(if (folder.isEmpty()) "Moved out of the folder" else "Moved to $folder", ok = true)
         settingsVersion++
     }
 
@@ -425,34 +431,34 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val pickBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@registerForActivityResult
         val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-        if (text == null) { toast("The file could not be read"); return@registerForActivityResult }
+        if (text == null) { toast("The file could not be read", ok = false); return@registerForActivityResult }
         runCatching { Backup.restore(this, prefs, text) }
             .onSuccess { n ->
                 Sounds.enabled = prefs.sounds; Sounds.style = prefs.soundStyle
                 Engine.applyLook(prefs); Engine.applyProtection(prefs); Engine.setAdBlock(prefs.adBlock)
                 updateController(); updateLook()
-                toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored")
+                toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored", ok = true)
             }
-            .onFailure { toast(it.message?.take(80) ?: "That backup could not be read") }
+            .onFailure { toast("This backup could not be read", ok = false) }
     }
 
     /** Saves bookmarks and settings to Documents/Hearth/Wildfire. */
     fun backupNow() {
         runCatching { Backup.write(this, prefs) }
-            .onSuccess { toast("Saved to ${Backup.FOLDER}: $it") }
-            .onFailure { toast("The backup could not be saved: " + (it.message?.take(60) ?: "")) }
+            .onSuccess { toast("Backup saved in ${Backup.FOLDER}", ok = true) }
+            .onFailure { toast("The backup could not be saved", ok = false) }
     }
 
     /** Android's file picker, opened in Documents/Hearth/Wildfire. */
     fun restoreBackup() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
-        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here") }
+        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here", ok = false) }
     }
 
-    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here") } }
+    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here", ok = false) } }
 
-    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here") } }
+    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here", ok = false) } }
 
     fun share() {
         val t = browser.tab ?: return
@@ -465,7 +471,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun addShortcut() {
         val t = browser.tab ?: return
         if (t.isStart) return
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen does not take shortcuts"); return }
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen does not take shortcuts", ok = false); return }
         val icon = Favicons.icons[host(t.url)]?.let { IconCompat.createWithBitmap(it.asAndroidBitmap()) }
             ?: IconCompat.createWithResource(this, R.mipmap.ic_launcher)
         val info = ShortcutInfoCompat.Builder(this, "site-" + t.url.hashCode())
@@ -473,7 +479,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             .setIcon(icon)
             .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(t.url), this, MainActivity::class.java))
             .build()
-        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { toast("The shortcut could not be added") }
+        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { toast("The shortcut could not be added", ok = false) }
     }
 
     /** Firefox's own reader view: the text of the page without the rest. */
@@ -551,7 +557,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun setPad(t: Tab, on: Boolean) {
         prefs.setPad(host(t.url), on)
         padSuspended = false
-        toast(if (on) "The page has the controller. Hold Select to get it back" else "Wildfire has the controller")
+        if (on) toast("Hold Select to get the controller back", toDo = true) else toast("Wildfire has the controller")
         settingsVersion++
     }
 
@@ -687,7 +693,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         dialog = Dlg.Prompt(tab, prompt)
     }
 
-    override fun onMessage(text: String) = toast(text)
+    override fun onMessage(text: String, ok: Boolean?) = toast(text, ok)
 
     override fun onFullscreen(on: Boolean) {
         hideSystemBars()
@@ -704,8 +710,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             "Download this file?", listOf(name, sizeText(total)).filter { it.isNotEmpty() }.joinToString(" · "), "Download",
             onNo = { runCatching { response.body?.close() } },
         ) {
-            toast("Downloading $name")
-            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total) { d -> toast("Downloaded ${d.name}") }
+            toast("Download started")
+            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total) { toast("Download finished", ok = true) }
         }
     }
 
@@ -770,7 +776,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun copyText(text: String, done: String) {
         getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire", text))
-        toast(done)
+        toast(done, ok = true)
     }
 
     private fun shareText(text: String) {
@@ -782,18 +788,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val list = prefs.bookmarks
         if (list.any { it.url == url }) { toast("Already in bookmarks"); return }
         prefs.bookmarks = list + Bookmark(title.take(80), url)
-        toast("Saved to bookmarks")
+        toast("Saved to bookmarks", ok = true)
         settingsVersion++
     }
 
     /** Fetches the file as the page would and hands it to the usual download question. */
     private fun downloadUrl(tab: Tab, url: String) {
-        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("This file can only be saved from the page itself"); return }
+        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("Save this file from the page itself", toDo = true); return }
         val req = org.mozilla.geckoview.WebRequest.Builder(url).referrer(tab.url).build()
         runCatching {
             org.mozilla.geckoview.GeckoWebExecutor(browser.runtime).fetch(req, org.mozilla.geckoview.GeckoWebExecutor.FETCH_FLAGS_NONE)
-                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start") } })
-        }.onFailure { toast("The download could not start") }
+                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start", ok = false) } })
+        }.onFailure { toast("The download could not start", ok = false) }
     }
 
     override fun onExternal(tab: Tab, uri: String) {
@@ -812,7 +818,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             try { startActivity(intent); return } catch (e: ActivityNotFoundException) { } catch (e: SecurityException) { }
         }
         val fb = fallback
-        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app can open this link")
+        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app can open this link", ok = false)
     }
 
     override fun onScroll(tab: Tab, y: Int) {
@@ -974,7 +980,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 prefs.hearthLayout = false
                 dialog = null
                 updateLook()
-                toast(if (swapped) "Confirm set to the right button (Nintendo layout)" else "Confirm set to the bottom button (Xbox layout)")
+                toast(if (swapped) "Confirm is now the right button (Nintendo)" else "Confirm is now the bottom button (Xbox)", ok = true)
             }
             return true
         }

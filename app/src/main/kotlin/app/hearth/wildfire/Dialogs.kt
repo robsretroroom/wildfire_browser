@@ -342,7 +342,7 @@ private fun PasswordsDialog(a: MainActivity) {
                 Box(Modifier.weight(1f)) { DTitle("Passwords") }
                 if (list.isNotEmpty()) HButton({
                     a.dialog = Dlg.Confirm("Remove every password?", "Wildfire forgets all ${list.size} saved sign-ins.", "Remove all", danger = true, onNo = { a.dialog = Dlg.Passwords }) {
-                        Passwords.clear(); a.toast("Passwords removed")
+                        Passwords.clear(); a.toast("Passwords removed", ok = true)
                     }
                 }, label = "Remove all", kind = Kind.Danger)
             }
@@ -355,7 +355,7 @@ private fun PasswordsDialog(a: MainActivity) {
                         val clip = android.content.ClipData.newPlainText("Password", l.password)
                         clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                         cm?.setPrimaryClip(clip)
-                        a.toast("Password for ${l.host} copied")
+                        a.toast("Password copied", ok = true)
                     }, { Passwords.remove(l) }, if (i == 0) first else null) {
                         SiteIcon(l.host, l.host, 28.dp)
                     }
@@ -383,13 +383,13 @@ private fun CrashDialog(a: MainActivity, d: Dlg.Crash) {
                 HButton({ a.closeDialog() }, label = "Close", focusRequester = first)
                 HButton({
                     a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
-                    a.toast("Copied")
+                    a.toast("Copied", ok = true)
                 }, label = "Copy")
                 HButton({
                     a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
                     a.dialog = null
                     a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser/issues/new?title=" + android.net.Uri.encode("Crash in " + BuildConfig.VERSION_NAME))
-                    a.toast("The report is copied: paste it into the issue")
+                    a.toast("Copied. Paste it into the issue", ok = true, toDo = true)
                 }, label = "Report", kind = Kind.Primary)
             }
         }

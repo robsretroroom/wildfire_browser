@@ -133,7 +133,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             SectionTitle("Theme")
             themeNames.forEachIndexed { i, t ->
                 SettingRow(t, themeSubs[i], if (s.themeIndex == i) "Selected" else null, enabled = !locked) {
-                    if (locked) a.toast("Match Hearth is on: Hearth sets the theme") else { s.themeIndex = i; a.changed() }
+                    if (locked) a.toast("Hearth sets the theme") else { s.themeIndex = i; a.changed() }
                 }
             }
             SectionTitle("Accent colour")
@@ -142,7 +142,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
                     row.forEachIndexed { c, color ->
                         val i = r * 5 + c
                         FocusBox({
-                            if (locked) a.toast("Match Hearth is on: Hearth sets the accent colour") else { s.accent = i; a.changed() }
+                            if (locked) a.toast("Hearth sets the accent colour") else { s.accent = i; a.changed() }
                         }, Modifier, androidx.compose.foundation.shape.CircleShape) {
                             Box(
                                 Modifier.padding(6.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color),
@@ -197,10 +197,10 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
                 else -> "uBlock Origin ${Engine.adBlockVersion ?: ""}, built in. Blocks ads and trackers on every site. Looks for a newer version once a day"
             }
             SettingRow("Ad blocker", ubSub, toggle = s.adBlock && err == null, enabled = err == null, focusRequester = first) {
-                if (err != null) a.toast("uBlock Origin is not running") else { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
+                if (err != null) a.toast("uBlock Origin is not running", ok = false) else { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
             }
             if (err == null && Engine.adBlocker != null) SettingRow("Look for a newer uBlock Origin", "Its filter lists update themselves") {
-                a.toast("Looking…"); Engine.checkAdBlockUpdate(s, force = true) { a.toast(it); a.changed() }
+                a.toast("Looking…"); Engine.checkAdBlockUpdate(s, force = true) { text, ok -> a.toast(text, ok); a.changed() }
             }
             SettingRow("Tracking protection", "Firefox's protection against trackers and fingerprinting", value = protectionNames[s.protection.coerceIn(0, 1)]) {
                 pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) }
@@ -217,7 +217,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
             }
             SettingRow("Clear browsing data now", "Cookies, site data, cache and history of every site") {
                 a.dialog = Dlg.Confirm("Clear browsing data?", "Cookies, site data, cache and history of every site. You are signed out of every site.", "Clear", danger = true) {
-                    Engine.clearData(); History.clear(); a.toast("Browsing data cleared")
+                    Engine.clearData(); History.clear(); a.toast("Browsing data cleared", ok = true)
                 }
             }
         }
@@ -281,7 +281,7 @@ private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
                 SettingRow(
                     if (pc >= 0) "Downloading version $upd… $pc%" else "Install version $upd",
                     "Downloads it from GitHub, checks it and opens Android's installer, which asks first", focusRequester = first,
-                ) { Updater.install(a) { a.toast(it) } }
+                ) { Updater.install(a, a::toast) }
                 SettingRow("What's new in $upd", "Opens the release page on GitHub", chevron = true) { a.openUrlInNewTab(Updater.page) }
             }
             SettingRow("Version", value = BuildConfig.VERSION_NAME + if (BuildConfig.UPDATE_NAME.isNotEmpty()) " “${BuildConfig.UPDATE_NAME}”" else "", focusRequester = if (upd == null) first else null) {}

@@ -322,6 +322,14 @@ object Suggest {
     }
 }
 
+// ---- messages ----
+
+/** A line at the bottom of the screen: [ok] true for done, false for failed, null for plain news. */
+class Message(val text: String, val ok: Boolean?)
+
+/** Shows a message: its text, whether something is done (true), failed (false) or neither (null), and whether it says what to do. */
+typealias Say = (text: String, ok: Boolean?, toDo: Boolean) -> Unit
+
 // ---- updates ----
 
 /**
@@ -337,15 +345,25 @@ object Updater {
     /** Download progress from 0 to 100, or -1 when no download runs. */
     var progress by mutableStateOf(-1)
 
+    /** Android's screen for allowing installs is open: back in Wildfire, [allowed] says how to go on. */
+    private var asking = false
+
+    /** Back in Wildfire: says what comes next if it may install updates now. */
+    fun allowed(ctx: Context, say: Say) {
+        if (!asking) return
+        asking = false
+        if (ctx.packageManager.canRequestPackageInstalls()) say("Now press Install again", null, true)
+    }
+
     /** Downloads the new version and opens Android's installer. [say] gets lines to show. */
-    fun install(ctx: Context, say: (String) -> Unit) {
-        val url = apkUrl ?: return say("No download found: opening the release page")
-        if (progress >= 0) return say("The update is already downloading")
+    fun install(ctx: Context, say: Say) {
+        val url = apkUrl ?: return say("This release has no file to install", false, false)
+        if (progress >= 0) return say("The update is already downloading", null, false)
         if (!ctx.packageManager.canRequestPackageInstalls()) {
-            say("Allow Wildfire to install updates, then press Install again")
             runCatching {
+                asking = true
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            }.onFailure { asking = false; say("Android has no screen for this here", false, false) }
             return
         }
         val sha = shaUrl
@@ -353,7 +371,8 @@ object Updater {
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "Wildfire-${available ?: "update"}.apk")
         progress = 0
-        say("Downloading the update…")
+        say("Downloading the update…", null, false)
+        var damaged = false
         io.execute {
             val result = runCatching {
                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -378,17 +397,17 @@ object Updater {
                 val got = md.digest().joinToString("") { "%02x".format(it) }
                 if (sha != null) {
                     val want = java.net.URL(sha).readText().trim().substringBefore(' ').lowercase()
-                    if (want.length == 64 && want != got) error("The download does not match its checksum")
+                    if (want.length == 64 && want != got) { damaged = true; error("checksum") }
                 }
             }
             main.post {
                 progress = -1
-                result.onFailure { out.delete(); say(it.message?.take(100) ?: "The download failed") }
+                result.onFailure { out.delete(); if (damaged) say("The update file was damaged. Try again", false, true) else say("The update could not be downloaded", false, false) }
                 result.onSuccess {
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
                     val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open") }
+                    runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open", false, false) }
                 }
             }
         }

@@ -203,7 +203,7 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
     val page = t != null && !t.isStart
     QRow("Wildfire settings", icon = Icons.settings, chevron = true, focusRequester = first) { a.close(); a.openSettings() }
     t?.app?.let { (name, intent) ->
-        QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.close(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it") } }
+        QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.close(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it", ok = false) } }
     }
     if (page) {
         val tab = t!!
@@ -220,7 +220,7 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
             if (tab.translated) "Show the original" else "Translate page",
             if (tab.translated) null else "On this device, nothing is sent anywhere",
             tab.pageLang?.let { langName(it) }, Icons.translate,
-        ) { a.close(); a.browser.translate(tab) { a.toast(it) } }
+        ) { a.close(); a.browser.translate(tab, a::toast) }
         QRow("Desktop site", "Remembered for ${host(tab.url)}", if (tab.desktop) "On" else "Off", Icons.desktop) { a.browser.setDesktop(tab, !tab.desktop); a.close() }
         if (a.hasGamepad()) {
             QRow("Controller to the page", "For web games. Hold Select to get it back", if (a.prefs.isPad(host(tab.url))) "On" else "Off", Icons.pad) {
@@ -292,7 +292,7 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
                 nm.setInterruptionFilter(if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
                 tick++
             } else {
-                a.toast("Allow Wildfire to change Do not disturb")
+                // no message: Android's own screen opens over it at once
                 a.startSafe(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             }
         }
@@ -304,7 +304,7 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
             tick++
         }
         Tile(Icons.theme, "Theme", if (a.prefs.matchHearth) "From Hearth" else themeNames[a.prefs.themeIndex.coerceIn(0, 3)], false, Modifier.weight(1f)) {
-            if (a.prefs.matchHearth) a.toast("Match Hearth is on: Hearth sets the theme")
+            if (a.prefs.matchHearth) a.toast("Hearth sets the theme")
             else { a.prefs.themeIndex = (a.prefs.themeIndex + 1) % themeNames.size; a.updateLook() }
         }
         val awake = a.keepAwake
@@ -463,7 +463,7 @@ private fun NotifRow(a: MainActivity, n: NItem, focus: FocusRequester?) {
         BoxWithConstraints(Modifier.weight(1f)) {
             val width = constraints.maxWidth.toFloat()
             FocusBox(
-                { if (!Notifs.open(a, n)) a.toast("${n.app} could not be opened"); a.close() },
+                { if (!Notifs.open(a, n)) a.toast("${n.app} could not be opened", ok = false); a.close() },
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).offset { IntOffset(drag.roundToInt(), 0) }
                     .pointerInput(n.key) {
                         detectHorizontalDragGestures(

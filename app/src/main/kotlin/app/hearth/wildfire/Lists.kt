@@ -338,7 +338,7 @@ fun DownloadsView(
 fun DownloadsDialog(a: MainActivity, bar: Dp) {
     DownloadsView(
         Downloads.items, bar, rememberTrap(a.dialog),
-        onOpen = { if (!Downloads.open(a, it)) a.toast("No app can open this file") }, onRemove = { Downloads.remove(a, a.prefs, it) },
+        onOpen = { if (!Downloads.open(a, it)) a.toast("No app can open this file", ok = false) }, onRemove = { Downloads.remove(a, a.prefs, it) },
         onClear = { Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
     )
 }
@@ -351,7 +351,7 @@ fun HistoryDialog(a: MainActivity, bar: Dp) {
         onOpen = { a.openUrl(it.url) }, onRemove = { History.remove(it) },
         onClear = {
             a.dialog = Dlg.Confirm("Clear history?", "Every visited page is removed from this list.", "Clear", danger = true, onNo = { a.dialog = Dlg.History }) {
-                History.clear(); a.toast("History cleared")
+                History.clear(); a.toast("History cleared", ok = true)
             }
         },
         onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
