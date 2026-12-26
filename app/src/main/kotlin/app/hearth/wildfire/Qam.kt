@@ -473,7 +473,7 @@ private fun NotificationsTab(a: MainActivity, first: FocusRequester) {
         NotifRow(n, req(), onDismiss = { Notifs.dismiss(n.key) }) { if (!Notifs.open(a, n)) a.toast("${n.app} could not be opened", ok = false); a.leaveMenu() }
     }
     if (Notifs.items.isNotEmpty()) {
-        HButton({ Notifs.clearAll() }, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", onFocus = { menuHints("A" to "Clear all", "B" to "Back") })
+        HButton({ Notifs.clearAll() }, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", icon = Icons.close, onFocus = { menuHints("A" to "Clear all", "B" to "Back") })
     } else if (Notifs.media == null) {
         MenuText("No notifications")
     }

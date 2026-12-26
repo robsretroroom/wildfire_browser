@@ -693,7 +693,7 @@ class FirelightShotsTest {
         listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
             NotifRow(NItem(app, "none.$app", app, title, text, now, false, null, true), null, {}) {}
         }
-        HButton({}, Modifier.fillMaxWidth().height(44.dp), label = "Clear all")
+        HButton({}, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", icon = Icons.close)
     }
 
     /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
