@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+Wildfire now needs Android 12 or newer. On Android 8 to 11 it stays on 0.2.0.
+
 ## 0.2.0
 
 Wildfire's first release beside Hearth, Cauldron and Ember 0.2 "Kindling".
