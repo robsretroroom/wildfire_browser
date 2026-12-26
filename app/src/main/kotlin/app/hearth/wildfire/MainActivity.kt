@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         History.load(this)
         Downloads.load(prefs)
         look = resolveLook(prefs)
+        startScreen()
         updateController()
         browser = Browser(this, prefs, this)
         browser.restore()
@@ -330,8 +331,19 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     fun updateLook() {
         look = resolveLook(prefs)
+        startScreen()
         Sounds.apply(prefs)
         settingsVersion++
+    }
+
+    private var startScreenIs = 0
+
+    /** Android's start screen, the window it shows while Wildfire loads, in the theme on screen now. Android keeps it for the next start. */
+    private fun startScreen() {
+        val theme = startTheme(look.pal)
+        if (theme == startScreenIs) return
+        startScreenIs = theme
+        runCatching { splashScreen.setSplashScreenTheme(theme) }
     }
 
     fun updateController() {

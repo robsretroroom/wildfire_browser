@@ -552,7 +552,7 @@ private fun StartPage(a: MainActivity) {
 }
 
 /**
- * The start page, Firelight's (board "Wildfire — New tab"): on the room itself, Wildfire's W ridge, then the saved
+ * The start page, Firelight's (board "Wildfire — New tab"): on the room itself, Wildfire's logo, then the saved
  * bookmarks as glass tiles that grow on focus, five to a row (three on a phone), as before. The private line, the
  * empty text and every focus stop are the same as before.
  */
@@ -831,7 +831,7 @@ fun TabCard(
                         val thumb = face.thumb
                         when {
                             thumb != null -> Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                            // the start page of a private tab shows the private mask, a normal one Wildfire's W ridge
+                            // the start page of a private tab shows the private mask, a normal one Wildfire's logo
                             face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = if (onCard) readable(PrivateViolet, fire.focusFill, p.text) else PrivateViolet)
                             face.isStart -> FireMark(FireApp.Wildfire, if (onCard) fire.markOnFocus() else fire, 52.dp, label = null)
                             else -> T(face.title.take(1).uppercase(), size = 22, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)

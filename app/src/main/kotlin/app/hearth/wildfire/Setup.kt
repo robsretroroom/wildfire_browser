@@ -30,10 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
@@ -44,66 +45,64 @@ import kotlin.math.sin
 
 // ---- the splash after the setup ----
 
-private const val FLAME = "M24,37c-4.4,0 -7,-2.8 -7,-6.4c0,-3 2,-5 3.7,-7c0.6,1.6 1.5,2.4 2.5,3c0,-3.2 1.6,-6.4 4,-8.6c0.4,4 4.8,6.2 4.8,12.2c0,3.8 -3,6.8 -8,6.8z"
-private const val FLAME_HEART = "M24,37c-2.2,0 -3.6,-1.4 -3.6,-3.2c0,-1.9 1.4,-3 2.2,-4.2c0.5,0.9 1.2,1.3 1.7,1.7c0.4,-1.4 1.3,-2.4 2,-3.3c0.9,2 1.3,3.2 1.3,4.8c0,2.4 -1.8,4.2 -3.6,4.2z"
-
 /** Slows down towards its end. */
 private fun ease(x: Float): Float = 1f - (1f - x) * (1f - x) * (1f - x)
 
 /**
- * Plays once after the setup, in the kit's frame and timing: the two peaks of the W grow out of the ground, a spark lights in the dip
- * between them, the flame opens, three embers fly off and the name appears; then everything fades into the start page. Any button or a tap skips it.
+ * Plays once after the setup, in the kit's frame and timing: the two pines grow out of the ground one after the other, a spark lights
+ * between them, the flame opens, three sparks fly off and the name appears; then everything fades into the start page. Any button or a tap skips it.
  */
 @Composable
 fun SetupSplash(a: MainActivity) {
     val clock = remember { Animatable(0f) }
     LaunchedEffect(Unit) { clock.animateTo(100f, tween(FireSplashSpec.TOTAL_MS, easing = LinearEasing)); a.endSplash() }
-    // one sound for all of it: the peaks, the flame and the embers are timed in it
+    // one sound for all of it: the pines, the flame and the sparks are timed in it
     LaunchedEffect(Unit) { FireSounds.play(FireSound.SplashWildfire) }
     SplashView(clock.value, Modifier.pointerInput(Unit) { detectTapGestures { a.skipSplash() } })
 }
 
-/** The splash at time [t], from 0 to 100. */
+/** The splash at time [t], from 0 to 100. The shapes are the kit's, the times the ones its sound has. */
 @Composable
 fun SplashView(t: Float, modifier: Modifier = Modifier) {
     val fire = LocalFire.current
-    val flame = remember { PathParser().parsePathString(FLAME).toPath() }
-    val heart = remember { PathParser().parsePathString(FLAME_HEART).toPath() }
-    val ridge = remember { Path() }
     FireSplashFrame("Wildfire", fire, t, modifier) {
         Canvas(Modifier.fillMaxSize()) {
             scale(size.width / 48f, size.width / 48f, pivot = Offset.Zero) {
-                val left = ease(fireSeg(t, 2f, 11f))
-                val right = ease(fireSeg(t, 10f, 19f))
-                ridge.reset()
-                ridge.moveTo(5f, 42f)
-                ridge.lineTo(14f, 42f - 17f * left)
-                ridge.lineTo(21f, 42f - 7.5f * left)
-                ridge.quadraticTo(24f, 42f - 4f * min(left, right), 27f, 42f - 7.5f * right)
-                ridge.lineTo(34f, 42f - 17f * right)
-                ridge.lineTo(43f, 42f)
-                ridge.close()
-                drawPath(ridge, fire.markDim, alpha = min(1f, (left + right) * 2f))
-                // the flame stands before the ridge, as in the logo, and flickers a little once it burns
+                // the flame between the pines; it flickers a little once it burns
                 val open = ease(fireSeg(t, 30f, 45f))
                 val alpha = fireSeg(t, 30f, 31.5f)
-                if (alpha > 0f) {
-                    val wide = 0.95f * (0.3f + 0.7f * open)
-                    val high = 0.95f * open * (if (t > 45f) 1f + 0.025f * sin(t * 2.2f) else 1f)
-                    withTransform({ translate(0f, -1.5f); scale(wide, high, pivot = Offset(24f, 37f)) }) {
-                        drawPath(flame, fire.mark, alpha = alpha)
-                        drawPath(heart, fire.markCut, alpha = alpha)
+                val wide = if (alpha > 0f) 0.3f + 0.7f * open else 0f
+                val high = open * (if (t > 45f) 1f + 0.025f * sin(t * 2.2f) else 1f)
+                // the gap round it is a real hole in the pines and grows with it
+                val pines = if (wide <= 0f || high <= 0f) firePines else Path.combine(
+                    PathOperation.Difference, firePines,
+                    Path().apply {
+                        addPath(firePinesGap)
+                        transform(Matrix().apply { translate(24f, FIRE_PINES_FOOT); scale(wide, high); translate(-24f, -FIRE_PINES_FOOT) })
+                    },
+                )
+                // each pine grows from the foot of its trunk; [from] to [to] is its half of the picture
+                fun pine(share: Float, x: Float, from: Float, to: Float) {
+                    if (share <= 0f) return
+                    withTransform({ scale(share, share, pivot = Offset(x, 43.18f)); clipRect(from, 0f, to, 48f) }) {
+                        drawPath(pines, fire.mark, alpha = min(1f, share * 3f))
                     }
                 }
+                pine(ease(fireSeg(t, 2f, 11f)), 10.4f, 0f, 24f)
+                pine(ease(fireSeg(t, 10f, 19f)), 37.6f, 24f, 48f)
+                if (alpha > 0f && high > 0f) withTransform({ translate(0f, 5.6f); scale(1.05f * wide, 1.05f * high, pivot = Offset(24f, 37f)) }) {
+                    drawPath(fireFlameOuter, fire.mark, alpha = alpha)
+                    drawPath(fireFlameInner, fire.markCut, alpha = alpha)
+                }
                 val spark = fireSeg(t, 25f, 27f) * (1f - fireSeg(t, 31f, 34f))
-                if (spark > 0f) drawCircle(fire.mark, 1.4f, Offset(24f, 34.5f), alpha = spark)
+                if (spark > 0f) drawCircle(fire.mark, 1.4f, Offset(24f, 41.4f), alpha = spark)
                 fun ember(from: Float, x: Float, y: Float, radius: Float) {
                     val e = ease(fireSeg(t, from, from + 8f))
-                    if (e > 0f) drawCircle(fire.mark, radius, Offset(27f + (x - 27f) * e, 24f + (y - 24f) * e), alpha = e)
+                    if (e > 0f) drawCircle(fire.markDim, radius, Offset(25.5f + (x - 25.5f) * e, 23f + (y - 23f) * e), alpha = e)
                 }
-                ember(44f, 33f, 12.5f, 1.1f)
-                ember(47f, 36.8f, 17f, 1.5f)
-                ember(50f, 40.5f, 22.5f, 1f)
+                ember(44f, 26.6f, 11.8f, 1.7f)
+                ember(47f, 21.4f, 16f, 1.1f)
+                ember(50f, 23f, 6.4f, 1.1f)
             }
         }
     }

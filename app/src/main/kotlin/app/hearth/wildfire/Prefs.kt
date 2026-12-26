@@ -66,7 +66,7 @@ class Prefs(ctx: Context) {
 
     // Sound and vibration
     var sounds by bool("sounds", true)
-    /** How loud Wildfire's own sounds are, 0 to 100. Hearth's value counts while Hearth is installed ([hearthVolume]). */
+    /** How loud Wildfire's own sounds are, 0 to 100. Hearth's value counts while Match Hearth is on and Hearth is installed ([Sounds.hearthVolume]). */
     var soundVolume by int("soundVolume", 60)
     var haptics by bool("haptics", false)
     /** Ask sites for their dark design (prefers-color-scheme). */

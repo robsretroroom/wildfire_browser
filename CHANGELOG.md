@@ -1,17 +1,17 @@
 # Changelog
 
-## 0.3.0
+## 0.3.0-rc1
 
 "Firelight": the look Wildfire shares with Hearth, Cauldron, Ember and Skewer.
 
 Wildfire now needs Android 12 or newer. On Android 8 to 11 it stays on 0.2.0.
 
-- Every screen is redrawn: warm light, smoked glass, a cream glow on what is selected, and small embers that show what is on or done. In Dark, Light and AMOLED, and the accent colour now colours all of it. A new logo and app icon.
+- Every screen is redrawn: warm light, smoked glass, a cream glow on what is selected, and small embers that show what is on or done. In Dark, Light and AMOLED, and the accent colour now colours all of it. A new logo and app icon: two pines with a fire between them, also on Android's start screen.
 - Settings start with cards, one for each page: Privacy, Sites, Hearth, Look and sound, Controls, System. L1 and R1 go from page to page, and a panel explains the selected setting.
 - Bookmarks, History and Downloads are windows over the page. A running download has Stop, which really ends it, and "Clear all" leaves running ones alone.
 - Typing an address happens in the address bar itself, with the suggestions under it.
 - The quick menu slides in and can be pulled shut with a finger.
-- Firelight's sounds replace the old ones, with a "Sound volume" setting. While Hearth is installed, Wildfire follows Hearth's volume.
+- Firelight's sounds replace the old ones, with a "Sound volume" setting. While Match Hearth is on, Wildfire follows Hearth's volume.
 - Homepage: choose what a new tab opens. Private tabs always open Wildfire's start page.
 - Download folder: save to the internal storage or to the SD card.
 - Button hints: always, on web pages only while the cursor moves, or off.

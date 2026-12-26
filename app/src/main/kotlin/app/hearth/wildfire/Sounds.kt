@@ -30,11 +30,14 @@ object Sounds {
         Thread { old.forEach { f -> runCatching { f.deleteRecursively() } } }.start()
     }
 
-    /** On or off, and how loud: Hearth's "Sound volume" while Hearth is installed, else Wildfire's own. */
+    /** On or off, and how loud: Hearth's "Sound volume" while Wildfire follows Hearth ([hearthVolume]), else Wildfire's own. */
     fun apply(prefs: Prefs) {
         FireSounds.enabled = prefs.sounds
-        volume = (prefs.hearthVolume.takeIf { it >= 0 } ?: prefs.soundVolume) / 100f
+        volume = (hearthVolume(prefs) ?: prefs.soundVolume) / 100f
     }
+
+    /** Hearth's "Sound volume" while Match Hearth is on and Hearth is installed, else null: then Wildfire's own counts. */
+    fun hearthVolume(prefs: Prefs): Int? = if (prefs.matchHearth && prefs.hearthVolume >= 0) prefs.hearthVolume else null
 
     private fun weight(s: FireSound) = when (s) { FireSound.Select, FireSound.Back -> 1; FireSound.Notify -> 3; else -> 5 }
 

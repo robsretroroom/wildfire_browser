@@ -51,7 +51,7 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 | 12 | Licences | Dialogs.kt `LicencesDialog`, `LicencesView` | Hearth's own dialog, 640 wide, not the board's page (few licences) | `DialogFrame` 640 wide: NOTICE.md, LICENSE, then the MPL; `fireEdgeFade` |
 | 13 | Crash | Dialogs.kt `CrashDialog`, `CrashView`, Crash.kt | Crash screen | `FireStateScreen` with `FireCoal`: Continue in place of Restart (Wildfire runs again already), Copy details, Report on GitHub |
 | 14 | Setup | Setup.kt `SetupScreen`, `Choices`, `Welcome`, `Search`, `LookPicker`, `HearthStep`, `Links`, `Option`, `Done`; its rows are Settings.kt `Setting`, `Swatches` | Setup — Wildfire, step 2, and Hearth's real setup | `FireSetupFrame` with Wildfire's own five steps, no band; `FireSettingRow` for what has a value, `FireOptionCard` with `task` for the links step, one button under each step (`fireSetupNext`) |
-| 15 | Splash | Setup.kt `SetupSplash`, `SplashView`; MainActivity.kt `skipSplash` | Splash — Wildfire, with the W ridge's animation | `FireSplashFrame`, `FireSound.SplashWildfire`; the peaks grow, the flame opens, the embers fly off |
+| 15 | Splash | Setup.kt `SetupSplash`, `SplashView`; MainActivity.kt `skipSplash` | The video of 26 December 2026 (treeline), not the board's W ridge | `FireSplashFrame`, `FireSound.SplashWildfire`; the pines grow, the flame opens, the sparks fly off |
 | 16 | Tour | Tour.kt `TourOverlay`, `TourView`, `tourHoles`; MainActivity.kt `skipTour` | Tour — Wildfire | `FireTourVeil` around the **whole** element (`tourTarget` bounds) and its hint, `FireTourCard`; Start skips, B and Back go back |
 
 ## Notes

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release-*"]
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +16,10 @@ jobs:
       - uses: actions/checkout@v4
 
       # The Firelight kit is shared by Hearth, Cauldron, Ember and Wildfire: this app's copy must match Hearth's.
+      # A release branch carries the kit from Hearth's firelight-kit, until that is on Hearth's main.
       - name: Check the Firelight kit
+        env:
+          FIRELIGHT_HEARTH_REF: ${{ startsWith(github.ref_name, 'release-') && 'firelight-kit' || '' }}
         run: bash tools/check-firelight.sh app/src/main/kotlin/app/hearth/wildfire/firelight
 
       - uses: actions/setup-java@v5
@@ -121,8 +124,9 @@ jobs:
           if-no-files-found: error
 
       # A permanent release for every version number. An existing one is never touched, so older versions stay available.
+      # From main, and from a release branch only versions with "rc": a finished one comes from main.
       - name: Create the release for this version
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref_name == 'main' || startsWith(github.ref_name, 'release-'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -133,6 +137,10 @@ jobs:
           TITLE="Wildfire $VERSION"
           if [ -n "$NAME" ]; then TITLE="$TITLE \"$NAME\""; fi
           echo "version $VERSION, title: $TITLE"
+          case "$GITHUB_REF_NAME:$VERSION" in
+            release-*:*rc*) ;;
+            release-*) echo "a release branch only releases versions with rc"; exit 0;;
+          esac
           if gh api "repos/$REPO/releases/tags/v$VERSION" > /dev/null 2>&1; then echo "v$VERSION already exists, left as it is"; exit 0; fi
           mkdir rel
           cp app/build/outputs/apk/release/*.apk "rel/Wildfire-$VERSION.apk"
@@ -150,9 +158,9 @@ jobs:
           case "$VERSION" in *rc*|*beta*|*alpha*) FLAGS="--prerelease";; esac
           gh release create "v$VERSION" "rel/Wildfire-$VERSION.apk" "rel/Wildfire-$VERSION.apk.sha256" --target "$GITHUB_SHA" $FLAGS --title "$TITLE" --notes-file notes.md
 
-      # A normal download link for the newest commit, so the APK does not have to be fetched from the Actions page.
+      # A normal download link for the newest commit, so the APK does not have to be fetched from the Actions page. Only from main.
       - name: Put the newest build on a release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

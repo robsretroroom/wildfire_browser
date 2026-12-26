@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
@@ -631,6 +632,34 @@ class FirelightShotsTest {
         org.junit.Assert.assertTrue(file in org.robolectric.Shadows.shadowOf(app.contentResolver).deletedUris)
     }
 
+    /** Hearth's sound volume only counts while Match Hearth is on and Hearth has sent one. */
+    @Test fun whoseVolume() {
+        val prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+        prefs.soundVolume = 70
+        prefs.hearthVolume = 40
+        prefs.matchHearth = false
+        org.junit.Assert.assertEquals(null, Sounds.hearthVolume(prefs))
+        Sounds.apply(prefs)
+        org.junit.Assert.assertEquals(0.7f, Sounds.volume, 0.001f)
+        prefs.matchHearth = true
+        Sounds.apply(prefs)
+        org.junit.Assert.assertEquals(0.4f, Sounds.volume, 0.001f)
+        prefs.hearthVolume = -1 // Hearth is gone
+        Sounds.apply(prefs)
+        org.junit.Assert.assertEquals(0.7f, Sounds.volume, 0.001f)
+    }
+
+    /** Android's start screen: Firelight's own background in each theme. */
+    @Test fun startScreenFollowsTheTheme() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        for (mode in ThemeMode.entries) {
+            val theme = app.resources.newTheme().apply { applyStyle(startTheme(palette(mode, 0)), true) }
+            val at = theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
+            org.junit.Assert.assertEquals("$mode", palette(mode, 0).fire().bg.toArgb(), at.getColor(0, 1))
+            at.recycle()
+        }
+    }
+
     /** The update check: a test version is only offered with "Include pre-releases", and the rolling build never. */
     @Test fun preReleasesOnlyWhenAsked() {
         val list = org.json.JSONArray("""[{"tag_name":"latest-debug","prerelease":true},{"tag_name":"v0.3.0-rc2","prerelease":true},{"tag_name":"v0.2.1","prerelease":false}]""")
@@ -786,6 +815,7 @@ class FirelightShotsTest {
     }
     @Test @Config(qualifiers = G2) fun realSettings() = realScreen("real_settings", focus = { focusOn("Privacy") }) { AppSettings(null) }
     @Test fun realSettingsLight() = realScreen("real_settings_light", ThemeMode.LIGHT, focus = { focusOn("System") }) { AppSettings(null, SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = PHONE) fun realSettingsPhone() = realScreen("real_settings_phone", phone = true) { AppSettings(null) }
     @Test @Config(qualifiers = G2) fun realSetPrivacy() = realScreen("real_set_privacy") { AppSettings(SettingsPages.PRIVACY) }
     @Test @Config(qualifiers = G2) fun realSetPrivacyRow() = realScreen("real_set_privacy_row", focus = { focusOn("Tracking protection") }) { AppSettings(SettingsPages.PRIVACY) }
     @Test @Config(qualifiers = PHONE) fun realSetPrivacyPhone() = realScreen("real_set_privacy_phone", phone = true) { AppSettings(SettingsPages.PRIVACY) }
@@ -809,7 +839,7 @@ class FirelightShotsTest {
     @Test fun realSetLookLight() = realScreen("real_set_look_light", ThemeMode.LIGHT) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 0 } }
     @Test @Config(qualifiers = PHONE) fun realSetLookPhone() = realScreen("real_set_look_phone", phone = true) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realSetVolume() = realScreen("real_set_volume", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) }
-    @Test @Config(qualifiers = G2) fun realSetVolumeHearth() = realScreen("real_set_volume_hearth", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) { it.hearthVolume = 40 } }
+    @Test @Config(qualifiers = G2) fun realSetVolumeHearth() = realScreen("real_set_volume_hearth", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) { it.hearthVolume = 40; it.matchHearth = true } }
     @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
     @Test @Config(qualifiers = G2) fun realSetSystem() = realScreen("real_set_system") { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Source code") }) { AppSettings(SettingsPages.SYSTEM) }

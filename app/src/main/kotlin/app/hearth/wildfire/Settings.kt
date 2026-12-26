@@ -339,7 +339,7 @@ private fun HearthPage(a: MainActivity) {
     }
     Group("From Hearth")
     Setting(
-        "Match Hearth", without ?: "Hearth's theme and accent", "Uses Hearth's theme and accent colour. They can't be changed in Wildfire then.", on = s.matchHearth,
+        "Match Hearth", without ?: "Hearth's theme and accent", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth,
         ember = s.matchHearth && found, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(
@@ -376,11 +376,10 @@ private fun LookPage(a: MainActivity) {
     ) { a.dialog = Dlg.Pick("Button hints", hintNames, s.hintMode, hintSubs) { s.hintMode = it; a.changed() } }
     Group("Sound")
     Setting("Interface sounds", "The same sounds as Hearth", "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
-    // Hearth's volume counts while Hearth is installed
-    val hearthVolume = s.hearthVolume.takeIf { it >= 0 }
+    val hearthVolume = Sounds.hearthVolume(s)
     Setting(
         "Sound volume", "Next to videos and games",
-        if (hearthVolume != null) "Wildfire follows Hearth's sound volume while Hearth is installed." else "How loud Wildfire's own sounds are next to videos and games.",
+        if (hearthVolume != null) "Hearth sets the sound volume. Turn off Match Hearth on the Hearth page to choose it here." else "How loud Wildfire's own sounds are next to videos and games.",
         bar = hearthVolume ?: s.soundVolume, locked = if (hearthVolume != null) "Set in Hearth" else null,
     ) {
         a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }

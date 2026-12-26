@@ -49,3 +49,10 @@ val LocalPal = staticCompositionLocalOf { palette(ThemeMode.DARK, 0) }
 val Coral = Color(0xFFFF7A45)
 /** The green of the shield badge. */
 val ShieldGreen = Color(0xFF6FD08C)
+
+/** The style of Android's start screen that goes with [pal]: the same three as Firelight's (Pal.fire). */
+fun startTheme(pal: Pal): Int = when {
+    !pal.dark -> R.style.Wildfire_Light
+    pal.bg == Color.Black -> R.style.Wildfire_Amoled
+    else -> R.style.Wildfire
+}
