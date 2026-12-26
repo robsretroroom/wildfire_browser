@@ -314,5 +314,20 @@ class FirelightShotsTest {
             }
         }
     }
+
+    /** Find bar: Wildfire's own bar (FindBarView) at the top of the page, "hearth" found 3 of 12 times. */
+    @Test fun realFind() = realScreen("real_find") {
+        Column(Modifier.fillMaxSize()) {
+            BrowseTop(
+                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
+                loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+            )
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) {
+                WikiPage()
+                FindBarView("hearth", {}, "3 of 12", androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}, {}, {})
+            }
+            BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+        }
+    }
 }
 

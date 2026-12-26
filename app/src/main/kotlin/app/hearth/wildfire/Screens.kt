@@ -1,5 +1,6 @@
 package app.hearth.wildfire
 
+import app.hearth.wildfire.firelight.FireField
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import app.hearth.wildfire.firelight.FireScrim
@@ -798,25 +799,51 @@ private fun FindBar(a: MainActivity) {
         if (text.isEmpty()) { tab.session.finder.clear(); result = ""; return@LaunchedEffect }
         tab.session.finder.find(text, 0).accept({ show(it) }, { })
     }
+    FindBarView(
+        text = text, onText = { text = it }, result = result, field = field,
+        onSearch = { tab.session.finder.find(null, 0).accept({ show(it) }, { }) },
+        onPrevious = { tab.session.finder.find(null, GeckoSession.FINDER_FIND_BACKWARDS).accept({ show(it) }, { }) },
+        onNext = { tab.session.finder.find(null, 0).accept({ show(it) }, { }) },
+        onClose = { a.closeFind() },
+    )
+}
+
+/**
+ * The find bar, Firelight's (board "Find bar"): a solid bar at the top of the page, the shared field ("Find in page"),
+ * "3 of 12", up and down, and Close. The field is Wildfire's own text field, unseen, over the kit's FireField, which
+ * draws it; the same four focus stops as before, in the same order.
+ */
+@Composable
+fun FindBarView(
+    text: String,
+    onText: (String) -> Unit,
+    result: String,
+    field: FocusRequester,
+    onSearch: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val fire = LocalFire.current
+    var typing by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).lift(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(p.surface).solid().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().height(56.dp).background(fire.solid).drawBehind { drawRect(fire.line, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
+            .solid().padding(horizontal = if (LocalCompact.current) 16.dp else 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SvgIcon(Icons.find, size = 18.dp, color = p.accent)
-        Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(10.dp)) {
-            if (text.isEmpty()) T("Find in page", size = 15, color = p.sub, maxLines = 1)
+        Box(Modifier.weight(1f)) {
+            FireField(text, "Find in page", fire, typing, Modifier.fillMaxWidth(), height = 40.dp, textSize = 15f, animate = LocalAnim.current)
             BasicTextField(
-                text, { text = it }, Modifier.fillMaxWidth().focusRequester(field),
-                textStyle = TextStyle(color = p.text, fontSize = 15.sp), singleLine = true, cursorBrush = SolidColor(p.accent),
+                text, onText, Modifier.matchParentSize().focusRequester(field).onFocusChanged { typing = it.isFocused },
+                textStyle = TextStyle(color = Color.Transparent, fontSize = 15.sp), singleLine = true, cursorBrush = SolidColor(Color.Transparent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { tab.session.finder.find(null, 0).accept({ show(it) }, { }) }),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             )
         }
-        if (result.isNotEmpty()) T(result, size = 13, color = p.sub, maxLines = 1)
-        HButton({ tab.session.finder.find(null, GeckoSession.FINDER_FIND_BACKWARDS).accept({ show(it) }, { }) }, icon = Icons.up)
-        HButton({ tab.session.finder.find(null, 0).accept({ show(it) }, { }) }, icon = Icons.down)
-        HButton({ a.closeFind() }, icon = Icons.close)
+        if (result.isNotEmpty()) BasicText(result, style = fireText(14.sp, fire.sub, FontWeight.SemiBold), maxLines = 1)
+        HButton(onPrevious, icon = Icons.up)
+        HButton(onNext, icon = Icons.down)
+        HButton(onClose, label = "Close")
     }
 }
 
