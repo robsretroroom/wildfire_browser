@@ -296,6 +296,10 @@ fun FocusBox(
     enabled: Boolean = true,
     kind: FireFocusKind = FireFocusKind.Dense,
     plain: Boolean = false,
+    /** What a [background] item sits on: glass over Wildfire's own screens, solid on a solid panel. */
+    surface: FireSurface = FireSurface.Glass,
+    /** What it sits on without focus, in place of [background] and [surface] (a quiet pill). */
+    restLook: Modifier? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val p = LocalPal.current
@@ -312,6 +316,7 @@ fun FocusBox(
     // the main action keeps its accent (and red its red) and only gets the ring; a see-through item stays see-through
     val keep = background == p.accent || background == Danger
     val rest = when {
+        restLook != null -> restLook
         keep -> Modifier.background(if (background == Danger) fire.danger else fire.accent, shape)
         background == null || background == Color.Transparent ->
             if (selected) Modifier.background(fire.accent.copy(alpha = 0.16f), shape) else Modifier
@@ -320,7 +325,7 @@ fun FocusBox(
     val share = itemShare(focused, anim)
     Box(
         modifier
-            .fireItem(focused, shape, kind, FireSurface.Glass, anim, rest, keep)
+            .fireItem(focused, shape, kind, surface, anim, rest, keep)
             .then(item.modifier),
         contentAlignment = contentAlignment,
     ) {

@@ -279,5 +279,40 @@ class FirelightShotsTest {
             BrowseBar(listOf("A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
         }
     }
+
+    /** Tabs on a handheld: Wildfire's own tab view (TabsFrame, Segment, NewTabCard, TabCard) over the page, a start tab first. */
+    @Test fun realTabs() = realScreen("real_tabs") {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                BrowseTop(
+                    tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
+                    loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+                )
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+                BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+            }
+            val faces = listOf(
+                TabFace("New tab", "Start page", null, isStart = true, private = false),
+                TabFace("Super Metroid – Wikipedia", "en.wikipedia.org", null, isStart = false, private = false, url = "https://en.wikipedia.org/wiki/Super_Metroid"),
+                TabFace("Releases · hearth_frontend", "github.com", null, isStart = false, private = false, url = "https://github.com/robsretroroom/hearth_frontend/releases"),
+                TabFace("Retroid Pocket G2 setup", "reddit.com", null, isStart = false, private = false, url = "https://reddit.com/r/SBCGaming"),
+            )
+            TabsFrame(
+                compact = false, count = "4 open, 0 private", trap = Modifier, close = {},
+                segments = { Segment("Normal · 4", true) {}; Segment("Private · 0", false) {} },
+            ) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                    NewTabCard("New tab", Modifier.width(TAB_NEW_W), androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, false, onFocus = {}) {}
+                    faces.forEachIndexed { i, f ->
+                        TabCard(
+                            f, i, i == 1, androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, Modifier.width(TAB_CARD_W),
+                            below = true, prev = null, next = null, onX = {}, onCardFocus = {}, onSwitch = {},
+                        ) {}
+                    }
+                }
+                HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "R1" to "Private tabs", "B" to "Hide"), side = 0.dp)
+            }
+        }
+    }
 }
 
