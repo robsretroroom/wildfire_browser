@@ -129,6 +129,8 @@ fun FireWildfireHeader(
      * is shown. Null: none, and while loading only the plain Stop the board shows. Held upright there is none.
      */
     reload: Boolean? = null,
+    /** The board's plain Stop while loading, when there is no [reload]: only a drawing, so Wildfire itself turns it off. */
+    plainStop: Boolean = true,
     /** The quick menu's symbol: [FireIcons.quickMenu] held sideways, [FireIcons.quickMenuUpright] held upright, where the menu comes from below. */
     quickIcon: List<String> = FireIcons.quickMenu,
     /** The clock and battery at the right; off held upright, where FireCameraStrip shows them. */
@@ -207,7 +209,7 @@ fun FireWildfireHeader(
                         if (progress != null) FireIcon(FireIcons.close, ink, size = 14.dp, stroke = 2.4f, label = "Stop")
                         else FireIcon(FireIcons.restart, ink, size = 15.dp, stroke = 2.2f, label = "Reload")
                     }
-                } else if (!editing && progress != null) {
+                } else if (!editing && progress != null && plainStop) {
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(pal.text.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                         FireIcon(FireIcons.close, pal.text, size = 14.dp, stroke = 2.4f, label = "Stop")
                     }

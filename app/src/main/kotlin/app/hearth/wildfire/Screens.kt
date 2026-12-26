@@ -391,6 +391,8 @@ fun BrowseTop(
         isPrivate = private,
         // reload, or stop while loading, inside the address bar: a touch target on a handheld too
         reload = if (!compact && !isStart) loading else null,
+        // on a phone Stop is in the bar below
+        plainStop = false,
         quickIcon = if (upright) FireIcons.quickMenuUpright else FireIcons.quickMenu,
         // on a phone the clock is in the strip beside the camera
         status = !compact,
