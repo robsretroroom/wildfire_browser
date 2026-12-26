@@ -260,4 +260,24 @@ class FirelightShotsTest {
             BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), private = true)
         }
     }
+
+    private val marks = listOf(
+        Bookmark("Wikipedia", "https://wikipedia.org"), Bookmark("SteamGridDB", "https://steamgriddb.com"), Bookmark("GitHub", "https://github.com"),
+        Bookmark("Reddit", "https://reddit.com"), Bookmark("YouTube", "https://youtube.com"), Bookmark("Speedrun", "https://speedrun.com"),
+    )
+
+    /** New tab: Wildfire's start page (StartPageView) under the header with "Search or type an address". */
+    @Test fun realNewTab() = realScreen("real_newtab") {
+        Column(Modifier.fillMaxSize()) {
+            BrowseTop(
+                tabs = 4, url = null, isStart = true, private = false, blocked = null,
+                loading = false, progress = 0, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                StartPageView(marks, private = false, compact = false, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
+            }
+            BrowseBar(listOf("A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+        }
+    }
 }
+

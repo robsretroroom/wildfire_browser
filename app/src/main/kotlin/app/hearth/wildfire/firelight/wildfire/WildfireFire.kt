@@ -130,6 +130,8 @@ fun FireWildfireHeader(
     status: Boolean = true,
     /** 28 from the sides; 16 on compact screens. */
     side: androidx.compose.ui.unit.Dp = 28.dp,
+    /** On the start page, in place of the site: Wildfire's search icon and this ("Search or type an address"). */
+    placeholder: String? = null,
 ) {
     Box(modifier) {
         FireHeader(side = side, right = {
@@ -148,8 +150,11 @@ fun FireWildfireHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!editing) FireMark(FireApp.Wildfire, pal, 22.dp, label = null)
-                val text = buildAnnotatedString {
+                if (!editing && placeholder != null) FireIcon(FireIcons.search, if (on) pal.onFocusAccent else pal.accent, size = 18.dp, stroke = 2.2f)
+                else if (!editing) FireMark(FireApp.Wildfire, pal, 22.dp, label = null)
+                val text = if (!editing && placeholder != null) buildAnnotatedString {
+                    withStyle(SpanStyle(color = if (on) pal.onFocusSub else pal.sub)) { append(placeholder) }
+                } else buildAnnotatedString {
                     if (editing) {
                         val full = host + path
                         val cut = (full.length - selected.length).coerceAtLeast(0)

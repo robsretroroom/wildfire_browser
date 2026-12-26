@@ -1,5 +1,12 @@
 package app.hearth.wildfire
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
+import app.hearth.wildfire.firelight.FireApp
+import app.hearth.wildfire.firelight.FireMark
+import app.hearth.wildfire.firelight.FireType
+import app.hearth.wildfire.firelight.fireCaps
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -326,7 +333,7 @@ fun BrowseTop(
     FireWildfireHeader(
         LocalFire.current,
         tabs = tabs,
-        host = if (isStart) "New tab" else host(u),
+        host = if (isStart) "" else host(u),
         path = if (isStart) "" else rest,
         blocked = if (isStart) null else blocked,
         progress = if (loading) (progress / 100f).coerceIn(0f, 1f) else null,
@@ -350,6 +357,7 @@ fun BrowseTop(
         // on a phone the clock is in the strip beside the camera
         status = !compact,
         side = if (compact) 16.dp else 28.dp,
+        placeholder = if (isStart) "Search or type an address" else null,
     )
 }
 
@@ -432,41 +440,86 @@ private fun BarItem(modifier: Modifier, label: String, icon: List<String>, enabl
 @Composable
 private fun StartPage(a: MainActivity) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val p = LocalPal.current
     val compact = LocalCompact.current
     val first = remember { FocusRequester() }
     LaunchedEffect(a.browser.current, a.overlay, a.dialog) { if (a.overlay == Overlay.NONE && a.dialog == null && !a.touring) first.tryFocus() }
-    val marks = a.prefs.bookmarks
-    Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 6.dp)) {
-        if (a.browser.tab?.private == true) {
-            Row(Modifier.padding(top = 10.dp, start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
-                T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), 13, p.sub)
+    StartPageView(
+        bookmarks = a.prefs.bookmarks,
+        private = a.browser.tab?.private == true,
+        compact = compact,
+        first = first,
+        open = { a.openUrl(it.url) },
+        hold = { b -> a.dialog = Dlg.Confirm("Remove ${b.title}?", "It is taken off the start page and the bookmarks.", "Remove", danger = true) { a.removeBookmark(b) } },
+    )
+}
+
+/**
+ * The start page, Firelight's (board "Wildfire — New tab"): on the room itself, Wildfire's W ridge, then the saved
+ * bookmarks as glass tiles that grow on focus, five to a row (three on a phone), as before. The private line, the
+ * empty text and every focus stop are the same as before.
+ */
+@Composable
+fun StartPageView(
+    bookmarks: List<Bookmark>,
+    private: Boolean,
+    compact: Boolean,
+    first: FocusRequester,
+    open: (Bookmark) -> Unit,
+    hold: (Bookmark) -> Unit,
+) {
+    val p = LocalPal.current
+    val fire = LocalFire.current
+    val view = LocalView.current
+    var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // the page view under it must not show: the room is drawn again here, lined up with the one behind the whole screen
+    Box(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { at = it.positionInWindow() }) {
+        FireBackdrop(
+            fire,
+            Modifier.layout { m, _ ->
+                val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1)))
+                layout(pl.width, pl.height) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
+            },
+        )
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = FireSpec.EDGE),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            FireMark(FireApp.Wildfire, fire, if (compact) 64.dp else 80.dp, label = null)
+            if (private) {
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
+                    T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), 13, p.sub)
+                }
             }
-        }
-        SectionTitle("Bookmarks")
-        if (marks.isEmpty()) {
-            SubLabel("Save a page in the quick menu: Save to bookmarks. It shows up here.", Modifier.padding(start = 6.dp, top = 6.dp), 14)
-            Box(Modifier.size(1.dp).focusRequester(first).stop())
-        }
-        val cols = if (compact) 3 else 5
-        Column(Modifier.widthIn(max = (cols * 180 + (cols - 1) * 12).dp)) {
-            marks.chunked(cols).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEachIndexed { c, b ->
-                        val i = r * cols + c
-                        FocusBox(
-                            { a.openUrl(b.url) }, Modifier.weight(1f).height(88.dp), RoundedCornerShape(16.dp), p.surface,
-                            if (i == 0) first else null, contentAlignment = Alignment.Center,
-                            onLongClick = { a.dialog = Dlg.Confirm("Remove ${b.title}?", "It is taken off the start page and the bookmarks.", "Remove", danger = true) { a.removeBookmark(b) } },
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                SiteIcon(host(b.url), b.title, 34.dp, tileColor(i))
-                                T(b.title, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp), 14, weight = FontWeight.Medium, maxLines = 1)
+            val cols = if (compact) 3 else 5
+            Column(Modifier.widthIn(max = (cols * 180 + (cols - 1) * 24).dp).fillMaxWidth()) {
+                BasicText("Bookmarks".uppercase(), Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp), style = fireCaps(fire.sub))
+                if (bookmarks.isEmpty()) {
+                    BasicText(
+                        "Save a page in the quick menu: Save to bookmarks. It shows up here.",
+                        Modifier.padding(start = 6.dp, top = 6.dp), style = fireText(FireType.BODY, fire.sub),
+                    )
+                    Box(Modifier.size(1.dp).focusRequester(first).stop())
+                }
+                bookmarks.chunked(cols).forEachIndexed { r, row ->
+                    // tiles grow on focus: FireSpec.GAP between them, FireSpec.EDGE above and below a row
+                    Row(Modifier.fillMaxWidth().padding(vertical = FireSpec.EDGE), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                        row.forEachIndexed { c, b ->
+                            val i = r * cols + c
+                            FocusBox(
+                                { open(b) }, Modifier.weight(1f).height(104.dp), RoundedCornerShape(20.dp), p.btn,
+                                if (i == 0) first else null, contentAlignment = Alignment.Center,
+                                onLongClick = { hold(b) }, kind = FireFocusKind.Grow,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    SiteIcon(host(b.url), b.title, 40.dp, tileColor(i))
+                                    T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp), 14, weight = FontWeight.SemiBold, maxLines = 1)
+                                }
                             }
                         }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
