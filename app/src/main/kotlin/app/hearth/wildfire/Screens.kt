@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -75,6 +76,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -139,7 +141,13 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
     }
-    val full = tab?.fullscreen == true || a.pip
+    // typing an address happens in the header, so the header comes back over a video in full screen too
+    val addressing = a.dialog is Dlg.Address
+    val full = (tab?.fullscreen == true && !addressing) || a.pip
+    // the keyboard is open: its buttons belong to it, so the hint bar is away
+    val ime = WindowInsets.ime
+    val screenDensity = LocalDensity.current
+    val keyboardOpen by remember(ime, screenDensity) { derivedStateOf { ime.getBottom(screenDensity) > 0 } }
     val fire = LocalFire.current
     // where the page sits inside the screen box below, for the cursor: measured from both, as the page is inset in its sheet
     val spots = remember { PageSpots() }
@@ -169,11 +177,13 @@ fun BrowserScreen(a: MainActivity) {
             LocalHaptics provides a.prefs.haptics,
         ) {
         val touchPhone = compact && !a.controller
-        val hidden = a.barsHidden && !full && tab != null && !tab.isStart
+        val hidden = a.barsHidden && !full && !addressing && tab != null && !tab.isStart
+        val barAway = full || hidden || (keyboardOpen && addressing)
+        val hintBar = !barAway && !touchPhone && a.prefs.showHints
         Column(Modifier.fillMaxSize()) {
             if (!full) {
                 if (compact) PhoneStatus()
-                if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
+                if (!hidden) TopBar(a, tab, addressing) { spots.address = it; spots.place(a) } else if (!compact) SlimStrip(tab)
                 // the find bar stands under the header, the page below it (board "Find bar")
                 if (a.findOpen) FindBar(a)
             }
@@ -204,11 +214,12 @@ fun BrowserScreen(a: MainActivity) {
 
             }
             }
-            if (!full && !hidden) {
+            if (!barAway) {
                 if (touchPhone) TouchBar(a, tab)
-                else if (a.prefs.showHints) {
+                else if (hintBar) {
                     val loading = tab?.loading == true
-                    val hints = if (tab == null || tab.isStart) listOf(
+                    val hints = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
+                    else if (tab == null || tab.isStart) listOf(
                         "A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
                     ) else listOf(
                         "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
@@ -237,6 +248,7 @@ fun BrowserScreen(a: MainActivity) {
             Overlay.NONE -> {}
         }
         if (a.setup) SetupScreen(a)
+        spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
         DialogHost(a)
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
@@ -251,12 +263,18 @@ fun BrowserScreen(a: MainActivity) {
     }
 }
 
-/** The screen box and the page, to give MainActivity the page's place inside the screen box (pageLeft, pageTop). */
+/**
+ * The screen box, the page and the header's address bar, to give MainActivity the page's place inside the screen box
+ * (pageLeft, pageTop), and AddressScreen the address bar's ([addressAt], in pixels).
+ */
 private class PageSpots {
     var screen: androidx.compose.ui.layout.LayoutCoordinates? = null
     var page: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var address: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var addressAt by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     fun place(a: MainActivity) {
         val s = screen ?: return
+        address?.let { if (s.isAttached && it.isAttached) addressAt = s.localBoundingBoxOf(it, clipBounds = false) }
         val p = page ?: return
         if (!s.isAttached || !p.isAttached) return
         val at = s.localPositionOf(p, androidx.compose.ui.geometry.Offset.Zero)
@@ -286,7 +304,7 @@ private fun SlimStrip(tab: Tab?) {
 }
 
 @Composable
-private fun TopBar(a: MainActivity, tab: Tab?) {
+private fun TopBar(a: MainActivity, tab: Tab?, addressing: Boolean, onAddressAt: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
     BrowseTop(
         tabs = a.browser.tabs.size,
         url = tab?.url,
@@ -299,6 +317,8 @@ private fun TopBar(a: MainActivity, tab: Tab?) {
         onAddress = { a.dialog = Dlg.Address },
         onMenu = { a.openMenu() },
         onReload = { if (tab != null) { if (tab.loading) tab.session.stop() else tab.session.reload() } },
+        ownField = if (addressing) !a.addressOnRow else null,
+        onAddressAt = onAddressAt,
     )
 }
 
@@ -306,7 +326,8 @@ private fun TopBar(a: MainActivity, tab: Tab?) {
  * The browser's header, Firelight's (board "Wildfire — Browsing"): the tabs button with the number of tabs, the address
  * bar with the site, the blocked count and, on a handheld, Reload or Stop, the quick menu button and the clock. Each is
  * the same focus stop as before, with its tour target; only the drawing is the kit's. [time] and [battery] only for
- * pictures.
+ * pictures. [ownField], not null while an address is typed: AddressView's field lies over the address bar, with the focus
+ * or (false) without it. [onAddressAt] tells where the address bar stands.
  */
 @Composable
 fun BrowseTop(
@@ -323,6 +344,8 @@ fun BrowseTop(
     onReload: () -> Unit,
     time: String? = null,
     battery: Int? = null,
+    ownField: Boolean? = null,
+    onAddressAt: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit = {},
 ) {
     val compact = LocalCompact.current
     val upright = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -350,11 +373,13 @@ fun BrowseTop(
         time = time ?: clock.first,
         battery = if (time != null) battery else clock.second,
         focus = focus,
+        editing = ownField != null,
+        ownField = ownField,
         animate = LocalAnim.current,
         modifierOf = { key ->
             when (key) {
                 "tabs" -> Modifier.tourTarget("tabs").then(tabsItem.modifier)
-                "address" -> Modifier.tourTarget("address").then(addressItem.modifier)
+                "address" -> Modifier.tourTarget("address").onGloballyPositioned(onAddressAt).then(addressItem.modifier)
                 "reload" -> reloadItem.modifier
                 "menu" -> Modifier.tourTarget("menu").then(menuItem.modifier)
                 else -> Modifier

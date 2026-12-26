@@ -41,7 +41,7 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 | 3 | New tab | Screens.kt `StartPage` | Wildfire — New tab | `FireWildfireStart` |
 | 4 | Tabs | Screens.kt `TabsPanel`, `Segment`, `TabCard` | Wildfire — Tabs | `FireWildfireTabs` (the shown Normal/Private is the quiet pill) |
 | 5 | Find bar | Screens.kt `FindBar` | Find bar | `FireWildfireFindBar` |
-| 6 | Address and suggestions | Dialogs.kt `AddressDialog`, `SuggestRow` | Wildfire — address suggestions | `FireWildfireHeader(editing = true)`, `FireWildfireSuggestions` |
+| 6 | Address and suggestions | Address.kt `AddressScreen`, `AddressView`; Screens.kt `BrowseTop(ownField)` | Wildfire — address suggestions | `FireWildfireHeader(editing = true)`, `FireWildfireSuggestions` |
 | 7 | Bookmarks, History | Bookmarks.kt `BookmarksDialog`, `MarkRow`; Dialogs.kt `HistoryDialog`, `RemovableRow`, `SiteIcon` | Wildfire — Bookmarks, History | `FireWildfireList` |
 | 8 | Downloads | Dialogs.kt `DownloadsDialog` | Wildfire — Downloads | `FireWildfireDownloads` |
 | 9 | Quick menu | Qam.kt `QuickMenu`, `RailButton`, `QRow`, `PageTab`, `ZoomRow`, `QuickTab`, `Tile`, `SliderRow`, `BatteryCard`, `NotificationsTab`, `NotifRow`, `MediaCard` | Wildfire — Quick menu | `FireWildfireQuick` with `FireQuickRow`, `FireStepper`, `FireSliderCard`, `FireToggleTile`, `FireMediaCard`, `FireNoticeRow` |

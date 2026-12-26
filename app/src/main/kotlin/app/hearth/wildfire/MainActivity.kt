@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var dialogScroll: ((Int) -> Unit)? = null
     var keepAwake = false
 
+    // typing an address (Dlg.Address): what was typed, whether a suggestion has the focus instead of the field, and the keyboard
+    var addressTyped by mutableStateOf("")
+    var addressOnRow by mutableStateOf(false)
+    var addressKeyboard: (() -> Unit)? = null
+
     // tabs
     var tabsPrivate by mutableStateOf(false)
     var focusedTab: Tab? = null
@@ -1127,14 +1132,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val d = dialog
         when (code) {
             back -> { if (first) goBack(fromB = true); return true }
-            confirm -> return confirmKey(ev, down, first)
+            // on the address field A opens the keyboard; on a suggestion it opens that, like every other item
+            confirm -> return if (d is Dlg.Address && !addressOnRow) held(ev.keyCode, down, first, 550, { addressKeyboard?.invoke() }) { addressKeyboard?.invoke() }
+            else confirmKey(ev, down, first)
             KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) removeFocused?.invoke(); return true }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
                 if (d is Dlg.Licences && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
             }
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            // Start goes to what was typed, only while typing an address; in every other dialog it does nothing
+            KeyEvent.KEYCODE_BUTTON_START -> { if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }; return true }
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }
         return uiKey(ev)

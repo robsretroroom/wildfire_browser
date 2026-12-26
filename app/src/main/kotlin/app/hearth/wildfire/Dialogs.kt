@@ -47,12 +47,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +66,7 @@ sealed class Dlg {
         val onNo: () -> Unit = {}, val onYes: () -> Unit,
     ) : Dlg()
     object Licences : Dlg()
+    /** Typing an address: not a box, but the header itself (AddressScreen). */
     object Address : Dlg()
     object Bookmarks : Dlg()
     object History : Dlg()
@@ -87,16 +86,16 @@ fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight 
 
 /** Hearth's dialog box: a dark layer, a rounded box in the middle, the focus inside. */
 @Composable
-fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, top: Boolean = false, content: @Composable () -> Unit) {
+fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, content: @Composable () -> Unit) {
     val p = LocalPal.current
     // as in Hearth: the dialog takes the controller until it really has it, and the D-pad cannot leave it
     val trap = rememberTrap(a.dialog)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).tap { a.closeDialog() },
-        contentAlignment = if (top) Alignment.TopCenter else Alignment.Center,
+        contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.padding(vertical = if (top) 24.dp else 12.dp).fillMaxWidth(0.94f).widthIn(max = maxWidth)
+            Modifier.padding(vertical = 12.dp).fillMaxWidth(0.94f).widthIn(max = maxWidth)
                 .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).solid().then(trap).padding(20.dp),
         ) { content() }
     }
@@ -109,7 +108,7 @@ fun DialogHost(a: MainActivity) {
         is Dlg.Pick -> PickDialog(a, d.title, d.options, d.selected) { i -> a.dialog = null; d.onPick(i) }
         is Dlg.Confirm -> ConfirmDialog(a, d)
         is Dlg.Licences -> LicencesDialog(a)
-        is Dlg.Address -> AddressDialog(a)
+        is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
         is Dlg.Bookmarks -> BookmarksDialog(a)
         is Dlg.History -> HistoryDialog(a)
         is Dlg.Downloads -> DownloadsDialog(a)
@@ -150,75 +149,6 @@ private fun ConfirmDialog(a: MainActivity, d: Dlg.Confirm) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HButton({ a.closeDialog() }, label = d.no, focusRequester = first)
                 HButton({ a.dialog = null; d.onYes() }, label = d.yes, kind = if (d.danger) Kind.Danger else Kind.Primary)
-            }
-        }
-    }
-}
-
-// ---- address bar ----
-
-/** "Go to": Hearth's text dialog, with what was visited and what the search engine suggests under it. */
-@Composable
-private fun AddressDialog(a: MainActivity) {
-    val p = LocalPal.current
-    val t = a.browser.tab
-    val start = if (t == null || t.isStart) "" else t.url
-    var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.tryFocus(); keyboard?.show() }
-    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    val typed = value.text
-    val private = t?.private == true
-    LaunchedEffect(typed) {
-        if (typed == start || typed.isBlank() || private || !a.prefs.suggestions || typed.contains("://")) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(180)
-        Suggest.get(a.prefs, typed) { suggestions = it }
-    }
-    val visits = if (typed == start || private) emptyList() else History.matches(typed)
-    DialogBox(a, top = true) {
-        Column {
-            DTitle("Go to")
-            Box(Modifier.fillMaxWidth().lift(2.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
-                if (typed.isEmpty()) {
-                    T("Search with ${searchNames.getOrElse(a.prefs.search) { searchNames[0] }} or type an address", size = 16, color = p.sub, maxLines = 1)
-                }
-                BasicTextField(
-                    value, { value = it },
-                    Modifier.fillMaxWidth().focusRequester(focus),
-                    textStyle = TextStyle(color = p.text, fontSize = 16.sp),
-                    singleLine = true,
-                    cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onGo = { a.go(value.text) }),
-                )
-            }
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                visits.forEach { v ->
-                    SuggestRow(Icons.history, v.title.ifBlank { host(v.url) }, v.url) { a.go(v.url) }
-                }
-                suggestions.filter { it != typed }.forEach { s ->
-                    SuggestRow(Icons.search, s, null) { a.go(s) }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HButton({ a.closeDialog() }, label = "Cancel")
-                HButton({ a.go(value.text) }, label = "Go", kind = Kind.Primary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SuggestRow(icon: List<String>, title: String, sub: String?, onClick: () -> Unit) {
-    val p = LocalPal.current
-    FocusBox(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SvgIcon(icon, size = 18.dp, color = p.sub)
-            Column(Modifier.padding(start = 12.dp)) {
-                T(title, size = 15, maxLines = 1)
-                if (sub != null) T(sub, size = 12, color = p.sub, maxLines = 1)
             }
         }
     }

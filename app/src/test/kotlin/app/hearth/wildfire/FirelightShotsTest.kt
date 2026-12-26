@@ -16,6 +16,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -202,7 +217,7 @@ class FirelightShotsTest {
             Box(Modifier.fillMaxSize().padding(top = 56.dp).background(Color(0x800A0503)))
             FireWildfireSuggestions(
                 listOf(WildfireSuggestion("super metroid speedrun", "Search"), WildfireSuggestion("super metroid map", "Search"), WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("supermetroid.run", "Bookmark")),
-                0, pal, Modifier.padding(start = 112.dp, top = 62.dp),
+                0, pal, Modifier.padding(start = 112.dp, top = 62.dp).width(1028.dp),
             )
         }
     }
@@ -222,17 +237,29 @@ class FirelightShotsTest {
 
     @Test fun realStart() = real("real_start", app.hearth.wildfire.MainActivity::class.java)
 
+    /** A controller is in use: in touch mode, the tests' default, nothing but a text field takes the focus. */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    private val buttons = object : InputModeManager {
+        override val inputMode = InputMode.Keyboard
+        override fun requestInputMode(inputMode: InputMode) = true
+    }
+
     /**
      * A real screen of Wildfire, drawn by Wildfire's own code (not the kit's board layouts) with sample data, in the app's
      * default look (Dark, Amber), at the boards' size. What needs the device (the web page) is the boards' stand-in.
+     * [focus] gives an item the real focus before the picture is taken.
      */
-    private fun realScreen(name: String, content: @Composable () -> Unit) {
+    private fun realScreen(name: String, focus: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
             val look = Look(palette(ThemeMode.DARK, 0), false)
-            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
+            ) {
                 ProvideFire { FireBackdrop(LocalFire.current) { content() } }
             }
         }
+        rule.waitForIdle()
+        focus()
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -327,5 +354,46 @@ class FirelightShotsTest {
             BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
         }
     }
-}
 
+    private val field = androidx.compose.ui.focus.FocusRequester()
+
+    /** Typing an address: Wildfire's own field (AddressView) over the header's address bar, and its suggestions under it. */
+    @Composable
+    private fun Addressing() {
+        var at by remember { mutableStateOf<Rect?>(null) }
+        var onRow by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                BrowseTop(
+                    tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
+                    loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+                    ownField = !onRow, onAddressAt = { at = it.boundsInRoot() },
+                )
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+                BrowseBar(addressHints(onRow, "super met"))
+            }
+            at?.let { bar ->
+                AddressView(
+                    bar = bar, barHeight = FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
+                    hint = "Search with DuckDuckGo or type an address",
+                    items = listOf(
+                        WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("super metroid speedrun", "Search"),
+                        WildfireSuggestion("super metroid map", "Search"), WildfireSuggestion("super metroid rom hacks", "Search"),
+                    ),
+                    field = field, trap = Modifier, onRow = { onRow = it }, onGo = {}, onOpen = {}, onClose = {},
+                )
+            }
+        }
+    }
+
+    /** Address and suggestions, the focus on the field. */
+    @Test fun realAddress() = realScreen("real_address", { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+
+    /** Address and suggestions, the focus on a suggestion: the address bar is quiet, the hint says Open. */
+    @Test fun realAddressRow() = realScreen("real_address_row", { focusOn("super metroid speedrun") }) { Addressing() }
+
+    /** Gives the item with [text] in it the real focus, as the D-pad would. */
+    private fun focusOn(text: String) {
+        rule.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+    }
+}

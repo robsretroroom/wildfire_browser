@@ -115,6 +115,11 @@ fun FireWildfireHeader(
     focus: String? = null,
     editing: Boolean = false,
     selected: String = "",
+    /**
+     * With [editing]: Wildfire's own text field lies over the address bar and draws the text and its caret itself, so the
+     * bar draws neither. True while the field has the focus, false while a suggestion has it. Null: the bar draws [host].
+     */
+    ownField: Boolean? = null,
     animate: Boolean = true,
     modifierOf: (String) -> Modifier = { Modifier },
     /** A private tab: a "Private" pill at the end of the address bar. */
@@ -140,7 +145,7 @@ fun FireWildfireHeader(
         }) {
             FireButton("$tabs", pal, focus == "tabs", modifierOf("tabs"), icon = FireIcons.tabs, animate = animate, height = 42.dp)
             val shape = RoundedCornerShape(50)
-            val on = focus == "address" || editing
+            val on = if (editing) ownField != false else focus == "address"
             Row(
                 modifierOf("address").weight(1f).height(44.dp)
                     .fireFocus(on, FireFocusKind.Dense, 22.dp, pal, animate)
@@ -165,8 +170,9 @@ fun FireWildfireHeader(
                         append(path)
                     }
                 }
-                BasicText(text, Modifier.weight(1f, fill = !editing), style = fireText(if (editing) 16.sp else 15.sp, if (on) pal.onFocus else pal.text, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (editing) Box(Modifier.size(2.dp, 22.dp).background(pal.onFocusAccent))
+                val drawn = !editing || ownField == null
+                if (drawn) BasicText(text, Modifier.weight(1f, fill = !editing), style = fireText(if (editing) 16.sp else 15.sp, if (on) pal.onFocus else pal.text, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (editing && drawn) Box(Modifier.size(2.dp, 22.dp).background(pal.onFocusAccent))
                 if (editing) Spacer(Modifier.weight(1f))
                 if (!editing && blocked != null) {
                     Row(
@@ -551,7 +557,10 @@ fun FireWildfireList(
 /** A suggestion while typing an address: what to go to, and where it comes from (Search, History, Bookmark). */
 data class WildfireSuggestion(val text: String, val kind: String)
 
-/** The suggestions under the address bar while typing, solid over the page. [focused] is the focused one, or -1. */
+/**
+ * The suggestions under the address bar while typing, solid over the page. [focused] is the focused one, or -1. [modifier]
+ * gives its place and width (the address bar's); when it is higher than its room it scrolls inside, with a soft fade.
+ */
 @Composable
 fun FireWildfireSuggestions(
     items: List<WildfireSuggestion>,
@@ -561,8 +570,10 @@ fun FireWildfireSuggestions(
     animate: Boolean = true,
     rowModifier: (Int) -> Modifier = { Modifier },
 ) {
+    val scroll = rememberScrollState()
     Column(
-        modifier.width(1028.dp).fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp),
+        modifier.fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp)
+            .fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items.forEachIndexed { i, it ->
@@ -572,15 +583,15 @@ fun FireWildfireSuggestions(
                 rowModifier(i).fillMaxWidth().height(52.dp)
                     .fireFocus(on, FireFocusKind.Dense, 14.dp, pal, animate)
                     .clip(shape)
-                    .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
+                    .fireFocusFill(on, pal, shape, animate)
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val ic = when (it.kind) { "History" -> FireIcons.activity; "Bookmark" -> FireIcons.bookmark; else -> FireIcons.search }
-                FireIcon(ic, if (on) pal.onFocusAccent else pal.sub, size = 16.dp, stroke = 2.2f)
-                BasicText(it.text, Modifier.weight(1f), style = fireText(15.sp, if (on) pal.onFocus else pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(it.kind, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1)
+                FireIcon(ic, fireInk(on, pal.onFocusAccent, pal.sub, animate), size = 16.dp, stroke = 2.2f)
+                BasicText(it.text, Modifier.weight(1f), style = fireText(15.sp, fireInk(on, pal.onFocus, pal.text, animate)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.kind, style = fireText(12.sp, fireInk(on, pal.onFocusSub, pal.sub, animate)), maxLines = 1)
             }
         }
     }
