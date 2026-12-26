@@ -500,6 +500,16 @@ private fun StartPage(a: MainActivity) {
     val compact = LocalCompact.current
     val first = remember { FocusRequester() }
     LaunchedEffect(a.browser.current, a.overlay, a.dialog) { if (a.overlay == Overlay.NONE && a.dialog == null && !a.touring) first.tryFocus() }
+    // after the tour the first bookmark has the focus, as on every start page: once its card has left the screen
+    var toured by remember { mutableStateOf(false) }
+    LaunchedEffect(a.touring) {
+        if (a.touring) { toured = true; return@LaunchedEffect }
+        if (!toured) return@LaunchedEffect
+        toured = false
+        first.tryFocus()
+        delay(160)
+        if (a.overlay == Overlay.NONE && a.dialog == null && !a.touring) first.tryFocus()
+    }
     StartPageView(
         bookmarks = a.prefs.bookmarks,
         private = a.browser.tab?.private == true,
