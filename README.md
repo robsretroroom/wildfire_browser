@@ -4,7 +4,7 @@ A controller-first web browser for Android handhelds, in [Hearth](https://github
 
 Wildfire runs on Firefox's engine (GeckoView) and comes with uBlock Origin built in. Every part of it works with the controller: the D-pad jumps from link to link, the left stick moves a cursor, the right stick scrolls. Touch works too.
 
-Wildfire is in beta and has not been tested on a device yet. Please report what works and what does not.
+Wildfire is in beta. Please report what works and what does not.
 
 ## Buttons
 
@@ -27,7 +27,7 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 
 If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Hearth). Holding A on an item does what a long press does.
 
-A video in full screen: A pauses, the D-pad seeks and changes the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
+A video in full screen: A plays and pauses (with the cursor showing: clicks), left and right seek, up and down change the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
 
 ## Match Hearth
 

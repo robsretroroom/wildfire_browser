@@ -2,7 +2,28 @@
 
 ## 0.3.0
 
+"Firelight": the look Wildfire shares with Hearth, Cauldron, Ember and Skewer.
+
 Wildfire now needs Android 12 or newer. On Android 8 to 11 it stays on 0.2.0.
+
+- Every screen is redrawn: warm light, smoked glass, a cream glow on what is selected, and small embers that show what is on or done. In Dark, Light and AMOLED, and the accent colour now colours all of it. A new logo and app icon.
+- Settings start with cards, one for each page: Privacy, Sites, Hearth, Look and sound, Controls, System. L1 and R1 go from page to page, and a panel explains the selected setting.
+- Bookmarks, History and Downloads are windows over the page. A running download has Stop, which really ends it, and "Clear all" leaves running ones alone.
+- Typing an address happens in the address bar itself, with the suggestions under it.
+- The quick menu slides in and can be pulled shut with a finger.
+- Firelight's sounds replace the old ones, with a "Sound volume" setting. While Hearth is installed, Wildfire follows Hearth's volume.
+- Homepage: choose what a new tab opens. Private tabs always open Wildfire's start page.
+- Button hints: always, on web pages only while the cursor moves, or off.
+- The setup, the splash and the tour are redone. Start skips the tour.
+- After Wildfire closed by itself, it offers to copy the details and to report them on GitHub. Nothing is sent by itself.
+- Android's "Remove animations" turns Wildfire's animations off too.
+
+Fixed:
+
+- A video in full screen: A plays and pauses, left and right seek, up and down change the volume. Before, A could press the full-screen button again and leave it. With the cursor showing, A clicks.
+- The bars no longer hide and come back over and over while a page is scrolled.
+- The focus no longer runs on by itself after a keyboard opened while the D-pad was held.
+- Left and right change the sliders in the quick menu with a controller.
 
 ## 0.2.0
 

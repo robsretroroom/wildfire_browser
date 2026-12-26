@@ -58,6 +58,9 @@ private const val PHONE = "w466dp-h1010dp-port-hdpi"
 
 /** The Retroid Pocket G2 in Wildfire's own units, and what Ember leaves above itself there. */
 private const val G2 = "w830dp-h467dp-land-xhdpi"
+
+/** A 4:3 handheld in the app's own units: as high as the G2, so narrow enough for the compact layout, but with a controller. */
+private const val SQUARE = "w622dp-h467dp-land-xhdpi"
 private val G2_ROOM = 240.dp
 
 /** The accent of the real pictures: the same one Hearth's are drawn with, so the two apps can be compared. */
@@ -276,12 +279,12 @@ class FirelightShotsTest {
      * [mode] is the theme; [phone] an upright phone used by touch (the test needs @Config(qualifiers = PHONE) too).
      * [focus] gives an item the real focus before the picture is taken.
      */
-    private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, focus: () -> Unit = {}, content: @Composable () -> Unit) {
+    private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, square: Boolean = false, focus: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
             val look = Look(palette(mode, ORANGE), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
-                LocalCompact provides phone, LocalController provides !phone,
+                LocalCompact provides (phone || square), LocalController provides !phone,
             ) {
                 ProvideFire { FireBackdrop(LocalFire.current) { content() } }
             }
@@ -1072,6 +1075,42 @@ class FirelightShotsTest {
         // the top of the page always has them
         org.junit.Assert.assertEquals(false, s.scrolled(0, 3000))
     }
+
+    // Every moved screen once in AMOLED, and once on a 4:3 handheld.
+    @Test @Config(qualifiers = G2) fun realBrowseAmoled() = realScreen("real_browse_amoled", ThemeMode.AMOLED) { Browsing() }
+    @Test @Config(qualifiers = SQUARE) fun realBrowseSquare() = realScreen("real_browse_43", square = true) { Browsing() }
+    @Test @Config(qualifiers = G2) fun realNewtabAmoled() = realScreen("real_newtab_amoled", ThemeMode.AMOLED) { NewTab() }
+    @Test @Config(qualifiers = SQUARE) fun realNewtabSquare() = realScreen("real_newtab_43", square = true) { NewTab() }
+    @Test @Config(qualifiers = G2) fun realTabsAmoled() = realScreen("real_tabs_amoled", ThemeMode.AMOLED, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test @Config(qualifiers = SQUARE) fun realTabsSquare() = realScreen("real_tabs_43", square = true, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test @Config(qualifiers = G2) fun realFindAmoled() = realScreen("real_find_amoled", ThemeMode.AMOLED) { Find() }
+    @Test @Config(qualifiers = SQUARE) fun realFindSquare() = realScreen("real_find_43", square = true) { Find() }
+    @Test @Config(qualifiers = G2) fun realAddressAmoled() = realScreen("real_address_amoled", ThemeMode.AMOLED, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+    @Test @Config(qualifiers = SQUARE) fun realAddressSquare() = realScreen("real_address_43", square = true, focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+    @Test @Config(qualifiers = G2) fun realBookmarksAmoled() = realScreen("real_bookmarks_amoled", ThemeMode.AMOLED) { BookmarkWindow() }
+    @Test @Config(qualifiers = SQUARE) fun realBookmarksSquare() = realScreen("real_bookmarks_43", square = true) { BookmarkWindow() }
+    @Test @Config(qualifiers = G2) fun realDownloadsAmoled() = realScreen("real_downloads_amoled", ThemeMode.AMOLED) { DownloadWindow() }
+    @Test @Config(qualifiers = SQUARE) fun realDownloadsSquare() = realScreen("real_downloads_43", square = true) { DownloadWindow() }
+    @Test @Config(qualifiers = G2) fun realQamAmoled() = realScreen("real_qam_amoled", ThemeMode.AMOLED, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = SQUARE) fun realQamSquare() = realScreen("real_qam_43", square = true, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun realDialogAmoled() = realScreen("real_dialog_amoled", ThemeMode.AMOLED) { Question() }
+    @Test @Config(qualifiers = SQUARE) fun realDialogSquare() = realScreen("real_dialog_43", square = true) { Question() }
+    @Test @Config(qualifiers = G2) fun realPickAmoled() = realScreen("real_pick_amoled", ThemeMode.AMOLED) { Choices() }
+    @Test @Config(qualifiers = SQUARE) fun realPickSquare() = realScreen("real_pick_43", square = true) { Choices() }
+    @Test @Config(qualifiers = G2) fun realSettingsAmoled() = realScreen("real_settings_amoled", ThemeMode.AMOLED) { AppSettings(null) }
+    @Test @Config(qualifiers = SQUARE) fun realSettingsSquare() = realScreen("real_settings_43", square = true) { AppSettings(null) }
+    @Test @Config(qualifiers = G2) fun realSetLookAmoled() = realScreen("real_set_look_amoled", ThemeMode.AMOLED) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = SQUARE) fun realSetLookSquare() = realScreen("real_set_look_43", square = true) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realLicencesAmoled() = realScreen("real_licences_amoled", ThemeMode.AMOLED) { Licences() }
+    @Test @Config(qualifiers = SQUARE) fun realLicencesSquare() = realScreen("real_licences_43", square = true) { Licences() }
+    @Test @Config(qualifiers = G2) fun realCrashAmoled() = realScreen("real_crash_amoled", ThemeMode.AMOLED) { CrashView(true, Modifier, {}, {}) {} }
+    @Test @Config(qualifiers = SQUARE) fun realCrashSquare() = realScreen("real_crash_43", square = true) { CrashView(true, Modifier, {}, {}) {} }
+    @Test @Config(qualifiers = G2) fun realSetupAmoled() = realScreen("real_setup_amoled", ThemeMode.AMOLED) { AppSetup(3) }
+    @Test @Config(qualifiers = SQUARE) fun realSetupSquare() = realScreen("real_setup_43", square = true) { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun realSplashAmoled() = realScreen("real_splash_amoled", ThemeMode.AMOLED) { SplashView(75f) }
+    @Test @Config(qualifiers = SQUARE) fun realSplashSquare() = realScreen("real_splash_43", square = true) { SplashView(75f) }
+    @Test @Config(qualifiers = G2) fun realTourAmoled() = realScreen("real_tour_amoled", ThemeMode.AMOLED, focus = { next(2) }) { Touring() }
+    @Test @Config(qualifiers = SQUARE) fun realTourSquare() = realScreen("real_tour_43", square = true, focus = { next(2) }) { Touring() }
 
     /** The licences: 640 wide, the text scrolls. */
     @Composable

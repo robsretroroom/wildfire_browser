@@ -4,7 +4,7 @@ plugins {
 }
 
 // The name of the update. Empty while Wildfire is in beta; it joins Hearth, Cauldron and Ember's names later.
-val updateName = "Kindling"
+val updateName = "Firelight"
 
 // Firefox's engine. A new Firefox comes out every four weeks: raising this number is the whole update.
 val geckoviewVersion = "162.0.20261214154921"
@@ -25,8 +25,8 @@ android {
         applicationId = "app.hearth.wildfire"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "11").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.2.0"
+        versionCode = (System.getenv("VERSION_CODE") ?: "12").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc1"
         if (firelight) {
             applicationIdSuffix = ".firelight"
             versionName = "0.2.9.9"
