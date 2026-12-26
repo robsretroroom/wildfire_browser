@@ -208,7 +208,7 @@ fun BrowserScreen(a: MainActivity) {
                         }
                         // the page view may only hold Android's focus while a page is what the controller works on: on the start
                         // page, in the setup, the tour, a panel or a dialog it would swallow the D-pad
-                        val pageOwns = tab != null && !tab.isStart && a.overlay == Overlay.NONE && a.dialog == null && !a.setup && !a.splash && !a.touring
+                        val pageOwns = tab != null && !tab.isStart && a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.setup && !a.splash && !a.touring
                         if (v.isFocusable != pageOwns) {
                             v.isFocusable = pageOwns
                             v.isFocusableInTouchMode = pageOwns
@@ -239,7 +239,7 @@ fun BrowserScreen(a: MainActivity) {
         }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
-        if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
+        if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
             val d = LocalDensity.current
             Box(Modifier.offset(with(d) { (a.pageLeft + a.cursorX).toDp() } - 5.dp, with(d) { (a.pageTop + a.cursorY).toDp() } - 3.dp)) {
                 SvgIcon(Icons.cursor, size = 26.dp, color = Color.White, stroke = 1.2f, filled = true)
@@ -249,10 +249,11 @@ fun BrowserScreen(a: MainActivity) {
 
         when (a.overlay) {
             Overlay.TABS -> TabsPanel(a)
-            Overlay.MENU -> QuickMenu(a)
             Overlay.SETTINGS -> SettingsScreen(a)
-            Overlay.NONE -> {}
+            Overlay.MENU, Overlay.NONE -> {}
         }
+        // also while it still slides out
+        if (a.menuUp) QuickMenu(a)
         if (a.setup) SetupScreen(a)
         spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
         // the hint bar under a dialog: the page's, or the one of Settings, which History can open over too
@@ -505,7 +506,7 @@ private fun StartPage(a: MainActivity) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val compact = LocalCompact.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(a.browser.current, a.overlay, a.dialog) { if (a.overlay == Overlay.NONE && a.dialog == null && !a.touring) first.tryFocus() }
+    LaunchedEffect(a.browser.current, a.overlay, a.menuUp, a.dialog) { if (a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.touring) first.tryFocus() }
     // after the tour the first bookmark has the focus, as on every start page: once its card has left the screen
     var toured by remember { mutableStateOf(false) }
     LaunchedEffect(a.touring) {

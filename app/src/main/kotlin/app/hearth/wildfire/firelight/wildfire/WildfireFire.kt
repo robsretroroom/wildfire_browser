@@ -558,6 +558,32 @@ fun FireWildfireList(
 }
 
 /**
+ * The solid panel of the quick menu, from the right or, as a [sheet], from below: opaque, as it lies over web pages. The thin edge
+ * runs round it, as in Hearth's; only the side against the screen's edge gets none.
+ */
+fun Modifier.fireWildfirePanel(pal: FirePal, sheet: Boolean): Modifier = this
+    .clip(if (sheet) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp))
+    .background(pal.solid)
+    .drawBehind {
+        val w = 1.dp.toPx()
+        val h = w / 2
+        val d = (22.dp.toPx() - h) * 2
+        val edge = androidx.compose.ui.graphics.Path()
+        if (sheet) {
+            edge.moveTo(h, size.height)
+            edge.arcTo(androidx.compose.ui.geometry.Rect(h, h, h + d, h + d), 180f, 90f, false)
+            edge.arcTo(androidx.compose.ui.geometry.Rect(size.width - h - d, h, size.width - h, h + d), 270f, 90f, false)
+            edge.lineTo(size.width - h, size.height)
+        } else {
+            edge.moveTo(size.width, h)
+            edge.arcTo(androidx.compose.ui.geometry.Rect(h, h, h + d, h + d), 270f, -90f, false)
+            edge.arcTo(androidx.compose.ui.geometry.Rect(h, size.height - h - d, h + d, size.height - h), 180f, -90f, false)
+            edge.lineTo(size.width, size.height - h)
+        }
+        drawPath(edge, pal.line, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+    }
+
+/**
  * One row of Wildfire's list windows (Bookmarks, History, Downloads), after the rows of the boards: its picture, its name and the
  * line under it. A download has an [ember] at the end (lit: done, a coal: failed) and, while it runs, the loading line: filled as
  * far as it is ([progress], 0 to 1), or moving while the size is not known (-1). A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].

@@ -645,6 +645,67 @@ class FirelightShotsTest {
         }
     }
 
+    /** The quick menu over a page, [gone] from 0 (it stands) to 1 (it is gone). */
+    @Composable
+    private fun Menu(tab: QamTab, sub: String, hints: List<Pair<String, String>>, gone: Float, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+        val slide = remember { FireQuickSlide().apply { if (gone == 0f) show() else away = gone } }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Top()
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+                Bottom(listOf("A" to "Open", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+            }
+            QuickPanel(slide, tab, tab.label, sub, true, hints, remember { QamTab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }, Modifier, {}, {}, {}, { FireStatus("16:48", 82, LocalFire.current) }, rows)
+        }
+    }
+
+    @Composable
+    private fun MenuPage(gone: Float = 0f) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("A" to "Select", "B" to "Back"), gone) {
+        QRow("Wildfire settings", icon = Icons.settings, chevron = true) {}
+        QRow("Back", icon = Icons.back) {}
+        QRow("Reload", icon = Icons.reload) {}
+        QRow("Save to bookmarks", icon = Icons.bookmark) {}
+        QRow("Find in page", "Or hold X on the page", icon = Icons.find) {}
+        QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) {}
+        ZoomRow(1f, true) {}
+        QRow("Translate page", "On this device, nothing is sent anywhere", "Portuguese", Icons.translate) {}
+        QRow("Desktop site", "Remembered for en.wikipedia.org", "On", Icons.desktop, ember = true) {}
+        QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
+    }
+
+    @Composable
+    private fun MenuQuick() = Menu(QamTab.QUICK, "Opened from Wildfire", listOf("A" to "Change", "B" to "Back"), 0f) {
+        SliderRow(Icons.sun, "Brightness", 50, null, {}) {}
+        SliderRow(Icons.volume, "Volume", 30, null, {}) {}
+        val row = @Composable { a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { a(Modifier.weight(1f)); b(Modifier.weight(1f)) }
+        }
+        row({ Tile(Icons.wifi, "Wi-Fi", "Connected", true, it) {} }, { Tile(Icons.bluetooth, "Bluetooth", "Off", false, it) {} })
+        row({ Tile(Icons.moon, "Do not disturb", "Off", false, it) {} }, { Tile(Icons.rotate, "Rotation", "Auto", false, it) {} })
+        row({ Tile(Icons.theme, "Theme", "From Hearth", true, it) {} }, { Tile(Icons.eye, "Keep awake", "Off", false, it) {} })
+        BatteryCard(82, "On battery")
+        QRow("Android settings", icon = Icons.phone, chevron = true) {}
+    }
+
+    @Composable
+    private fun MenuNotes() = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
+        val now = remember { System.currentTimeMillis() }
+        listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
+            NotifRow(NItem(app, "none.$app", app, title, text, now, false, null, true), null, {}) {}
+        }
+        HButton({}, Modifier.fillMaxWidth().height(44.dp), label = "Clear all")
+    }
+
+    /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
+    @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Wildfire settings") }) { MenuPage() }
+    @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
+    @Test @Config(qualifiers = G2) fun realQamQuick() = realScreen("real_qam_quick", focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun realQamNotifications() = realScreen("real_qam_notifications", focus = { focusOn("Max") }) { MenuNotes() }
+    @Test @Config(qualifiers = G2) fun realQamLight() = realScreen("real_qam_light", ThemeMode.LIGHT, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = PHONE) fun realQamPhone() = realScreen("real_qam_phone", phone = true) { MenuPage() }
+
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }
     @Test @Config(qualifiers = PHONE) fun realBrowsePhone() = realScreen("real_browse_phone", phone = true) { Browsing() }

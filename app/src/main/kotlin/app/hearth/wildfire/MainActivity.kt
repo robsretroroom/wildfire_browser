@@ -65,7 +65,17 @@ class MainActivity : ComponentActivity(), Browser.Events {
     lateinit var browser: Browser
 
     var look by mutableStateOf(Look(palette(ThemeMode.DARK, 0), false))
-    var overlay by mutableStateOf(Overlay.NONE)
+    private var panel by mutableStateOf(Overlay.NONE)
+    /** The panel over the page. Set to anything else, the quick menu goes at once; only [close] lets it slide out. */
+    var overlay: Overlay
+        get() = panel
+        set(v) { if (panel == Overlay.MENU && v != Overlay.MENU) qamSlide.shut(); panel = v }
+    /** Where the quick menu is on its way in and out (the kit's movement). */
+    val qamSlide = app.hearth.wildfire.firelight.FireQuickSlide()
+    /** The quick menu is on screen, also while it still slides out: until then the focus does not go back. */
+    val menuUp: Boolean get() = panel == Overlay.MENU || !qamSlide.closed
+    /** It is on its way: no button does anything, only Select or B turns it around. */
+    val menuMoving: Boolean get() = menuUp && !(panel == Overlay.MENU && qamSlide.fullyOpen)
     private var dialogState by mutableStateOf<Dlg?>(null)
     /** What had the focus when a dialog opened: it gets it back when the dialog closes, as in Hearth. */
     private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
@@ -348,9 +358,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun close() {
         Sounds.back()
         sliderCancel = null
-        overlay = Overlay.NONE
+        panel = Overlay.NONE
         removeFocused = null
     }
+
+    /** For an entry of the quick menu that leads to another screen: the menu is gone at once. */
+    fun leaveMenu() { close(); qamSlide.shut() }
+
+    /** Select or B while the quick menu is on its way: it goes back to where it came from. */
+    private fun turnMenu() { if (panel == Overlay.MENU) close() else panel = Overlay.MENU }
 
     fun settingsBack() {
         if (compact && settingsDetail) { Sounds.back(); settingsDetail = false } else close()
@@ -845,7 +861,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     // ---- the controller ----
 
     /** Whether the page is on screen and takes the buttons: nothing open over it and not the start page. */
-    private val onPage get() = overlay == Overlay.NONE && dialog == null && !touring && !setup && !splash && browser.tab?.isStart == false
+    private val onPage get() = overlay == Overlay.NONE && !menuUp && dialog == null && !touring && !setup && !splash && browser.tab?.isStart == false
 
     /** The page has the whole controller (web games). */
     private fun padActive(): Boolean {
@@ -880,6 +896,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         sliderCancel?.let { it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
         if (setup) { setupBack?.invoke(); return true }
+        if (menuMoving) { turnMenu(); return true }
         when (overlay) {
             Overlay.MENU -> { if (!qamInRail && controller) { qamRail?.invoke(); qamInRail = true } else close(); return true }
             Overlay.SETTINGS -> { settingsBack(); return true }
@@ -1019,6 +1036,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (splash) { if (first) endSplash(); return true }
         if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
         if (first && !isDpad) barsHidden = false
+
+        if (menuMoving && dialog == null && !touring && !setup) {
+            if (first && (code == KeyEvent.KEYCODE_BUTTON_SELECT || code == back)) turnMenu()
+            return true
+        }
 
         // web games: everything goes to the page, Select held for a second takes the controller back
         if (padActive()) {
@@ -1376,6 +1398,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             hatNext = now + if (now - hatDownAt > 1500) 55 else 110
         }
 
+        // the sticks wait too while the quick menu is on its way
+        if (menuMoving && dialog == null) return
         if (!onPage || findOpen) {
             // in panels and on the start page the left stick moves the focus, like the D-pad
             stickNavigate(now)
