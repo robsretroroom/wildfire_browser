@@ -63,6 +63,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -186,6 +190,21 @@ fun BrowserScreen(a: MainActivity) {
         // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
         val barAway = full || hidden || (keyboardOpen && (addressing || !touchPhone))
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
+        // "With the cursor": on a web page the hints lie over its lower edge, so nothing moves when they come and go
+        val hintsOver = hintBar && a.prefs.hintMode == HINTS_CURSOR && tab != null && !tab.isStart
+        val hints = @Composable {
+            val loading = tab?.loading == true
+            val own = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
+            // a dialog ends above the bar and has its own hints
+            else if (a.dialogHints != null) a.dialogHints.orEmpty()
+            // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
+            else if (a.findOpen) findHints
+            else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
+                "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
+                "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
+            )
+            BrowseBar(own, private = tab?.private == true)
+        }
         Column(Modifier.fillMaxSize()) {
             if (!full) {
                 if (compact) PhoneStatus()
@@ -222,21 +241,12 @@ fun BrowserScreen(a: MainActivity) {
             }
             if (!barAway) {
                 if (touchPhone) TouchBar(a, tab)
-                else if (hintBar) {
-                    val loading = tab?.loading == true
-                    val hints = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
-                    // a dialog ends above the bar and has its own hints
-                    else if (a.dialogHints != null) a.dialogHints.orEmpty()
-                    // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
-                    else if (a.findOpen) findHints
-                    else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
-                        "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
-                        "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
-                    )
-                    BrowseBar(hints, private = tab?.private == true)
-                }
+                else if (hintBar && !hintsOver) hints()
             }
         }
+
+        // a dialog, the find bar, typing an address and the tour need their hints: there they are up without the cursor
+        if (hintsOver) HintsOver(a, a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter), hints)
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
         if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
@@ -431,6 +441,16 @@ fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
     FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = true, item = { HintOf(it) }) {
         if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** The hints over the lower edge of a web page ([HINTS_CURSOR]), sliding in from below while [up]. Solid: a page lies behind them. */
+@Composable
+internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: @Composable () -> Unit) {
+    val away by animateFloatAsState(if (up) 0f else 1f, tween(if (LocalAnim.current) 180 else 0), label = "hints")
+    val height = with(LocalDensity.current) { FireSpec.BAR.toPx() }
+    SideEffect { a.hintsOver = if (up) height else 0f }
+    DisposableEffect(Unit) { onDispose { a.hintsOver = 0f } }
+    if (away < 1f) Box(modifier.offset { IntOffset(0, (height * away).roundToInt()) }.background(LocalFire.current.bg)) { hints() }
 }
 
 /** What FireBottomBar leaves at its end when it has no hints, as on a phone: two gaps of 10 round its spacer. */

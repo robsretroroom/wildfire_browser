@@ -270,7 +270,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
     fun restore() {
         val saved = prefs.openTabs.lines().filter { it.isNotBlank() }
         saved.forEach { open(it, private = false, show = false) }
-        if (tabs.isEmpty()) open("", private = false, show = false)
+        if (tabs.isEmpty()) open(prefs.homepage, private = false, show = false)
         current = prefs.currentTab.coerceIn(0, tabs.lastIndex)
     }
 
@@ -309,7 +309,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         tabs.removeAt(i)
         t.session.close()
         if (current > i) current--
-        if (tabs.isEmpty()) open("", private = false) else current = current.coerceIn(0, tabs.lastIndex)
+        if (tabs.isEmpty()) open(prefs.homepage, private = false) else current = current.coerceIn(0, tabs.lastIndex)
     }
 
     fun load(t: Tab, typed: String) {

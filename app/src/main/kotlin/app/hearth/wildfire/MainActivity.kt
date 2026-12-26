@@ -51,6 +51,9 @@ import kotlin.math.sign
 
 enum class Overlay { NONE, TABS, MENU, SETTINGS }
 
+/** How long the hints stay after the cursor stopped, in milliseconds ([HINTS_CURSOR]). */
+private const val HINTS_STAY = 2000L
+
 /**
  * Wildfire's one screen. The page fills it; the tab panel, quick menu and settings open over it, and dialogs over those.
  *
@@ -165,6 +168,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var controller by mutableStateOf(true)
     private var pressing = false
     private var cursorIdleSince = 0L
+    /** With [HINTS_CURSOR]: the cursor moves, or moved a moment ago, or is on the hints themselves, so they show over the page. */
+    var hintsUp by mutableStateOf(false)
+    /** How high the hints are that lie over the page right now, in pixels; 0 while there are none. */
+    var hintsOver = 0f
     private var touchDown = 0L
 
     // what the sticks and held buttons are doing right now
@@ -443,7 +450,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     fun newTab(private: Boolean) {
         captureThumb()
-        browser.open("", private)
+        browser.open(if (private) "" else prefs.homepage, private)
         overlay = Overlay.NONE
         dialog = null
     }
@@ -1491,7 +1498,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             stickNavigate(now)
             return
         }
-        if (padActive()) return
+        if (padActive()) { hintsUp = false; return }
         val t = browser.tab ?: return
         if (v == null) return
 
@@ -1526,6 +1533,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             cursorVisible = false
         }
 
+        hintsUp = cursorVisible && (now - cursorIdleSince < HINTS_STAY || onHints(v))
+
         // scrolling: right stick, further tilt scrolls faster
         if (rx != 0f || ry != 0f) {
             val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f
@@ -1533,7 +1542,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
     }
 
-    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height
+    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height && !onHints(v)
+
+    /** On the hints that lie over the page: a press there is theirs, not the page's. */
+    private fun onHints(v: GeckoView) = hintsOver > 0f && cursorY >= v.height - hintsOver
 
     /**
      * Right stick: turns like a mouse wheel over the cursor (or the middle of the page), so a pop-up or box with its own scrolling

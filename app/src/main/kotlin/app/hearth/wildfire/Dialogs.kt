@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
 
 /** What opens over everything else, as Hearth's dialogs. B or a touch beside it closes it. */
 sealed class Dlg {
-    class Pick(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : Dlg()
+    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val onPick: (Int) -> Unit) : Dlg()
     class Confirm(
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
         val onNo: () -> Unit = {}, val onYes: () -> Unit,
@@ -187,7 +187,7 @@ private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit
 }
 
 /** One line of a list to choose from. A [heading] only names the ones after it. */
-class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true, val heading: Boolean = false)
+class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true, val heading: Boolean = false, val sub: String? = null)
 
 /** A list to choose one from: the kit's rows, a lit ember on the current choice. The focus starts there, or on the first one. */
 @Composable
@@ -221,7 +221,7 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
                         val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
                         FireRow(
                             o.label, fire, item.focused, placed.then(if (o.enabled) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
-                            ember = if (o.chosen) true else null, animate = anim,
+                            sub = o.sub, ember = if (o.chosen) true else null, animate = anim,
                         )
                     }
                 }
@@ -232,7 +232,7 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
 
 @Composable
 private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
-    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
+    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
 
 /**
  * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out:

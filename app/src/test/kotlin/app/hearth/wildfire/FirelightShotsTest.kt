@@ -821,7 +821,7 @@ class FirelightShotsTest {
         rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
         rule.runOnIdle { a.turnSettings(-1) }; starts("Version")
         rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
-        rule.runOnIdle { a.turnSettings(1) }; starts("Default browser")
+        rule.runOnIdle { a.turnSettings(1) }; starts("Homepage")
         rule.runOnIdle { a.settingsBack() }; starts("Links, text size, zoom")
         org.junit.Assert.assertFalse(a.settingsDetail)
     }
@@ -969,7 +969,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun settingsShowTheirChange() = withSettings({ SettingsScreen(it, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) } }) { a ->
         for ((page, row) in listOf(
             SettingsPages.PRIVACY to "Clear data on exit", SettingsPages.SITES to "Picture-in-picture", SettingsPages.HEARTH to "Match Hearth",
-            SettingsPages.LOOK to "AMOLED", SettingsPages.LOOK to "Button hints", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line",
+            SettingsPages.LOOK to "AMOLED", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line",
         )) {
             rule.runOnIdle { a.settingsPage = page }
             pressShows(row)
@@ -980,6 +980,17 @@ class FirelightShotsTest {
         val before = picture()
         rule.runOnIdle { (a.dialog as Dlg.Pick).onPick(2) }
         org.junit.Assert.assertNotEquals("Cursor speed", before, picture())
+        fun shows(page: Int, row: String, value: String) {
+            rule.runOnIdle { a.settingsPage = page }
+            focusOn(row)
+            rule.onNode(hasText(row) and hasText(value) and hasClickAction()).assertExists("$row does not show $value")
+        }
+        shows(SettingsPages.LOOK, "Button hints", "Always")
+        rule.runOnIdle { a.prefs.hintMode = HINTS_CURSOR }
+        shows(SettingsPages.LOOK, "Button hints", hintNames[HINTS_CURSOR])
+        shows(SettingsPages.SITES, "Homepage", "Start page")
+        rule.runOnIdle { a.prefs.homepage = "https://en.wikipedia.org/wiki/Main_Page" }
+        shows(SettingsPages.SITES, "Homepage", "en.wikipedia.org")
     }
 
     /** The same in every step of the setup. */
@@ -1001,6 +1012,31 @@ class FirelightShotsTest {
         val before = picture()
         rule.runOnIdle { a.prefs.adBlock = !a.prefs.adBlock }
         org.junit.Assert.assertNotEquals("the summary", before, picture())
+    }
+
+    /** Who had the hints off before there were three choices keeps them off. */
+    @Test fun hintsStayOff() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val saved = app.getSharedPreferences("wildfire", android.content.Context.MODE_PRIVATE)
+        saved.edit().clear().putBoolean("showHints", false).commit()
+        org.junit.Assert.assertEquals(HINTS_OFF, Prefs(app).hintMode)
+        saved.edit().clear().commit()
+        org.junit.Assert.assertEquals(0, Prefs(app).hintMode)
+    }
+
+    /** "With the cursor": the hints over the lower edge of the page. */
+    @Test @Config(qualifiers = G2) fun realBrowseCursor() = realScreen("real_browse_cursor") {
+        val a = remember { org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get() }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Top()
+                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+            }
+            HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints) }
+        }
+    }
+    @Test @Config(qualifiers = G2) fun realPickHints() = realScreen("real_pick_hints") {
+        Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}) {} }
     }
 
     /** The licences: 640 wide, the text scrolls. */

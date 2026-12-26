@@ -33,6 +33,11 @@ val layoutNames = listOf("Auto", "On", "Off")
 val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
 val cursorModeNames = listOf("Auto", "Always", "Off")
+/** When the button hints show: always, on web pages only while the cursor moves, or never. */
+val hintNames = listOf("Always", "With the cursor", "Off")
+val hintSubs = listOf(null, "Hidden on web pages until you move it", null)
+const val HINTS_CURSOR = 1
+const val HINTS_OFF = 2
 val protectionNames = listOf("Standard", "Strict")
 /** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
 val buttonLayoutNames = listOf("Standard: the button labeled A confirms", "Swapped: the button labeled B confirms")
@@ -50,7 +55,9 @@ class Prefs(ctx: Context) {
     var matchHearth by bool("matchHearth", false)
     var themeIndex by int("theme", 1)
     var accent by int("accent", 0)
-    var showHints by bool("showHints", true)
+    /** The button hints at the bottom ([hintNames]). Who had them off before there were three choices keeps them off. */
+    var hintMode by int("hintMode", if (p.getBoolean("showHints", true)) 0 else HINTS_OFF)
+    val showHints get() = hintMode != HINTS_OFF
     var animations by bool("animations", true)
     /** Hide the bars while scrolling down a page. */
     var hideBars by bool("hideBars", true)
@@ -88,6 +95,8 @@ class Prefs(ctx: Context) {
     var suggestions by bool("suggestions", false)
 
     // Sites
+    /** What a new normal tab opens; empty for Wildfire's start page. Private tabs always open the start page. */
+    var homepage by str("homepage", "")
     /** Offer to open links in the app that handles them, such as a video app. */
     var openInApps by bool("openInApps", true)
     /** A playing video goes on in a small window when leaving Wildfire. */

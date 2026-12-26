@@ -290,7 +290,11 @@ private fun SitesPage(a: MainActivity) {
     val desktop = s.hostSet(s.desktopHosts).sorted()
     val pad = s.hostSet(s.padHosts).sorted()
     Group("Links and videos")
-    Setting("Default browser", "Open links from other apps in Wildfire", opens = true, first = true) { a.askDefaultBrowser() }
+    Setting(
+        "Homepage", "For new tabs, and when no tab is open", "The page a new tab opens. Private tabs always open Wildfire's start page.",
+        if (s.homepage.isEmpty()) "Start page" else host(s.homepage).ifEmpty { s.homepage }, opens = true, first = true,
+    ) { a.pickHomepage() }
+    Setting("Default browser", "Open links from other apps in Wildfire", opens = true) { a.askDefaultBrowser() }
     Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
     Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
     Group("Pages")
@@ -360,7 +364,10 @@ private fun LookPage(a: MainActivity) {
     Setting("Hide bars while scrolling", "The page gets the whole screen", "Scrolling down gives the page the whole screen, scrolling up brings the bars back.", on = s.hideBars) {
         s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
     }
-    Setting("Button hints", "The row of buttons at the bottom", on = s.showHints) { s.showHints = !s.showHints; a.changed() }
+    Setting(
+        "Button hints", "The row of buttons at the bottom", "Shows what the buttons do. On web pages they can stay hidden until you move the cursor. Menus always show them.",
+        hintNames[s.hintMode.coerceIn(0, hintNames.lastIndex)], opens = true,
+    ) { a.dialog = Dlg.Pick("Button hints", hintNames, s.hintMode, hintSubs) { s.hintMode = it; a.changed() } }
     Group("Sound")
     Setting("Interface sounds", "The same sounds as Hearth", "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
     // Hearth's volume counts while Hearth is installed
@@ -447,6 +454,26 @@ private fun SystemPage(a: MainActivity, version: String) {
     Setting("Licences", "Free software under the GPL-3.0", "Wildfire is free software under the GPL-3.0.", opens = true) { a.dialog = Dlg.Licences }
     Setting("Source code", "On GitHub", "github.com/robsretroroom/wildfire_browser", opens = true, last = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
     SettingNote("Copyright \u00A9 2026 Paul Ghimboasa")
+}
+
+/** Wildfire's start page, the page that is open, or an address to type. */
+private fun MainActivity.pickHomepage() {
+    val s = prefs
+    val open = browser.tab?.takeIf { !it.private && !it.isStart }?.url
+    val own = s.homepage.isNotEmpty() && s.homepage != open
+    val options = listOfNotNull(
+        Triple("Wildfire's start page", "Your bookmarks") { s.homepage = ""; changed() },
+        open?.let { Triple("The open page", host(it).ifEmpty { it }) { s.homepage = it; changed() } },
+        Triple("Type an address", if (own) host(s.homepage).ifEmpty { s.homepage } else null) {
+            dialog = Dlg.TextEntry("Homepage", s.homepage) { typed ->
+                val url = toUrl(typed, s)
+                // words would be searched for: that is no page to start with
+                if (url.isEmpty() || url == s.searchUrl(typed.trim())) toast("That is not an address", ok = false) else { s.homepage = url; changed() }
+            }
+        },
+    )
+    val chosen = if (s.homepage.isEmpty()) 0 else if (own) options.lastIndex else 1
+    dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
 }
 
 /** Asks Android to make Wildfire the browser for links. */
