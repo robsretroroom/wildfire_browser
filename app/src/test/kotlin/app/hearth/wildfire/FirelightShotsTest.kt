@@ -652,10 +652,11 @@ class FirelightShotsTest {
     /** Android's start screen: Firelight's own background in each theme. */
     @Test fun startScreenFollowsTheTheme() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
-        for (mode in ThemeMode.entries) {
+        // the plain colours: the accent does not tint this window
+        for ((mode, fire) in listOf(ThemeMode.DARK to FireMode.Dark, ThemeMode.AMOLED to FireMode.Amoled, ThemeMode.LIGHT to FireMode.Light)) {
             val theme = app.resources.newTheme().apply { applyStyle(startTheme(palette(mode, 0)), true) }
             val at = theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
-            org.junit.Assert.assertEquals("$mode", palette(mode, 0).fire().bg.toArgb(), at.getColor(0, 1))
+            org.junit.Assert.assertEquals("$mode", firePal(fire).bg.toArgb(), at.getColor(0, 1))
             at.recycle()
         }
     }
