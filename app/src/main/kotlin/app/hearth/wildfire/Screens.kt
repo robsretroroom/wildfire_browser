@@ -355,7 +355,8 @@ fun BrowseTop(
 @Composable
 fun BrowseBar(hints: List<Pair<String, String>>) {
     FireBottomBar(LocalFire.current, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
-        Spacer(Modifier.weight(1f))
+        // the free room is this spacer's: the bar's own spacer after the hints is left a sliver, so they stand at the right
+        Spacer(Modifier.weight(1000f))
         FireHintsOf(hints)
     }
 }
