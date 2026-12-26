@@ -347,7 +347,7 @@ class FirelightShotsTest {
     @Test fun realTabs() = realScreen("real_tabs") { Tabs() }
 
     @Composable
-    private fun Tabs() {
+    private fun Tabs(privateStart: Boolean = false) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Top()
@@ -356,7 +356,7 @@ class FirelightShotsTest {
             }
             val compact = LocalCompact.current
             val faces = listOf(
-                TabFace("New tab", "Start page", null, isStart = true, private = false),
+                TabFace(if (privateStart) "Private tab" else "New tab", "Start page", null, isStart = true, private = privateStart),
                 TabFace("Super Metroid – Wikipedia", "en.wikipedia.org", null, isStart = false, private = false, url = "https://en.wikipedia.org/wiki/Super_Metroid"),
                 TabFace("Releases · hearth_frontend", "github.com", null, isStart = false, private = false, url = "https://github.com/robsretroroom/hearth_frontend/releases"),
                 TabFace("Retroid Pocket G2 setup", "reddit.com", null, isStart = false, private = false, url = "https://reddit.com/r/SBCGaming"),
@@ -441,6 +441,12 @@ class FirelightShotsTest {
 
     /** Tabs with the focus on the open tab's card: its title in the accent on the cream. */
     @Test fun realTabsFocus() = realScreen("real_tabs_focus", focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+
+    @Test fun realTabsFocusLight() = realScreen("real_tabs_focus_light", ThemeMode.LIGHT, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+
+    /** Tabs with the focus on a start tab and on a private start tab: the logo and the mask on the cream. */
+    @Test fun realTabsFocusStart() = realScreen("real_tabs_focus_start", focus = { focusOn("Start page") }) { Tabs() }
+    @Test fun realTabsFocusPrivate() = realScreen("real_tabs_focus_private", focus = { focusOn("Private tab") }) { Tabs(privateStart = true) }
 
     // Every moved screen in Light, and on an upright phone used by touch.
     @Test fun realBrowseLight() = realScreen("real_browse_light", ThemeMode.LIGHT) { Browsing() }

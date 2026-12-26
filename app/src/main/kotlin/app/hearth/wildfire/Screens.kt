@@ -31,6 +31,7 @@ import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireFocusFill
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.fireInk
+import app.hearth.wildfire.firelight.markOnFocus
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
 import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
@@ -765,18 +766,20 @@ fun TabCard(
             ) {
                 val p = LocalPal.current
                 // the current tab's title is in the accent, on the solid card and on the cream of focus
-                val mine = readable(p.accent, if (LocalItemFocused.current) fire.focusFill else fire.solid, p.text)
+                val onCard = LocalItemFocused.current
+                val mine = readable(p.accent, if (onCard) fire.focusFill else fire.solid, p.text)
                 Column(Modifier.padding(10.dp)) {
+                    // without a picture: a quiet area in the card's own ink, dark on the cream of focus, so it is seen there too
                     Box(
-                        Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(fire.text.copy(alpha = 0.06f)),
+                        Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(p.text.copy(alpha = if (onCard) 0.10f else 0.06f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         val thumb = face.thumb
                         when {
                             thumb != null -> Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             // the start page of a private tab shows the private mask, a normal one Wildfire's W ridge
-                            face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = PrivateViolet)
-                            face.isStart -> FireMark(FireApp.Wildfire, fire, 52.dp, label = null)
+                            face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = if (onCard) readable(PrivateViolet, fire.focusFill, p.text) else PrivateViolet)
+                            face.isStart -> FireMark(FireApp.Wildfire, if (onCard) fire.markOnFocus() else fire, 52.dp, label = null)
                             else -> T(face.title.take(1).uppercase(), size = 22, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
                         }
                     }
