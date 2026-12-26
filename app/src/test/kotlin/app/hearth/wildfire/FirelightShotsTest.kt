@@ -338,14 +338,17 @@ class FirelightShotsTest {
     /** New tab: Wildfire's start page (StartPageView) under the header with "Search or type an address". */
     @Test fun realNewTab() = realScreen("real_newtab") { NewTab() }
 
+    /** The same without a bookmark: no "A Open". */
+    @Test fun realNewTabEmpty() = realScreen("real_newtab_empty") { NewTab(emptyList()) }
+
     @Composable
-    private fun NewTab() {
+    private fun NewTab(marks: List<Bookmark> = this.marks) {
         Column(Modifier.fillMaxSize()) {
             Top(start = true)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 StartPageView(marks, private = false, compact = LocalCompact.current, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
             }
-            Bottom(listOf("A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), page = false)
+            Bottom(startHints(marks.isNotEmpty()), page = false)
         }
     }
 

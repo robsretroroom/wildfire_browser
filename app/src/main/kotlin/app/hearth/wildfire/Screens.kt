@@ -229,9 +229,7 @@ fun BrowserScreen(a: MainActivity) {
                     else if (a.listHints != null) a.listHints.orEmpty()
                     // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
                     else if (a.findOpen) findHints
-                    else if (tab == null || tab.isStart) listOf(
-                        "A" to "Open", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
-                    ) else listOf(
+                    else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
                         "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                         "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
                     )
@@ -412,6 +410,10 @@ fun BrowseTop(
         placeholder = if (isStart) "Search or type an address" else null,
     )
 }
+
+/** The hints of the start page. Without a bookmark there is nothing to open on it, so A has no hint. */
+fun startHints(bookmarks: Boolean): List<Pair<String, String>> =
+    (if (bookmarks) listOf("A" to "Open") else emptyList()) + listOf("X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
 
 /**
  * The hint bar over web pages: Firelight's bar with the band, the hints at the right. In a [private] tab the line
