@@ -29,7 +29,6 @@ val suggestUrls = listOf(
 val speedNames = listOf("Slow", "Normal", "Fast")
 /** How Wildfire is used: Auto follows the last input, as Hearth does. */
 val layoutNames = listOf("Auto", "On", "Off")
-val soundNames = listOf("Ember wood", "Hearth glow", "Chime")
 val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
 val cursorModeNames = listOf("Auto", "Always", "Off")
@@ -56,7 +55,8 @@ class Prefs(ctx: Context) {
 
     // Sound and vibration
     var sounds by bool("sounds", true)
-    var soundStyle by int("soundStyle", 0)
+    /** How loud Wildfire's own sounds are, 0 to 100. Hearth's value counts while Hearth is installed ([hearthVolume]). */
+    var soundVolume by int("soundVolume", 60)
     var haptics by bool("haptics", false)
     /** Ask sites for their dark design (prefers-color-scheme). */
     var darkSites by bool("darkSites", true)
@@ -120,6 +120,8 @@ class Prefs(ctx: Context) {
     /** The last look Hearth sent (see HearthLook.save) and its confirm button: "bottom", "right" or "". */
     var hearthLook by str("hearthLook", "")
     var hearthConfirm by str("hearthConfirm", "")
+    /** Hearth's "Sound volume", 0 to 100; -1 without Hearth, or with one that does not send it. */
+    var hearthVolume by int("hearthVolume", -1)
 
     /** The open normal tabs, one address per line, so they come back after a restart. Private tabs are never saved. */
     var openTabs by str("openTabs", "")

@@ -159,7 +159,7 @@ fun SetupSplash(a: MainActivity) {
         a.endSplash()
     }
     // the sounds follow the picture, as in Hearth's splash: a stone for each mountain, a crackle when the ember lights,
-    // the ignite as the fire opens, a crackle as the embers fly. Silent with UI sounds off.
+    // the ignite as the fire opens, a crackle as the embers fly. Silent with Interface sounds off.
     LaunchedEffect(Unit) {
         val marks = listOf<Pair<Float, () -> Unit>>(
             4f to { Sounds.stone() }, 12f to { Sounds.stone() }, 20f to { Sounds.stone() },

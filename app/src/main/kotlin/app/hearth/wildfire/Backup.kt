@@ -24,7 +24,7 @@ object Backup {
 
     /** Settings that belong to this install, not to a backup. */
     private val skip = setOf(
-        "openTabs", "currentTab", "downloads", "hearthLook", "hearthConfirm", "addonChecked", "setupStep", "bookmarks", "emptyFolders",
+        "openTabs", "currentTab", "downloads", "hearthLook", "hearthConfirm", "hearthVolume", "addonChecked", "setupStep", "bookmarks", "emptyFolders",
     )
 
     fun json(ctx: Context, prefs: Prefs): String {

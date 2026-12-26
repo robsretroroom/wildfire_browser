@@ -760,6 +760,67 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realType() = realScreen("real_type") { Typing("") }
     @Test @Config(qualifiers = G2) fun realTypePage() = realScreen("real_type_page") { Typing("What should this list be called? ".repeat(12)) }
 
+    /**
+     * Settings, drawn by Wildfire's own screen with the settings of a new install. The activity is never started: it only holds them.
+     * [page]: one of [SettingsPages], or null for the cards.
+     */
+    @Composable
+    private fun AppSettings(page: Int?, last: Int = 0, set: (Prefs) -> Unit = {}) {
+        val a = remember {
+            org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+                prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also(set)
+                settingsPage = page ?: last
+                settingsDetail = page != null
+                overlay = Overlay.SETTINGS
+            }
+        }
+        SettingsScreen(a, "0.3.0", { FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) }) { FireStatus("16:48", 82, LocalFire.current) }
+    }
+    @Test @Config(qualifiers = G2) fun realSettings() = realScreen("real_settings", focus = { focusOn("Privacy") }) { AppSettings(null) }
+    @Test fun realSettingsLight() = realScreen("real_settings_light", ThemeMode.LIGHT, focus = { focusOn("System") }) { AppSettings(null, SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetPrivacy() = realScreen("real_set_privacy") { AppSettings(SettingsPages.PRIVACY) }
+    @Test @Config(qualifiers = G2) fun realSetPrivacyRow() = realScreen("real_set_privacy_row", focus = { focusOn("Tracking protection") }) { AppSettings(SettingsPages.PRIVACY) }
+    @Test @Config(qualifiers = PHONE) fun realSetPrivacyPhone() = realScreen("real_set_privacy_phone", phone = true) { AppSettings(SettingsPages.PRIVACY) }
+    @Test @Config(qualifiers = G2) fun realSetSites() = realScreen("real_set_sites") { AppSettings(SettingsPages.SITES) }
+    @Test @Config(qualifiers = G2) fun realSetSitesSaved() = realScreen("real_set_sites_saved", focus = { focusOn("example.org") }) {
+        AppSettings(SettingsPages.SITES) { it.setDesktop("en.wikipedia.org", true); it.setPad("example.org", true) }
+    }
+    @Test @Config(qualifiers = G2) fun realSetHearth() = realScreen("real_set_hearth") { AppSettings(SettingsPages.HEARTH) }
+    @Test @Config(qualifiers = G2) fun realSetLook() = realScreen("real_set_look", focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) }
+    @Test fun realSetLookLight() = realScreen("real_set_look_light", ThemeMode.LIGHT) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 0 } }
+    @Test @Config(qualifiers = PHONE) fun realSetLookPhone() = realScreen("real_set_look_phone", phone = true) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realSetVolume() = realScreen("real_set_volume", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realSetVolumeHearth() = realScreen("real_set_volume_hearth", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) { it.hearthVolume = 40 } }
+    @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
+    @Test @Config(qualifiers = G2) fun realSetSystem() = realScreen("real_set_system") { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Source code") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSlider() = realScreen("real_slider") {
+        Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} }
+    }
+
+    /** L1 and R1 go round, B goes from a page to the cards; every page starts on its first row. */
+    @Test @Config(qualifiers = G2) fun settingsPagesGoRound() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+            prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+            overlay = Overlay.SETTINGS
+        }
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { SettingsScreen(a, "0.3.0") }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasText("Search engine, uBlock") and hasClickAction()).assertIsFocused()
+        fun starts(row: String) { rule.waitForIdle(); rule.onNode(hasText(row) and hasClickAction()).assertIsFocused() }
+        rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
+        rule.runOnIdle { a.turnSettings(-1) }; starts("Version")
+        rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
+        rule.runOnIdle { a.turnSettings(1) }; starts("Default browser")
+        rule.runOnIdle { a.settingsBack() }; starts("Links, text size, zoom")
+        org.junit.Assert.assertFalse(a.settingsDetail)
+    }
+
     /** The licences: 640 wide, the text scrolls. */
     @Composable
     private fun Licences() = Window { bar, hints ->

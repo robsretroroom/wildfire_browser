@@ -3,6 +3,8 @@ package app.hearth.wildfire
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import app.hearth.wildfire.firelight.FireSound
+import app.hearth.wildfire.firelight.FireSounds
 import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.PI
@@ -12,22 +14,28 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Short interface sounds. They are generated here as tiny tones, so the app ships no audio files, and played through
- * the system's interface-sound volume: silent mode and the volume keys apply as for any other app.
+ * Wildfire's sounds: Firelight's own ([FireSounds]) for everything you press, on the media volume and as loud as the "Sound volume"
+ * setting says. The setup's splash still has its old ones, made here as tiny tones, until it moves to Firelight too.
  */
 object Sounds {
     @Volatile var enabled = true
+        private set
     private var pool: SoundPool? = null
     private val ids = HashMap<String, Int>()
-    private var last = 0L
-
-    /** 0 = Ember wood (soft knocks with a faint crackle), 1 = Hearth glow (warm rounded tones), 2 = Chime (airy bell tones). */
-    @Volatile var style = 0
-
     private const val RATE = 44100
-    private fun key(style: Int, name: String) = "$style/$name"
+
+    /** How many sounds were asked for: [press] sees by it whether a press already made one. */
+    private var asked = 0
+    /** Until then a moving focus is silent: it jumps along with the page, menu or dialog a press opened. */
+    private var quietUntil = 0L
+
+    /** From 0 to 1. */
+    var volume: Float
+        get() = FireSounds.volume
+        set(v) { FireSounds.volume = v }
 
     fun init(ctx: Context) {
+        FireSounds.init(ctx)
         if (pool != null) return
         val sp = SoundPool.Builder()
             .setMaxStreams(3)
@@ -35,13 +43,20 @@ object Sounds {
             .build()
         runCatching {
             val dir = File(ctx.cacheDir, "sounds2").apply { mkdirs() }
-            for (st in 0..2) for (name in listOf("move", "select", "back", "crackle", "ignite")) {
-                val f = File(dir, "$st-$name.wav")
-                write(f, render(st, name))
-                ids[key(st, name)] = sp.load(f.path, 1)
+            for (name in listOf("move", "crackle", "ignite")) {
+                val f = File(dir, "0-$name.wav")
+                write(f, render(name))
+                ids[name] = sp.load(f.path, 1)
             }
         }
         pool = sp
+    }
+
+    /** On or off, and how loud: Hearth's "Sound volume" while Hearth is installed, else Wildfire's own. */
+    fun apply(prefs: Prefs) {
+        enabled = prefs.sounds
+        FireSounds.enabled = prefs.sounds
+        volume = (prefs.hearthVolume.takeIf { it >= 0 } ?: prefs.soundVolume) / 100f
     }
 
     // ---- synthesis: small building blocks, mixed into one short mono clip ----
@@ -91,20 +106,6 @@ object Sounds {
         return norm(lp(x, 2200.0), gain)
     }
 
-    /** An airy bell: a clean tone with two inharmonic partials that fade faster, and a soft tail. */
-    private fun chime(f: Double, ms: Int, gain: Double, dec: Double): FloatArray {
-        val n = RATE * ms / 1000
-        val x = FloatArray(n)
-        for (i in 0 until n) {
-            val t = i.toDouble() / RATE
-            val v = sin(2 * PI * f * t) + 0.35 * sin(2 * PI * f * 2.76 * t) * exp(-t * dec) + 0.15 * sin(2 * PI * f * 5.4 * t) * exp(-t * dec * 2)
-            x[i] = (v * exp(-t * dec * 0.6)).toFloat()
-        }
-        val k = (0.004 * RATE).toInt().coerceAtLeast(1)
-        for (i in 0 until k.coerceAtMost(n)) x[i] *= i.toFloat() / k
-        return norm(lp(x, 5000.0), gain)
-    }
-
     /** A few tiny ember pops. */
     private fun ember(ms: Int, gain: Double, rnd: java.util.Random): FloatArray {
         val n = RATE * ms / 1000
@@ -125,24 +126,13 @@ object Sounds {
         return o
     }
 
-    private fun render(style: Int, name: String): FloatArray {
+    /** The setup splash: a stone is set (a soft knock), embers crackle as the fire is lit, then a warm tone opens up with the flame. */
+    private fun render(name: String): FloatArray {
         val rnd = java.util.Random(5)
-        // the setup splash: embers crackle as the fire is lit, then a warm tone opens up with the flame (same in both styles)
-        if (name == "crackle") return ember(380, 0.34, rnd)
-        if (name == "ignite") return mix(mix(warm(262.0, 900, 0.30, 3.2), warm(392.0, 1100, 0.24, 2.6), 260), ember(500, 0.16, rnd), 60)
-        if (style == 2) return when (name) {
-            "move" -> chime(1568.0, 90, 0.16, 45.0)
-            "select" -> mix(chime(784.0, 300, 0.26, 14.0), chime(1175.0, 420, 0.24, 10.0), 90)
-            else -> mix(chime(880.0, 260, 0.24, 16.0), chime(587.0, 380, 0.24, 12.0), 80)
-        }
-        return if (style == 0) when (name) {
-            "move" -> woodTap(330.0, 60, 0.22, 0.15, rnd)
-            "select" -> mix(woodTap(294.0, 110, 0.34, 0.25, rnd), woodTap(440.0, 150, 0.28, 0.10, rnd), 65)
-            else -> mix(woodTap(370.0, 100, 0.30, 0.20, rnd), woodTap(247.0, 140, 0.30, 0.15, rnd), 65)
-        } else when (name) {
-            "move" -> warm(330.0, 70, 0.20, 30.0)
-            "select" -> mix(mix(warm(330.0, 170, 0.32), warm(494.0, 230, 0.26), 60), ember(120, 0.12, rnd), 20)
-            else -> mix(warm(392.0, 140, 0.28), warm(262.0, 220, 0.28), 55)
+        return when (name) {
+            "crackle" -> ember(380, 0.34, rnd)
+            "ignite" -> mix(mix(warm(262.0, 900, 0.30, 3.2), warm(392.0, 1100, 0.24, 2.6), 260), ember(500, 0.16, rnd), 60)
+            else -> woodTap(330.0, 60, 0.22, 0.15, rnd)
         }
     }
 
@@ -161,23 +151,34 @@ object Sounds {
         }
     }
 
-    private fun play(name: String, minGapMs: Long) {
-        if (!enabled) return
-        val now = System.currentTimeMillis()
-        if (now - last < minGapMs) return
-        last = now
-        val id = ids[key(style, name)] ?: return
-        pool?.play(id, 1f, 1f, 1, 0, 1f)
+    private fun play(name: String) {
+        if (enabled) ids[name]?.let { pool?.play(it, 1f, 1f, 1, 0, 1f) }
     }
 
-    /** Focus moved to another item. */
-    fun move() = play("move", 60)
+    private fun play(sound: FireSound) {
+        asked++
+        quietUntil = System.currentTimeMillis() + 350
+        FireSounds.play(sound)
+    }
+
+    /** The focus moved to another item. Silent right after a press: then it only jumps along. */
+    fun move() { if (System.currentTimeMillis() >= quietUntil) FireSounds.play(FireSound.Move) }
     /** An item was activated. */
-    fun select() = play("select", 80)
+    fun select() = play(FireSound.Select)
     /** One step back. */
-    fun back() = play("back", 80)
+    fun back() = play(FireSound.Back)
+    /** Another tab or page, with L1, R1 or a finger. */
+    fun tab() = play(FireSound.Tab)
+
+    /** Does what a press does, with one sound for it: the one [action] makes itself (Back, Tab), or else Select. */
+    fun press(action: () -> Unit) {
+        val before = asked
+        action()
+        if (asked == before) select()
+    }
+
     /** The setup splash: a stone is set, the embers crackle, the flame opens. */
-    fun stone() = play("move", 0)
-    fun crackle() = play("crackle", 0)
-    fun ignite() = play("ignite", 0)
+    fun stone() = play("move")
+    fun crackle() = play("crackle")
+    fun ignite() = play("ignite")
 }

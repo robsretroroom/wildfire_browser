@@ -302,7 +302,7 @@ private class PageSpots {
 
 /** Android's status bar is hidden: on a phone Wildfire shows the time and battery in Firelight's strip beside the camera. */
 @Composable
-private fun PhoneStatus() {
+fun PhoneStatus() {
     val (time, battery) = rememberClock()
     FireCameraStrip(time, battery, LocalFire.current)
 }
@@ -928,7 +928,7 @@ fun FindBarView(
 }
 
 
-/** The diagnostic line at the very bottom: the last button press and where it went. Settings › Updates and info turns it off. */
+/** The diagnostic line at the very bottom: the last button press and where it went. Settings › System turns it off. */
 @Composable
 private fun DiagLine(a: MainActivity) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {

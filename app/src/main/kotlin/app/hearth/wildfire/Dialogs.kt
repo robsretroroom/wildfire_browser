@@ -1,5 +1,15 @@
 package app.hearth.wildfire
 
+import app.hearth.wildfire.firelight.wildfire.fireItem
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import android.view.KeyEvent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.onPlaced
@@ -84,6 +94,8 @@ sealed class Dlg {
     /** A line of text to type, such as a folder's name. */
     class TextEntry(val title: String, val value: String, val ok: String = "OK", val onDone: (String) -> Unit) : Dlg()
     object Passwords : Dlg()
+    /** A value from 0 to 100 on a slider. [live] gets it while it moves, and null when the dialog closes: back to what is saved. */
+    class Slider(val title: String, val value: Int, val live: (Int?) -> Unit, val onSave: (Int) -> Unit) : Dlg()
     /** What went wrong the last time Wildfire closed by itself. */
     class Crash(val report: String) : Dlg()
 }
@@ -107,6 +119,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.Prompt -> PromptDialog(a, bar, d)
         is Dlg.TextEntry -> TextEntryDialog(a, bar, d)
         is Dlg.Passwords -> PasswordsDialog(a, bar)
+        is Dlg.Slider -> SliderDialog(a, d, bar)
         is Dlg.Crash -> CrashDialog(a, d, bar)
     }
 }
@@ -138,8 +151,8 @@ fun DialogFrame(
 
 /** A button of a dialog: the main action in the accent, everything else quiet. */
 @Composable
-private fun DialogButton(label: String, main: Boolean = false, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
-    val item = rememberFocusItem(onClick, focusRequester)
+private fun DialogButton(label: String, main: Boolean = false, focusRequester: FocusRequester? = null, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+    val item = rememberFocusItem(onClick, focusRequester, onFocus)
     FireButton(label, LocalFire.current, item.focused, item.modifier, style = if (main) FireButtonStyle.Accent else FireButtonStyle.Quiet, animate = LocalAnim.current)
 }
 
@@ -312,6 +325,51 @@ fun MessageView(title: String, text: String, bar: Dp, trap: Modifier, onHints: (
         title, bar, trap, first, listOf("A" to "Select", "B" to "Close"), onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
         content = if (text.length > SHORT) ({ LongText(text) }) else null,
     ) { DialogButton("OK", main = true, focusRequester = first) { onClose() } }
+}
+
+/** Hearth's slider dialog: left and right change the value in steps of 5, a finger taps or drags the bar; Cancel brings the old one back. */
+@Composable
+fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onLive: (Int) -> Unit, onClose: () -> Unit, onSave: (Int) -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val first = remember { FocusRequester() }
+    var value by remember { mutableIntStateOf(start.coerceIn(0, 100)) }
+    var onBar by remember { mutableStateOf(true) }
+    fun put(v: Int) { val to = v.coerceIn(0, 100); if (to != value) { value = to; onLive(to) } }
+    fun at(x: Float, width: Int) = put((x / width * 20).roundToInt() * 5)
+    val item = rememberFocusItem({}, first, onFocus = { onBar = true }, enabled = false)
+    DialogFrame(
+        title, bar, trap, first, listOf(if (onBar) "\u25C0\u25B6" to "Change" else "A" to "Select", "B" to "Cancel"), onHints, onClose,
+        content = {
+            Row(
+                Modifier.onPreviewKeyEvent { e ->
+                    val by = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_LEFT -> -5; KeyEvent.KEYCODE_DPAD_RIGHT -> 5; else -> 0 }
+                    // heard at the new volume, step by step
+                    if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put(value + by); if (value != old) Sounds.move() }
+                    by != 0
+                }.then(item.modifier).fillMaxWidth().heightIn(min = 56.dp).fireItem(item.focused, RoundedCornerShape(50), animate = anim).padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.weight(1f).height(28.dp)
+                        // a finger makes no steps one could hear, so the volume is heard when it lets go
+                        .pointerInput(Unit) { detectTapGestures { o -> at(o.x, size.width); Sounds.select() } }
+                        .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { Sounds.select() }) { change, _ -> at(change.position.x, size.width) } },
+                    contentAlignment = Alignment.CenterStart,
+                ) { FireBarTrack(value / 100f, fire, fireInk(item.focused, fire.onFocusSub, fire.sub, anim).copy(alpha = 0.25f), height = 8.dp) }
+                BasicText(if (value == 0) "Off" else "$value%", Modifier.width(48.dp), style = fireText(FireType.ROW, fireInk(item.focused, fire.onFocus, fire.text, anim), FontWeight.SemiBold), maxLines = 1)
+            }
+        },
+    ) {
+        DialogButton("Cancel", onFocus = { onBar = false }) { onClose() }
+        DialogButton("Save", main = true, onFocus = { onBar = false }) { onSave(value) }
+    }
+}
+
+@Composable
+private fun SliderDialog(a: MainActivity, d: Dlg.Slider, bar: Dp) {
+    DisposableEffect(d) { onDispose { d.live(null) } }
+    SliderView(d.title, d.value, bar, rememberTrap(a.dialog), rememberHintsOf(a), { d.live(it) }, { a.closeDialog() }) { v -> a.dialog = null; d.onSave(v) }
 }
 
 // ---- licences ----

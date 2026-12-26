@@ -101,8 +101,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // settings
     var settingsPage by mutableIntStateOf(0)
-    /** On a phone held upright: a page is open on its own instead of the list. */
+    /** A page is open; otherwise Settings shows its cards. */
     var settingsDetail by mutableStateOf(false)
+    /** An unseen place for the focus while one page is swapped for another; only then it can be reached. */
+    val settingsPark = androidx.compose.ui.focus.FocusRequester()
+    var settingsParked by mutableStateOf(false)
 
     // quick menu
     var qamTab by mutableStateOf(QamTab.PAGE)
@@ -219,8 +222,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         hideSystemBars()
         prefs = Prefs(this)
         Sounds.init(this)
-        Sounds.enabled = prefs.sounds
-        Sounds.style = prefs.soundStyle
+        Sounds.apply(prefs)
         History.load(this)
         Downloads.load(prefs)
         look = resolveLook(prefs)
@@ -306,6 +308,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     fun updateLook() {
         look = resolveLook(prefs)
+        Sounds.apply(prefs)
         settingsVersion++
     }
 
@@ -368,9 +371,24 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Select or B while the quick menu is on its way: it goes back to where it came from. */
     private fun turnMenu() { if (panel == Overlay.MENU) close() else panel = Overlay.MENU }
 
+    /** From a page back to the cards, from the cards out of Settings. */
     fun settingsBack() {
-        if (compact && settingsDetail) { Sounds.back(); settingsDetail = false } else close()
+        if (settingsDetail) { Sounds.back(); parkSettings(); settingsDetail = false } else close()
     }
+
+    /** A card opens its page. */
+    fun openSettingsPage(i: Int) { parkSettings(); settingsPage = i; settingsDetail = true }
+
+    /** A finger on a page's tab. */
+    fun showSettingsPage(i: Int) { if (i != settingsPage) { Sounds.tab(); openSettingsPage(i) } }
+
+    /** L1 and R1: from page to page, round and round; from the cards they open the page that was open last. */
+    fun turnSettings(by: Int) {
+        Sounds.tab()
+        openSettingsPage(if (settingsDetail) (settingsPage + by).mod(SettingsPages.cards.size) else settingsPage)
+    }
+
+    private fun parkSettings() { settingsParked = true; settingsPark.tryFocus() }
 
     fun closeDialog() {
         Sounds.back()
@@ -450,7 +468,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (text == null) { toast("The file could not be read", ok = false); return@registerForActivityResult }
         runCatching { Backup.restore(this, prefs, text) }
             .onSuccess { n ->
-                Sounds.enabled = prefs.sounds; Sounds.style = prefs.soundStyle
                 Engine.applyLook(prefs); Engine.applyProtection(prefs); Engine.setAdBlock(prefs.adBlock)
                 updateController(); updateLook()
                 toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored", ok = true)
@@ -1214,7 +1231,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
             Overlay.SETTINGS -> when (code) {
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
-                    if (first) settingsPage = (settingsPage + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)).coerceIn(0, settingsPages.lastIndex)
+                    if (first) turnSettings(if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
                     return true
                 }
             }

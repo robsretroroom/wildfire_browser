@@ -219,6 +219,9 @@ fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modif
 /** What [rememberFocusItem] gives: the focus and click modifiers of an item, and whether it has the focus now. */
 class FocusItem(val modifier: Modifier, val focused: Boolean)
 
+/** How far from the edge of its list a focused item is scrolled: more than the list fades there. */
+val LocalFocusAir = staticCompositionLocalOf { 14.dp }
+
 /**
  * The focus and click handling of FocusBox, without any drawing: focus requesters, bringing the item into view with air,
  * the last focus, the long press, the move sound and the click. A Firelight layout that takes `modifierOf` / `itemModifier`
@@ -241,7 +244,8 @@ fun rememberFocusItem(
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val air = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    val room = LocalFocusAir.current
+    val air = with(androidx.compose.ui.platform.LocalDensity.current) { room.toPx() }
     if (focused) LongPress.current = onLongClick
     val m = Modifier
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -267,7 +271,7 @@ fun rememberFocusItem(
         .combinedClickable(
             remember { MutableInteractionSource() }, indication = null,
             onLongClick = if (onLongClick != null) ({ onLongClick() }) else null,
-            onClick = { if (enabled) { Sounds.select(); onClick() } },
+            onClick = { if (enabled) Sounds.press(onClick) },
         )
     return FocusItem(m, focused)
 }

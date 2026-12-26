@@ -25,13 +25,13 @@ Wildfire is in beta and has not been tested on a device yet. Please report what 
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
 
-If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Controls). Holding A on an item does what a long press does.
+If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Hearth). Holding A on an item does what a long press does.
 
 A video in full screen: A pauses, the D-pad seeks and changes the volume, B leaves full screen. With Controller to the page on (quick menu, for web games), every button goes to the page; hold Select for a second to get it back.
 
 ## Match Hearth
 
-Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (Settings › Appearance › Match Hearth). It needs Hearth 0.2.0 or newer. While it is on, Wildfire's own theme and accent are locked; they stay saved for when you turn it off.
+Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (Settings › Hearth › Match Hearth). It needs Hearth 0.2.0 or newer. While it is on, Wildfire's own theme and accent are locked; they stay saved for when you turn it off.
 
 ## Privacy
 
