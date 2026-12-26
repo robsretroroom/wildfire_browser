@@ -1,6 +1,8 @@
 package app.hearth.wildfire
 
 import app.hearth.wildfire.firelight.FireField
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import app.hearth.wildfire.firelight.FireScrim
