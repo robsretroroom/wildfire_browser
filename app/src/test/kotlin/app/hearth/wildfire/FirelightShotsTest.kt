@@ -1039,6 +1039,40 @@ class FirelightShotsTest {
         Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}) {} }
     }
 
+    /** The bars never start a loop with the page: hiding them moves it, and that movement must not bring them back. */
+    @Test fun barsDontLoop() {
+        fun rule() = BarsRule(12f, 120f)
+        // a finger: nothing while it is down or the page runs on, then one decision from the whole way
+        val f = rule()
+        f.fingerDown(1000)
+        for (i in 1..20) org.junit.Assert.assertNull(f.scrolled(i * 30, 1000L + i * 16))
+        org.junit.Assert.assertNull(f.rest(2000))
+        f.fingerUp(2000)
+        org.junit.Assert.assertNull(f.scrolled(700, 2100))
+        org.junit.Assert.assertNull(f.rest(2200))
+        org.junit.Assert.assertEquals(true, f.rest(2260))
+        f.changed(2260)
+        // the bars' own jump back: not taken for scrolling up
+        org.junit.Assert.assertNull(f.scrolled(644, 2280))
+        org.junit.Assert.assertNull(f.rest(2600))
+        // slowly up with a finger brings them back, however small each step is
+        f.fingerDown(3000)
+        for (i in 1..20) f.scrolled(644 - i * 3, 3000L + i * 16)
+        f.fingerUp(3400)
+        org.junit.Assert.assertEquals(false, f.rest(3600))
+        // a finger that only taps changes nothing
+        f.changed(3600); f.fingerDown(5000); f.fingerUp(5050)
+        org.junit.Assert.assertNull(f.rest(5300))
+        // the stick: at once, and again the jump that follows does not count
+        val s = rule()
+        org.junit.Assert.assertEquals(true, s.scrolled(200, 1000)); s.changed(1000)
+        org.junit.Assert.assertNull(s.scrolled(144, 1016))
+        org.junit.Assert.assertNull(s.scrolled(100, 1400))
+        org.junit.Assert.assertEquals(false, s.scrolled(60, 1600))
+        // the top of the page always has them
+        org.junit.Assert.assertEquals(false, s.scrolled(0, 3000))
+    }
+
     /** The licences: 640 wide, the text scrolls. */
     @Composable
     private fun Licences() = Window { bar, hints ->

@@ -148,7 +148,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     var findOpen by mutableStateOf(false)
     /** The bars are hidden while scrolling down a page. */
-    var barsHidden by mutableStateOf(false)
+    var barsHidden: Boolean
+        get() = barsAway
+        set(v) { if (v != barsAway) { barsRule.changed(SystemClock.uptimeMillis()); barsAway = v } }
+    private var barsAway by mutableStateOf(false)
+    private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
+    private var barsTab: Tab? = null
     private var lastScroll = 0L
     var compact = false
 
@@ -750,7 +755,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && prefs.layoutMode == 0 && controller) controller = false
+        val now = SystemClock.uptimeMillis()
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (prefs.layoutMode == 0 && controller) controller = false
+                // while a finger is on the screen the bars stay as they are (BarsRule)
+                browser.tab?.let { followBars(it) }
+                barsRule.fingerDown(now)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> barsRule.fingerUp(now)
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -904,16 +918,20 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onScroll(tab: Tab, y: Int) {
         if (tab != browser.tab) return
-        val dy = y - tab.scrollY
+        followBars(tab)
         tab.scrollY = y
-        lastScroll = SystemClock.uptimeMillis()
-        if (!prefs.hideBars || overlay != Overlay.NONE || findOpen) return
-        val step = 12 * resources.displayMetrics.density
-        when {
-            y <= 0 -> barsHidden = false
-            dy > step && y > 120 * resources.displayMetrics.density -> barsHidden = true
-            dy < -step -> barsHidden = false
-        }
+        val now = SystemClock.uptimeMillis()
+        lastScroll = now
+        turnBars(barsRule.scrolled(y, now))
+    }
+
+    /** Another tab: how far that one was scrolled is where [BarsRule] starts. */
+    private fun followBars(tab: Tab) { if (tab !== barsTab) { barsTab = tab; barsRule.start(tab.scrollY) } }
+
+    /** What [BarsRule] says: true hides the bars, false brings them back, null leaves them. */
+    private fun turnBars(hide: Boolean?) {
+        if (hide == null || !prefs.hideBars || overlay != Overlay.NONE || findOpen) return
+        barsHidden = hide
     }
 
     override fun onFiles(mimeTypes: Array<String>?, multiple: Boolean, done: (List<Uri>?) -> Unit) {
@@ -1471,6 +1489,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun frame(dt: Float) {
         val now = SystemClock.uptimeMillis()
         if (message != null && now > messageUntil) message = null
+        turnBars(barsRule.rest(now))
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && controller && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
         val v = geckoView
