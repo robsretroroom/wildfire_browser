@@ -163,7 +163,7 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
                 // a phone used by touch has no hints: the kit's empty bar lies below the screen's edge
                 Box(Modifier.weight(1f).then(if (touch) Modifier.reachBelow() else Modifier)) {
                     FireSetupFrame(
-                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step), compact = compact, flame = flame, hints = hints,
+                        FireApp.Wildfire, fire, steps.map { if (it == SetupStep.HEARTH && !HearthTheme.installed) "Look" else it.label }, i, title(step), text = text(step), compact = compact, flame = flame, hints = hints,
                         content = {
                             key(i) {
                                 Choices(rows.list) {

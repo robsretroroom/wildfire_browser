@@ -318,7 +318,7 @@ class FirelightShotsTest {
     private fun Browsing() {
         Column(Modifier.fillMaxSize()) {
             Top(loading = true)
-            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { Box(Modifier.fillMaxSize().tourTarget("page")) { WikiPage() } }
             Bottom(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), loading = true)
         }
     }
