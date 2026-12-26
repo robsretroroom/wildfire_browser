@@ -10,8 +10,8 @@ import app.hearth.wildfire.firelight.fireSolid
 import app.hearth.wildfire.firelight.fireTitle
 import app.hearth.wildfire.firelight.wildfire.FireSurface
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
 import app.hearth.wildfire.firelight.FireApp
 import app.hearth.wildfire.firelight.FireMark
 import app.hearth.wildfire.firelight.FireType
@@ -526,14 +526,15 @@ fun StartPageView(
 ) {
     val p = LocalPal.current
     val fire = LocalFire.current
-    val view = LocalView.current
     var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    // the page view under it must not show: the room is drawn again here, lined up with the one behind the whole screen
-    Box(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { at = it.positionInWindow() }) {
+    var room by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // the page view under it must never show: the theme's background is always there, and on it the room is drawn again, lined up
+    // with the one behind the whole screen (its size is only known once everything is laid out)
+    Box(Modifier.fillMaxSize().clipToBounds().background(fire.bg).onGloballyPositioned { at = it.positionInRoot(); room = it.findRootCoordinates().size }) {
         FireBackdrop(
             fire,
             Modifier.layout { m, _ ->
-                val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1)))
+                val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(room.width.coerceAtLeast(1), room.height.coerceAtLeast(1)))
                 layout(pl.width, pl.height) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
             },
         )

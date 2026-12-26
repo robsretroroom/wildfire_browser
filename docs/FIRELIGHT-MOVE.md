@@ -57,6 +57,8 @@ draw it, in the order to move them. It belongs to Wildfire only; docs/FIRELIGHT.
 ## Notes
 
 - The web page itself is never restyled: only what Wildfire draws around it.
+- The web view never shows behind Wildfire's own screens: a screen over it always fills itself with the theme's
+  background first (the start page once let its white through).
 - Wildfire opens Ember to type: there is no keyboard of its own to move.
 - A tour step lights the **whole** element it names: measure the outermost element (`onGloballyPositioned` of the
   focusable item, with its grow), never a part inside it. The hole is 12 larger on every side.

@@ -520,6 +520,24 @@ class FirelightShotsTest {
         org.junit.Assert.assertTrue(d.read(-1)); org.junit.Assert.assertEquals(-1, d.now)
     }
 
+    /** The start page never lets the web view behind it through (here a white one): no white at its edges. */
+    @Test fun startPageIsNotSeeThrough() {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false) {
+                ProvideFire { Box(Modifier.fillMaxSize().background(Color.White)) { StartPageView(marks, private = false, compact = false, first = remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {}) } }
+            }
+        }
+        rule.waitForIdle()
+        val file = java.io.File("build/start-page-check.png")
+        rule.onRoot().captureRoboImage(file.path)
+        val img = javax.imageio.ImageIO.read(file)
+        for ((x, y) in listOf(4 to 4, img.width - 5 to 4, 4 to img.height - 5, img.width - 5 to img.height - 5, img.width - 5 to img.height / 2)) {
+            val c = java.awt.Color(img.getRGB(x, y))
+            org.junit.Assert.assertTrue("light at $x, $y: $c", c.red < 120 && c.green < 120 && c.blue < 120)
+        }
+    }
+
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {
         rule.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
