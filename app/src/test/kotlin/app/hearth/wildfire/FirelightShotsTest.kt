@@ -675,7 +675,7 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun MenuQuick() = Menu(QamTab.QUICK, "Opened from Wildfire", listOf("A" to "Change", "B" to "Back"), 0f) {
+    private fun MenuQuick(a: String = "Change") = Menu(QamTab.QUICK, "Opened from Wildfire", listOf("A" to a, "B" to "Back"), 0f) {
         SliderRow(Icons.sun, "Brightness", 50, null, {}) {}
         SliderRow(Icons.volume, "Volume", 30, null, {}) {}
         val row = @Composable { a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit ->
@@ -689,7 +689,7 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
+    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", if (music) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
         val now = remember { System.currentTimeMillis() }
         if (music) MediaView(MediaInfo("none.music", "Music", "Lo-fi beats to rest to", "Chill Hop", null, false, 65_000, 180_000, 0, 1f), 65_000, null, {}, {}) {}
         listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
@@ -703,7 +703,7 @@ class FirelightShotsTest {
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
     @Test @Config(qualifiers = G2) fun realQamQuick() = realScreen("real_qam_quick", focus = { focusOn("Brightness") }) { MenuQuick() }
-    @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick("Select") }
     @Test @Config(qualifiers = G2) fun realQamNotifications() = realScreen("real_qam_notifications", focus = { focusOn("Max") }) { MenuNotes() }
     @Test @Config(qualifiers = G2) fun realQamMusic() = realScreen("real_qam_music", focus = { focusOnIcon("Play") }) { MenuNotes(true) }
     @Test @Config(qualifiers = G2) fun realQamMusicNext() = realScreen("real_qam_music_next", focus = { focusOnIcon("Next") }) { MenuNotes(true) }
