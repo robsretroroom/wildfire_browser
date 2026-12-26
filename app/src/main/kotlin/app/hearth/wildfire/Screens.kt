@@ -176,7 +176,7 @@ fun BrowserScreen(a: MainActivity) {
             LocalCompact provides compact,
             LocalController provides a.controller,
             LocalPress provides { key: String -> a.press(key) },
-            LocalAnim provides a.prefs.animations,
+            LocalAnim provides a.animated,
             LocalHaptics provides a.prefs.haptics,
         ) {
         // the keyboard only takes room away: everything ends above it
@@ -644,8 +644,8 @@ private fun TabsPanel(a: MainActivity) {
         trap = trap,
         close = { a.close() },
         segments = {
-            Segment("Normal · $normal", !a.tabsPrivate) { a.tabsPrivate = false }
-            Segment("Private · $private", a.tabsPrivate) { a.tabsPrivate = true }
+            Segment("Normal · $normal", !a.tabsPrivate) { a.showPrivate(false) }
+            Segment("Private · $private", a.tabsPrivate) { a.showPrivate(true) }
         },
     ) {
         val newCard: @Composable (Modifier) -> Unit = { m ->
@@ -791,8 +791,8 @@ fun TabCard(
                 Modifier.fillMaxWidth().height(cardH).then(moved)
                     .focusProperties { if (below) down = xFocus else right = xFocus }
                     .pointerInput(key) {
-                        if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) close() else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
-                        else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) close() else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
+                        if (sideways) detectHorizontalDragGestures(onDragEnd = { if (abs(drag) > limit) { Sounds.back(); close() } else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag += d }
+                        else detectVerticalDragGestures(onDragEnd = { if (drag < -limit) { Sounds.back(); close() } else drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceAtMost(0f) }
                     },
                 RoundedCornerShape(20.dp), LocalPal.current.btn, cardFocus,
                 onFocus = { onCardFocus(); onX(false); MainActivity.removeFocused = close },
@@ -829,7 +829,7 @@ fun TabCard(
         }
         val xButton: @Composable (Modifier) -> Unit = { m ->
             FocusBox(
-                close, m.size(if (below) 36.dp else 32.dp), CircleShape, LocalPal.current.btn, xFocus, contentAlignment = Alignment.Center,
+                { Sounds.back(); close() }, m.size(if (below) 36.dp else 32.dp), CircleShape, LocalPal.current.btn, xFocus, contentAlignment = Alignment.Center,
                 onFocus = { onCardFocus(); onX(true); MainActivity.removeFocused = close },
                 surface = FireSurface.Solid,
             ) {

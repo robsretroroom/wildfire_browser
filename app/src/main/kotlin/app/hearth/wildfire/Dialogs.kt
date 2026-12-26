@@ -252,7 +252,7 @@ fun ConfirmView(title: String, message: String, yes: String, no: String, bar: Dp
 
 @Composable
 private fun ConfirmDialog(a: MainActivity, bar: Dp, d: Dlg.Confirm) =
-    ConfirmView(d.title, d.message, d.yes, d.no, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { a.dialog = null; d.onYes() }
+    ConfirmView(d.title, d.message, d.yes, d.no, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { a.dialog = null; if (d.danger) Sounds.back(); d.onYes() }
 
 /** Something to type, with a question above it when a page asks one. */
 @Composable
@@ -335,6 +335,7 @@ fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (Lis
     fun put(v: Int) { val to = v.coerceIn(0, 100); if (to != value) { value = to; onLive(to) } }
     fun at(x: Float, width: Int) = put((x / width * 20).roundToInt() * 5)
     val item = rememberFocusItem({}, first, onFocus = { onBar = true }, enabled = false)
+    DisposableEffect(onBar) { MainActivity.sideways = onBar; onDispose { MainActivity.sideways = false } }
     DialogFrame(
         title, bar, trap, first, listOf(if (onBar) "\u25C0\u25B6" to "Change" else "A" to "Select", "B" to "Cancel"), onHints, onClose,
         content = {
@@ -342,7 +343,7 @@ fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (Lis
                 Modifier.onPreviewKeyEvent { e ->
                     val by = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_LEFT -> -5; KeyEvent.KEYCODE_DPAD_RIGHT -> 5; else -> 0 }
                     // heard at the new volume, step by step
-                    if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put(value + by); if (value != old) Sounds.move() }
+                    if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put(value + by); Sounds.step(value != old) }
                     by != 0
                 }.then(item.modifier).fillMaxWidth().heightIn(min = 56.dp).fireItem(item.focused, RoundedCornerShape(50), animate = anim).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +447,7 @@ private fun PasswordsDialog(a: MainActivity, bar: Dp) {
 private fun CrashDialog(a: MainActivity, d: Dlg.Crash, bar: Dp) {
     fun copy() = a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire crash", d.report))
     CrashView(
-        bar > 0.dp, rememberTrap(a.dialog), { a.closeDialog() },
+        bar > 0.dp, rememberTrap(a.dialog), { a.closeDialog(); Sounds.select() },
         onCopy = { copy(); a.toast("Copied", ok = true) },
         onReport = {
             copy()

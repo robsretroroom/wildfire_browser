@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Rect
@@ -901,6 +902,35 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realTourBookmarks() = realScreen("real_tour_bookmarks", focus = { next(4) }) { Touring() }
     @Test fun realTourLight() = realScreen("real_tour_light", ThemeMode.LIGHT, focus = { next(2) }) { Touring() }
     @Test @Config(qualifiers = PHONE) fun realTourPhone() = realScreen("real_tour_phone", phone = true, focus = { next(3) }) { Touring() }
+
+    /** The slider of a dialog: while the bar has the focus left and right go to it, in steps of 5; on the buttons they move the focus. */
+    @Test @Config(qualifiers = G2) fun sliderTakesTheArrows() {
+        val heard = mutableListOf<Int>()
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { SliderView("Sound volume", 60, 56.dp, Modifier, {}, { heard += it }, {}) {} }
+            }
+        }
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(MainActivity.sideways)
+        for (code in listOf(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_LEFT)) {
+            rule.onRoot().performKeyPress(androidx.compose.ui.input.key.KeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)))
+        }
+        rule.runOnIdle { org.junit.Assert.assertEquals(listOf(65, 60, 55), heard) }
+        focusOn("Save")
+        rule.waitForIdle()
+        org.junit.Assert.assertFalse(MainActivity.sideways)
+    }
+
+    /** The light of a tour never reaches into the page from the header or the hint bar; the page's own does not end there. */
+    @Test fun tourLightEndsAtThePage() {
+        val page = androidx.compose.ui.geometry.Rect(12f, 56f, 818f, 411f)
+        val holes = tourHoles(listOf(androidx.compose.ui.geometry.Rect(28f, 7f, 100f, 49f), androidx.compose.ui.geometry.Rect(600f, 419f, 700f, 459f)), 12f, 830f, 467f, page)
+        org.junit.Assert.assertEquals(56f, holes[0].bottom, 0f)
+        org.junit.Assert.assertEquals(411f, holes[1].top, 0f)
+        org.junit.Assert.assertEquals(44f, tourHoles(listOf(page), 12f, 830f, 467f, page)[0].top, 0f)
+    }
 
     /** The licences: 640 wide, the text scrolls. */
     @Composable

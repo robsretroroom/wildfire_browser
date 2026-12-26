@@ -202,7 +202,7 @@ private fun WindowRow(
             }
         }
         if (onRemove != null) {
-            val side = rememberFocusItem(onRemove, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
+            val side = rememberFocusItem({ Sounds.back(); onRemove() }, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
             Box(side.modifier) {
                 if (stop) FireButton("Stop", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
                 else FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
@@ -379,7 +379,7 @@ fun DownloadsDialog(a: MainActivity, bar: Dp) {
     DownloadsView(
         Downloads.items, bar, rememberTrap(a.dialog),
         onOpen = { if (!Downloads.open(a, it)) a.toast("No app can open this file", ok = false) }, onRemove = { Downloads.remove(a, a.prefs, it) },
-        onClear = { Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
+        onClear = { Sounds.back(); Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
     )
 }
 

@@ -202,19 +202,7 @@ fun T(
     maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
 
-@Composable
-fun SubLabel(text: String, modifier: Modifier = Modifier, size: Int = 13, maxLines: Int = Int.MAX_VALUE) =
-    T(text, modifier, size, LocalPal.current.sub, maxLines = maxLines)
-
 // ---- focus ----
-
-/** A shadow that is a little stronger on dark themes, where shadows hardly show. Tinted for the focused item, as in Hearth. */
-@Composable
-fun Modifier.lift(elevation: Dp, shape: Shape, tint: Color = Color.Black): Modifier {
-    if (elevation <= 0.dp) return this
-    val e = if (LocalPal.current.dark) elevation * 1.6f else elevation
-    return this.shadow(e, shape, clip = false, ambientColor = tint, spotColor = tint)
-}
 
 /** What [rememberFocusItem] gives: the focus and click modifiers of an item, and whether it has the focus now. */
 class FocusItem(val modifier: Modifier, val focused: Boolean)
@@ -270,7 +258,7 @@ fun rememberFocusItem(
         }
         .combinedClickable(
             remember { MutableInteractionSource() }, indication = null,
-            onLongClick = if (onLongClick != null) ({ onLongClick() }) else null,
+            onLongClick = if (onLongClick != null) ({ Sounds.press(onLongClick) }) else null,
             onClick = { if (enabled) Sounds.press(onClick) },
         )
     return FocusItem(m, focused)
@@ -318,10 +306,10 @@ fun FocusBox(
         return
     }
     // the main action keeps its accent (and red its red) and only gets the ring; a see-through item stays see-through
-    val keep = background == p.accent || background == Danger
+    val keep = background == p.accent
     val rest = when {
         restLook != null -> restLook
-        keep -> Modifier.background(if (background == Danger) fire.danger else fire.accent, shape)
+        keep -> Modifier.background(fire.accent, shape)
         background == null || background == Color.Transparent ->
             if (selected) Modifier.background(fire.accent.copy(alpha = 0.16f), shape) else Modifier
         else -> null
@@ -340,9 +328,8 @@ fun FocusBox(
     }
 }
 
-val Danger = Color(0xFFD93B3B)
 
-enum class Kind { Normal, Primary, Danger }
+enum class Kind { Normal, Primary }
 
 /**
  * Hearth's button: a pill with a word, a circle with only an icon, or, with [stacked], an icon above a small word, as in the
@@ -362,7 +349,7 @@ fun HButton(
 ) {
     val p = LocalPal.current
     // Firelight: the main action in the accent; everything else, deleting too, in the normal colours (red is only for power off)
-    val bg = when (kind) { Kind.Primary -> p.accent; Kind.Danger, Kind.Normal -> p.btn }
+    val bg = when (kind) { Kind.Primary -> p.accent; Kind.Normal -> p.btn }
     @Composable fun fg(): Color = if (kind == Kind.Primary) LocalPal.current.onAccent else LocalPal.current.text
     val faded = if (enabled) 1f else 0.4f
     val shape = RoundedCornerShape(50)
@@ -391,13 +378,6 @@ fun HButton(
 fun Modifier.tap(onClick: () -> Unit) = this
     .focusProperties { canFocus = false }
     .clickable(MutableInteractionSource(), indication = null, onClick = onClick)
-
-/** A grey round key with the button's name, as in Hearth. Touching it presses that button. */
-@Composable
-fun HintKey(key: String, shown: String = key) {
-    val press = LocalPress.current
-    app.hearth.wildfire.firelight.FireHintKey(shown, LocalFire.current, Modifier.tap { press(key) }, onTap = { press(key) })
-}
 
 /** What a hint presses: its button by role ("A" for confirm, whatever letter is printed on it). It travels with the hint itself. */
 private data class HintButton(val role: String, val press: (String) -> Unit) : () -> Unit {
@@ -486,18 +466,6 @@ fun rememberClock(): Pair<String, Int?> {
     return time to level.takeIf { it >= 0 }
 }
 
-@Composable
-fun BatteryIcon(level: Int, color: Color) {
-    val frac = (level / 100f).coerceIn(0f, 1f)
-    val fill = if (level <= 15) Color(0xFFFF6B6B) else color
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 26.dp, height = 13.dp).border(1.5.dp, color, RoundedCornerShape(3.dp)).padding(2.dp)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(fill, RoundedCornerShape(1.dp)))
-        }
-        Box(Modifier.size(width = 2.dp, height = 6.dp).background(color, RoundedCornerShape(topEnd = 1.dp, bottomEnd = 1.dp)))
-    }
-}
-
 fun batteryLevel(ctx: Context): Int {
     val i: Intent = runCatching { ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull() ?: return -1
     val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -506,11 +474,6 @@ fun batteryLevel(ctx: Context): Int {
 }
 
 // ---- rows ----
-
-@Composable
-fun Toggle(on: Boolean) {
-    FireSwitch(on, LocalFire.current, onFocusFill = LocalItemFocused.current)
-}
 
 /** Swallows touches, so a touch on a panel does not reach what is behind it. */
 fun Modifier.solid() = this.pointerInput(Unit) { detectTapGestures { } }

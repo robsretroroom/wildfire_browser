@@ -9,17 +9,26 @@ import app.hearth.wildfire.firelight.FireSounds
  * setting says.
  */
 object Sounds {
-    /** How many sounds were asked for: [press] sees by it whether a press already made one. */
-    private var asked = 0
+    /** How often something answered, heard or not: by it the end of a list is told from a press that did something. */
+    var count = 0
+        private set
     /** Until then a moving focus is silent: it jumps along with the page, menu or dialog a press opened. */
     private var quietUntil = 0L
+    /** While a press is dealt with, what it asked for waits here: one press makes one sound, the one that says most. */
+    private var pressing = false
+    private var best: FireSound? = null
 
     /** From 0 to 1. */
     var volume: Float
         get() = FireSounds.volume
         set(v) { FireSounds.volume = v }
 
-    fun init(ctx: Context) = FireSounds.init(ctx)
+    fun init(ctx: Context) {
+        FireSounds.init(ctx)
+        // the files of the sounds from before Firelight
+        val old = listOf("sounds", "sounds2").map { java.io.File(ctx.cacheDir, it) }
+        Thread { old.forEach { f -> runCatching { f.deleteRecursively() } } }.start()
+    }
 
     /** On or off, and how loud: Hearth's "Sound volume" while Hearth is installed, else Wildfire's own. */
     fun apply(prefs: Prefs) {
@@ -27,25 +36,38 @@ object Sounds {
         volume = (prefs.hearthVolume.takeIf { it >= 0 } ?: prefs.soundVolume) / 100f
     }
 
+    private fun weight(s: FireSound) = when (s) { FireSound.Select, FireSound.Back -> 1; FireSound.Notify -> 3; else -> 5 }
+
     private fun play(sound: FireSound) {
-        asked++
+        count++
         quietUntil = System.currentTimeMillis() + 350
-        FireSounds.play(sound)
+        val b = best
+        if (!pressing) FireSounds.play(sound) else if (b == null || weight(sound) >= weight(b)) best = sound
     }
 
     /** The focus moved to another item. Silent right after a press: then it only jumps along. */
-    fun move() { if (System.currentTimeMillis() >= quietUntil) FireSounds.play(FireSound.Move) }
-    /** An item was activated. */
+    fun move() { count++; if (!pressing && System.currentTimeMillis() >= quietUntil) FireSounds.play(FireSound.Move) }
+    /** One step of a value: [moved] false at its end. */
+    fun step(moved: Boolean) { count++; FireSounds.play(if (moved) FireSound.Move else FireSound.Edge) }
+    /** The focus can't go further. */
+    fun edge() = FireSounds.play(FireSound.Edge)
+    /** An item was activated, or a menu, window or dialog opens. */
     fun select() = play(FireSound.Select)
-    /** One step back. */
+    /** One step back; something is cancelled, removed or hidden. */
     fun back() = play(FireSound.Back)
-    /** Another tab or page, with L1, R1 or a finger. */
-    fun tab() = play(FireSound.Tab)
+    /** A screen or menu closes. Inside a press that says something else already (an entry that opens a page) it is silent: A goes up. */
+    fun closed() { if (pressing) count++ else back() }
+    /** Another tab or page, with L1, R1 or a finger: [changed] false when it is the open one already. */
+    fun tab(changed: Boolean = true) { if (changed) play(FireSound.Tab) else { count++; FireSounds.play(FireSound.Edge) } }
+    /** One of Wildfire's own messages: something finished, or did not work. */
+    fun notice() = play(FireSound.Notify)
 
-    /** Does what a press does, with one sound for it: the one [action] makes itself (Back, Tab), or else Select. */
+    /** Does what a press does, with one sound for all of it: what says most of what [action] asked for, or else Select. */
     fun press(action: () -> Unit) {
-        val before = asked
-        action()
-        if (asked == before) select()
+        if (pressing) { action(); return }
+        pressing = true
+        best = null
+        try { action() } finally { pressing = false }
+        play(best ?: FireSound.Select)
     }
 }

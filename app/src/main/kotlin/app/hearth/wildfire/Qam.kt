@@ -105,7 +105,7 @@ fun QuickMenu(a: MainActivity) {
     val (title, sub) = qamHeader(a)
     QuickPanel(
         a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), a.dialogHints ?: a.qamHints, rail, trap,
-        onTab = { a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
+        onTab = { Sounds.tab(); a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
         onLetGo = { open -> if (open) a.overlay = Overlay.MENU else if (a.overlay == Overlay.MENU) a.close() },
     ) {
         when (a.qamTab) {
@@ -401,10 +401,10 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
             if (!editing) return@onPreviewKeyEvent false
             val down = e.type == KeyEventType.KeyDown
             when (e.nativeKeyEvent.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) set(value - 5); true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) set(value + 5); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) { Sounds.step(value > 0); set(value - 5) }; true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) { Sounds.step(value < 100); set(value + 5) }; true }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> true
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (!down) stop(); true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (!down) { Sounds.select(); stop() }; true }
                 else -> false
             }
         },
@@ -475,7 +475,7 @@ private fun NotificationsTab(a: MainActivity, first: FocusRequester) {
         NotifRow(n, req(), onDismiss = { Notifs.dismiss(n.key) }) { if (!Notifs.open(a, n)) a.toast("${n.app} could not be opened", ok = false); a.leaveMenu() }
     }
     if (Notifs.items.isNotEmpty()) {
-        HButton({ Notifs.clearAll() }, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", icon = Icons.close, onFocus = { menuHints("A" to "Clear all", "B" to "Back") })
+        HButton({ Sounds.back(); Notifs.clearAll() }, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", icon = Icons.close, onFocus = { menuHints("A" to "Clear all", "B" to "Back") })
     } else if (Notifs.media == null) {
         MenuText("No notifications")
     }
@@ -507,7 +507,7 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).offset { IntOffset(drag.roundToInt(), 0) }
                     .pointerInput(n.key) {
                         detectHorizontalDragGestures(
-                            onDragEnd = { if (kotlin.math.abs(drag) > width * 0.4f) onDismiss() else drag = 0f },
+                            onDragEnd = { if (kotlin.math.abs(drag) > width * 0.4f) { Sounds.back(); onDismiss() } else drag = 0f },
                             onDragCancel = { drag = 0f },
                         ) { _, d -> drag += d }
                     },
@@ -533,7 +533,7 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
                 }
             }
         }
-        HButton(onDismiss, icon = Icons.close, onFocus = { menuHints("A/X" to "Dismiss", "B" to "Back", remove = onDismiss) })
+        HButton({ Sounds.back(); onDismiss() }, icon = Icons.close, onFocus = { menuHints("A/X" to "Dismiss", "B" to "Back", remove = onDismiss) })
     }
 }
 

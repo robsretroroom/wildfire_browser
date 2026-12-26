@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         var instance: MainActivity? = null
         /** What X removes: the focused bookmark, visit, download, tab or notification. */
         var removeFocused: (() -> Unit)? = null
+        /** The focused item is a bar whose value left and right change: they go to it instead of moving the focus. */
+        var sideways = false
     }
 
     lateinit var prefs: Prefs
@@ -249,8 +251,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
         intent.dataString?.let { if (it.startsWith("http")) { overlay = Overlay.NONE; dialog = null; browser.open(it, private = false) } }
     }
 
+    /** Animations, unless they are off here or Android's "Remove animations" is on. */
+    val animated get() = prefs.animations && !stillness
+    private var stillness by mutableStateOf(false)
+
     override fun onResume() {
         super.onResume()
+        stillness = !android.animation.ValueAnimator.areAnimatorsEnabled()
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
@@ -331,6 +338,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
      * before another app takes the screen: nobody could read it.
      */
     fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false) {
+        Sounds.notice()
+        show(text, ok, toDo)
+    }
+
+    /** A value that just changed (zoom, text size): the same pill, without the sound of a message at every step. */
+    private fun showValue(text: String) = show(text, null, false)
+
+    private fun show(text: String, ok: Boolean?, toDo: Boolean) {
         message = Message(text, ok)
         messageUntil = SystemClock.uptimeMillis() + if (toDo) 5000L else app.hearth.wildfire.firelight.FireMessageSpec.SHOW_MS
     }
@@ -340,6 +355,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun openTabs() {
+        Sounds.select()
         captureThumb()
         tabsPrivate = browser.tab?.private == true
         overlay = Overlay.TABS
@@ -347,6 +363,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun openMenu() {
+        Sounds.select()
         captureThumb()
         overlay = Overlay.MENU
         qamInRail = false
@@ -361,7 +378,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun close() {
-        Sounds.back()
+        Sounds.closed()
         sliderCancel = null
         panel = Overlay.NONE
         removeFocused = null
@@ -371,12 +388,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun leaveMenu() { close(); qamSlide.shut() }
 
     /** Select or B while the quick menu is on its way: it goes back to where it came from. */
-    private fun turnMenu() { if (panel == Overlay.MENU) close() else panel = Overlay.MENU }
+    private fun turnMenu() { if (panel == Overlay.MENU) close() else { Sounds.select(); panel = Overlay.MENU } }
 
     /** From a page back to the cards, from the cards out of Settings. */
     fun settingsBack() {
-        if (settingsDetail) { Sounds.back(); parkSettings(); settingsDetail = false } else close()
+        Sounds.back()
+        if (settingsDetail) { parkSettings(); settingsDetail = false } else leaveSettings()
     }
+
+    private fun leaveSettings() { sliderCancel = null; panel = Overlay.NONE; removeFocused = null }
 
     /** A card opens its page. */
     fun openSettingsPage(i: Int) { parkSettings(); settingsPage = i; settingsDetail = true }
@@ -389,6 +409,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
         Sounds.tab()
         openSettingsPage(if (settingsDetail) (settingsPage + by).mod(SettingsPages.cards.size) else settingsPage)
     }
+
+    /** Normal or private tabs, in the tab view. */
+    fun showPrivate(on: Boolean) { Sounds.tab(tabsPrivate != on); tabsPrivate = on }
+
+    /** X, on a bookmark, visit, download, password, tab or notification. */
+    private fun remove() { removeFocused?.let { Sounds.back(); it() } }
+
+    /** An address, the bookmarks: opened with their button. */
+    private fun ask(d: Dlg) { Sounds.select(); dialog = d }
 
     private fun parkSettings() { settingsParked = true; settingsPark.tryFocus() }
 
@@ -539,7 +568,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun setTextSize(v: Int) {
         prefs.textSize = v
         Engine.applyLook(prefs)
-        toast("Text size $v%")
+        showValue("Text size $v%")
         settingsVersion++
     }
 
@@ -562,7 +591,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (t.isStart || v.width == 0) return
         val goal = target.coerceIn(1f, 5f)
         val factor = goal / t.zoom
-        if (kotlin.math.abs(factor - 1f) < 0.01f) { toast("Zoom ${(goal * 100).roundToInt()}%"); return }
+        if (kotlin.math.abs(factor - 1f) < 0.01f) { showValue("Zoom ${(goal * 100).roundToInt()}%"); return }
         val cx = if (cursorVisible) cursorX else v.width / 2f
         val cy = if (cursorVisible) cursorY else v.height / 2f
         // the fingers start apart and spread (zoom in) or close (zoom out), so the page scales by [factor]
@@ -585,7 +614,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         send(event(last, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), end, 2))
         send(event(last, MotionEvent.ACTION_UP, end, 1))
         t.zoom = goal
-        toast("Zoom ${(goal * 100).roundToInt()}%")
+        showValue("Zoom ${(goal * 100).roundToInt()}%")
     }
 
     /** Hands every button and stick to the page, for web games. Select held for a second takes them back. */
@@ -615,7 +644,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         setupBack = null
         prefs.setupDone = true
         prefs.setupStep = 0
-        if (prefs.animations) splash = true else afterSplash()
+        if (animated) splash = true else afterSplash()
     }
 
     /** Any button or a tap: its sound stops too, so it does not play on over the start page. */
@@ -921,7 +950,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun goBack(fromB: Boolean): Boolean {
         if (splash) { skipSplash(); return true }
         if (touring) { tourBack?.invoke(); return true }
-        sliderCancel?.let { it(); sliderCancel = null; return true }
+        sliderCancel?.let { Sounds.back(); it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
         if (setup) { setupBack?.invoke(); return true }
         if (menuMoving) { turnMenu(); return true }
@@ -964,7 +993,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Confirm in Wildfire's own screens: a tap clicks the focused item, holding runs its long-press action. */
     private fun confirmKey(ev: KeyEvent, down: Boolean, first: Boolean): Boolean = held(ev.keyCode, down, first, 550, {
         val lp = LongPress.current
-        if (lp != null) lp() else clickFocused(ev)
+        if (lp != null) Sounds.press(lp) else clickFocused(ev)
     }) { clickFocused(ev) }
 
     private fun clickFocused(ev: KeyEvent) {
@@ -1140,8 +1169,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             when (code) {
                 confirm -> return confirmKey(ev, down, first)
                 back -> { if (first) goBack(fromB = true); return true }
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first) dialog = Dlg.Address; return true }
-                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) dialog = Dlg.Bookmarks; return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first) ask(Dlg.Address); return true }
+                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
                 KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
             }
@@ -1160,6 +1189,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
      * the key to Android, which on some handhelds gives it to the page view underneath, where it is lost. Other keys go on as before.
      */
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    private var atEdge = false
     private fun uiKey(ev: KeyEvent): Boolean {
         val dir = when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up
@@ -1168,8 +1198,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_DPAD_RIGHT -> androidx.compose.ui.focus.FocusDirection.Right
             else -> return super.dispatchKeyEvent(ev)
         }
+        // a slider: the one of a dialog takes left and right, one being changed in the quick menu all four
+        val across = dir == androidx.compose.ui.focus.FocusDirection.Left || dir == androidx.compose.ui.focus.FocusDirection.Right
+        if ((sideways && across) || sliderCancel != null) return super.dispatchKeyEvent(ev)
         val fm = focusManager ?: return super.dispatchKeyEvent(ev)
-        if (ev.action != KeyEvent.ACTION_DOWN) return true
+        if (ev.action != KeyEvent.ACTION_DOWN) { atEdge = false; return true }
+        val answered = Sounds.count
         if (geckoView?.hasFocus() == true) geckoView?.clearFocus()
         leaveTouchMode()
         val moved = runCatching { fm.moveFocus(dir) }
@@ -1179,6 +1213,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
             val entered = runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)
             diagMove += if (entered) ", enter=yes" else ", enter=no"
         }
+        // led nowhere: it sounds like the end, once, also while the direction is held
+        val nowhere = Sounds.count == answered
+        if (nowhere && !atEdge) Sounds.edge()
+        atEdge = nowhere
         return true
     }
 
@@ -1204,7 +1242,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             // on the address field A opens the keyboard; on a suggestion it opens that, like every other item
             confirm -> return if (d is Dlg.Address && !addressOnRow) held(ev.keyCode, down, first, 550, { addressKeyboard?.invoke() }) { addressKeyboard?.invoke() }
             else confirmKey(ev, down, first)
-            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) removeFocused?.invoke(); return true }
+            KeyEvent.KEYCODE_BUTTON_X -> { if (first && (d is Dlg.Bookmarks || d is Dlg.History || d is Dlg.Downloads || d is Dlg.Passwords)) remove(); return true }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
@@ -1225,15 +1263,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         when (overlay) {
             Overlay.TABS -> when (code) {
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first) removeFocused?.invoke(); return true }
-                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) newTab(tabsPrivate); return true }
-                KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) tabsPrivate = false; return true }
-                KeyEvent.KEYCODE_BUTTON_R1 -> { if (first) tabsPrivate = true; return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first) remove(); return true }
+                KeyEvent.KEYCODE_BUTTON_Y -> { if (first) { Sounds.select(); newTab(tabsPrivate) }; return true }
+                KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) showPrivate(false); return true }
+                KeyEvent.KEYCODE_BUTTON_R1 -> { if (first) showPrivate(true); return true }
             }
             Overlay.MENU -> when (code) {
-                KeyEvent.KEYCODE_BUTTON_X -> { if (first && qamTab == QamTab.NOTIFICATIONS) removeFocused?.invoke(); return true }
+                KeyEvent.KEYCODE_BUTTON_X -> { if (first && qamTab == QamTab.NOTIFICATIONS) remove(); return true }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                     if (first) {
+                        Sounds.tab()
                         val n = QamTab.entries.size
                         qamTab = QamTab.entries[(qamTab.ordinal + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else n - 1)) % n]
                         qamRail?.invoke(); qamInRail = true
@@ -1311,8 +1350,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (first && !goBack(fromB = true)) toast("This is the first page of the tab")
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_X -> return held(code, down, first, 500, { openFind() }) { dialog = Dlg.Address }
-            KeyEvent.KEYCODE_BUTTON_Y -> { if (first) dialog = Dlg.Bookmarks; return true }
+            KeyEvent.KEYCODE_BUTTON_X -> return held(code, down, first, 500, { Sounds.select(); openFind() }) { ask(Dlg.Address) }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> {
                 val left = code == KeyEvent.KEYCODE_BUTTON_L2
                 if (left) l2Down = down else r2Down = down

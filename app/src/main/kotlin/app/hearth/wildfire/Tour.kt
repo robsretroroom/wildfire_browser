@@ -55,16 +55,20 @@ private fun tourSteps(ember: Boolean) = listOf(
 
 /**
  * The holes around [items]: [air] wider on every side, less where two would touch, and never past the edge of the screen, as in
- * Hearth's tour.
+ * Hearth's tour. A hole in the header or the hint bar also ends at the edge of the [page]: a white one would shine in from behind the dim.
  */
-internal fun tourHoles(items: List<Rect>, air: Float, width: Float, height: Float): List<Rect> {
+internal fun tourHoles(items: List<Rect>, air: Float, width: Float, height: Float, page: Rect? = null): List<Rect> {
     var p = air
     for (i in items.indices) for (j in i + 1 until items.size) {
         val a = items[i]
         val b = items[j]
         p = minOf(p, maxOf(0f, maxOf(a.left - b.right, b.left - a.right, maxOf(a.top - b.bottom, b.top - a.bottom)) / 2))
     }
-    return items.map { r -> Rect(maxOf(r.left - p, 0f), maxOf(r.top - p, 0f), minOf(r.right + p, width), minOf(r.bottom + p, height)) }
+    return items.map { r ->
+        val top = if (page != null && r.top >= page.bottom) page.bottom else 0f
+        val bottom = if (page != null && r.bottom <= page.top) page.top else height
+        Rect(maxOf(r.left - p, 0f), maxOf(r.top - p, top), minOf(r.right + p, width), minOf(r.bottom + p, bottom))
+    }
 }
 
 /** Hearth's tour: the screen dimmed, a glow around what the card explains and around its hint, and the card beside it. */
@@ -84,7 +88,7 @@ fun TourOverlay(a: MainActivity) {
         target = at(if (a.controller) step.target else step.touchTarget), sheet = step.target == "page",
         // on a handheld the key in the hint bar is lit too, so the button and where it shows go together
         hint = if (a.controller && a.prefs.showHints) at(step.key?.let { "hint-$it" }) else null,
-        controller = a.controller, modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
+        controller = a.controller, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
         onBack = { if (i == 0) a.skipTour() else { Sounds.back(); i-- } },
         onNext = { if (i == steps.lastIndex) a.endTour() else i++ },
     )
@@ -93,7 +97,7 @@ fun TourOverlay(a: MainActivity) {
 /** What a tour step draws: [target] is the whole element it names ([sheet]: the page), [hint] its hint; both in this layer's own pixels. */
 @Composable
 fun TourView(
-    step: Int, count: Int, title: String, text: String, target: Rect?, sheet: Boolean, hint: Rect?, controller: Boolean, modifier: Modifier = Modifier,
+    step: Int, count: Int, title: String, text: String, target: Rect?, sheet: Boolean, hint: Rect?, controller: Boolean, page: Rect?, modifier: Modifier = Modifier,
     onBack: () -> Unit, onNext: () -> Unit,
 ) {
     val fire = LocalFire.current
@@ -110,7 +114,7 @@ fun TourView(
         val items = listOfNotNull(target, key)
         val corner = with(d) { 20.dp.toPx() }
         FireTourVeil(
-            fire, items, tourHoles(items, edge, width, height),
+            fire, items, tourHoles(items, edge, width, height, page),
             items.map { if (sheet && it === target) minOf(corner, it.height / 2) else it.height / 2 },
         )
         val anchor = target ?: key
