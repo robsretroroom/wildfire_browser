@@ -284,6 +284,7 @@ private fun HearthStep(a: MainActivity) {
 /** The step's two tasks, a coal until they are done, and Ember beside them. Two cards in a row, one on an upright phone. */
 @Composable
 private fun Links(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val rows = LocalSettingRows.current
     val browser = a.isDefaultBrowser()
     val notes = Notifs.hasAccess(a)
@@ -320,6 +321,7 @@ private fun Option(title: String, sub: String, modifier: Modifier, focusRequeste
 
 @Composable
 private fun Done(a: MainActivity, go: (Int) -> Unit) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     @Composable fun task(title: String, sub: String, done: Boolean, last: Boolean = false) =
         Setting(title, sub, value = if (done) "Done" else "Later", ember = done, last = last) { go(3) }

@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import java.util.concurrent.Executors
@@ -54,10 +57,10 @@ object HearthTheme {
     private val main = Handler(Looper.getMainLooper())
 
     // everything below is only touched on the main thread
-    var status = Status.UNKNOWN
+    var status by mutableStateOf(Status.UNKNOWN)
         private set
     /** Hearth is there, but too old to answer. */
-    var installed = false
+    var installed by mutableStateOf(false)
         private set
     private val listeners = mutableSetOf<() -> Unit>()
     private val visible = mutableSetOf<Any>()

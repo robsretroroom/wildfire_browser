@@ -932,6 +932,77 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(page, tourHoles(listOf(page), 12f, 830f, 467f, page)[0])
     }
 
+    /** Draws [content] with an activity that only holds the settings, and gives it to [test]. */
+    private fun withSettings(content: @Composable (MainActivity) -> Unit, test: (MainActivity) -> Unit) {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
+            prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+            settingsDetail = true
+        }
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { content(a) }
+            }
+        }
+        rule.waitForIdle()
+        test(a)
+    }
+
+    private fun picture(): String {
+        rule.waitForIdle()
+        val file = java.io.File("build/redraw-check.png")
+        rule.onRoot().captureRoboImage(file.path)
+        val img = javax.imageio.ImageIO.read(file)
+        return img.getRGB(0, 0, img.width, img.height, null, 0, img.width).contentHashCode().toString()
+    }
+
+    /** Presses the row with [text]: with the focus already on it, only its own switch, ember or value can make a difference. */
+    private fun pressShows(text: String) {
+        focusOn(text)
+        val before = picture()
+        org.junit.Assert.assertEquals("$text: the picture is not steady", before, picture())
+        rule.onNode(hasText(text) and hasClickAction()).performClick()
+        org.junit.Assert.assertNotEquals("$text: pressed, but nothing changed on the screen", before, picture())
+    }
+
+    /** What is switched or chosen in Settings shows at once, on every page. */
+    @Test @Config(qualifiers = G2) fun settingsShowTheirChange() = withSettings({ SettingsScreen(it, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) } }) { a ->
+        for ((page, row) in listOf(
+            SettingsPages.PRIVACY to "Clear data on exit", SettingsPages.SITES to "Picture-in-picture", SettingsPages.HEARTH to "Match Hearth",
+            SettingsPages.LOOK to "AMOLED", SettingsPages.LOOK to "Button hints", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line",
+        )) {
+            rule.runOnIdle { a.settingsPage = page }
+            pressShows(row)
+        }
+        rule.runOnIdle { a.settingsPage = SettingsPages.CONTROLS }
+        focusOn("Cursor speed")
+        rule.onNode(hasText("Cursor speed") and hasClickAction()).performClick()
+        val before = picture()
+        rule.runOnIdle { (a.dialog as Dlg.Pick).onPick(2) }
+        org.junit.Assert.assertNotEquals("Cursor speed", before, picture())
+    }
+
+    /** The same in every step of the setup. */
+    @Test @Config(qualifiers = G2) fun setupShowsItsChange() = withSettings({ SetupScreen(it, {}) }) { a ->
+        fun step(n: Int) = rule.runOnIdle { a.prefs.setupStep = n; a.setup = true }
+        fun pick(row: String, choice: Int, shown: String) {
+            focusOn(row)
+            rule.onNode(hasText(row) and hasClickAction()).performClick()
+            rule.runOnIdle { (a.dialog as Dlg.Pick).onPick(choice) }
+            rule.waitForIdle()
+            rule.onNode(hasText(shown) and hasText(row) and hasClickAction()).assertExists("$row does not show $shown")
+        }
+        step(0); pick("Button layout", 1, "Swapped")
+        step(1); pick("Search engine", 4, "Google"); pressShows("Ad blocker"); pick("Tracking protection", 0, "Standard")
+        step(2); pressShows("AMOLED")
+        step(3); pressShows("Get Ember")
+        step(4)
+        rule.waitForIdle()
+        val before = picture()
+        rule.runOnIdle { a.prefs.adBlock = !a.prefs.adBlock }
+        org.junit.Assert.assertNotEquals("the summary", before, picture())
+    }
+
     /** The licences: 640 wide, the text scrolls. */
     @Composable
     private fun Licences() = Window { bar, hints ->

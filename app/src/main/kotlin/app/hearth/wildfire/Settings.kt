@@ -221,15 +221,13 @@ private fun MainActivity.changed() = updateLook()
 
 @Composable
 private fun SettingsPage(a: MainActivity, page: Int, version: String) {
-    // read here, so a switch shows its new state at once (the page is not drawn again otherwise)
-    @Suppress("UNUSED_VARIABLE") val seen = a.settingsVersion
     when (page) {
-        SettingsPages.PRIVACY -> PrivacyPage(a, seen)
-        SettingsPages.SITES -> SitesPage(a, seen)
-        SettingsPages.HEARTH -> HearthPage(a, seen)
-        SettingsPages.LOOK -> LookPage(a, seen)
-        SettingsPages.CONTROLS -> ControlsPage(a, seen)
-        else -> SystemPage(a, seen, version)
+        SettingsPages.PRIVACY -> PrivacyPage(a)
+        SettingsPages.SITES -> SitesPage(a)
+        SettingsPages.HEARTH -> HearthPage(a)
+        SettingsPages.LOOK -> LookPage(a)
+        SettingsPages.CONTROLS -> ControlsPage(a)
+        else -> SystemPage(a, version)
     }
 }
 
@@ -238,7 +236,8 @@ private fun MainActivity.pick(title: String, options: List<String>, current: Int
 }
 
 @Composable
-private fun PrivacyPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
+private fun PrivacyPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     Group("Search")
     val engine = searchNames[s.search.coerceIn(0, searchNames.lastIndex)]
@@ -285,7 +284,8 @@ private fun PrivacyPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int
 }
 
 @Composable
-private fun SitesPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
+private fun SitesPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     val desktop = s.hostSet(s.desktopHosts).sorted()
     val pad = s.hostSet(s.padHosts).sorted()
@@ -318,7 +318,8 @@ private fun SitesPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) 
 }
 
 @Composable
-private fun HearthPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
+private fun HearthPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     val found = HearthTheme.status == HearthTheme.Status.FOUND
     val without = when (HearthTheme.status) {
@@ -338,7 +339,8 @@ private fun HearthPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int)
 }
 
 @Composable
-private fun LookPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
+private fun LookPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     val locked = s.matchHearth && HearthTheme.status == HearthTheme.Status.FOUND
     // while Hearth sets the look, the embers and the name show Hearth's choice
@@ -376,7 +378,8 @@ private fun LookPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
 }
 
 @Composable
-private fun ControlsPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int) {
+private fun ControlsPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     Group("Buttons")
     Setting(
@@ -405,7 +408,8 @@ private fun ControlsPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: In
 }
 
 @Composable
-private fun SystemPage(a: MainActivity, @Suppress("UNUSED_PARAMETER") seen: Int, version: String) {
+private fun SystemPage(a: MainActivity, version: String) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     Group("Updates")
     val upd = Updater.available

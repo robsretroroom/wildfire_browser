@@ -2,6 +2,7 @@ package app.hearth.wildfire
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableIntStateOf
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -36,7 +37,10 @@ val protectionNames = listOf("Standard", "Strict")
 /** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
 val buttonLayoutNames = listOf("Standard: the button labeled A confirms", "Swapped: the button labeled B confirms")
 
-/** Wildfire's own settings. */
+/**
+ * Wildfire's own settings. Whatever shows one is drawn again as soon as it changes: reading a setting also reads its [Tick], which
+ * every change moves on. A part of the screen that is given nothing but the activity would otherwise never notice.
+ */
 class Prefs(ctx: Context) {
     private val app: Context = ctx.applicationContext
     private val p: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire", Context.MODE_PRIVATE)
@@ -127,14 +131,16 @@ class Prefs(ctx: Context) {
     var openTabs by str("openTabs", "")
     var currentTab by int("currentTab", 0)
 
+    private val bookmarkTick = Tick()
     var bookmarks: List<Bookmark>
-        get() = (p.getString("bookmarks", null) ?: defaultBookmarks).lines().mapNotNull { line ->
+        get() = bookmarkTick.read { p.getString("bookmarks", null) ?: defaultBookmarks }.lines().mapNotNull { line ->
             val parts = line.split('\t')
             if (parts.size >= 2 && parts[1].isNotBlank()) Bookmark(parts[0], parts[1], parts.getOrElse(2) { "" }) else null
         }
         set(v) {
             fun clean(t: String) = t.replace('\t', ' ').replace('\n', ' ')
             p.edit().putString("bookmarks", v.joinToString("\n") { "${clean(it.title)}\t${it.url}\t${clean(it.folder)}" }).apply()
+            bookmarkTick.move()
         }
 
     /** Folders without a bookmark in them yet, so a new folder shows up before anything is moved into it. */
@@ -163,16 +169,26 @@ class Prefs(ctx: Context) {
         searchUrls.getOrElse(search) { searchUrls[0] } + android.net.Uri.encode(query)
 
     private fun bool(k: String, d: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getBoolean(k, d)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getBoolean(k, d) }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(k, value).apply(); tick.move() }
     }
     private fun int(k: String, d: Int) = object : ReadWriteProperty<Any?, Int> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getInt(k, d)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getInt(k, d) }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(k, value).apply(); tick.move() }
     }
     private fun str(k: String, d: String) = object : ReadWriteProperty<Any?, String> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = p.getString(k, d) ?: d
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(k, value).apply() }
+        private val tick = Tick()
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getString(k, d) ?: d }
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(k, value).apply(); tick.move() }
+    }
+
+    /** Counts the changes of one setting. Made with the settings themselves, never while a screen is being drawn. */
+    private class Tick {
+        private val count = mutableIntStateOf(0)
+        fun <T> read(value: () -> T): T { count.intValue; return value() }
+        fun move() { count.intValue++ }
     }
 
     private companion object {

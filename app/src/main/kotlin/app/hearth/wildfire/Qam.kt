@@ -453,6 +453,7 @@ fun BatteryCard(level: Int, text: String) {
 
 @Composable
 private fun NotificationsTab(a: MainActivity, first: FocusRequester) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val ctx = LocalContext.current
     if (!Notifs.hasAccess(ctx) || !Notifs.connected) {
         MenuText("Wildfire can show the notifications of your other apps here, as Hearth does. Nothing is stored or sent anywhere.")
