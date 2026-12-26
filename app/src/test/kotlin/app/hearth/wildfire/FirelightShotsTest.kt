@@ -59,6 +59,9 @@ private const val PHONE = "w466dp-h1010dp-port-hdpi"
 private const val G2 = "w830dp-h467dp-land-xhdpi"
 private val G2_ROOM = 240.dp
 
+/** The accent of the real pictures: the same one Hearth's are drawn with, so the two apps can be compared. */
+private val ORANGE = accentNames.indexOf("Orange")
+
 /** Draws Wildfire's Firelight screens with the canvas's sample data at 1280 by 720, to compare with the canvas. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -251,6 +254,7 @@ class FirelightShotsTest {
      * its first-run or empty state, or fail here: the picture step never stops the build.
      */
     private fun real(name: String, activity: Class<out android.app.Activity>) {
+        Prefs(org.robolectric.RuntimeEnvironment.getApplication()).accent = ORANGE
         val a = org.robolectric.Robolectric.buildActivity(activity).setup().get()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
         a.window.decorView.captureRoboImage("build/screens/$name.png")
@@ -267,13 +271,13 @@ class FirelightShotsTest {
 
     /**
      * A real screen of Wildfire, drawn by Wildfire's own code (not the kit's board layouts) with sample data, in the app's
-     * default look (Dark, Amber), at the boards' size. What needs the device (the web page) is the boards' stand-in.
+     * default look (Dark, animations off) with the accent Orange, as in Hearth's pictures (the app starts with Amber), at the boards' size. What needs the device (the web page) is the boards' stand-in.
      * [mode] is the theme; [phone] an upright phone used by touch (the test needs @Config(qualifiers = PHONE) too).
      * [focus] gives an item the real focus before the picture is taken.
      */
     private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, focus: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
-            val look = Look(palette(mode, 0), false)
+            val look = Look(palette(mode, ORANGE), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
                 LocalCompact provides phone, LocalController provides !phone,
@@ -768,7 +772,7 @@ class FirelightShotsTest {
     private fun AppSettings(page: Int?, last: Int = 0, set: (Prefs) -> Unit = {}) {
         val a = remember {
             org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
-                prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also(set)
+                prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE }.also(set)
                 settingsPage = page ?: last
                 settingsDetail = page != null
                 overlay = Overlay.SETTINGS

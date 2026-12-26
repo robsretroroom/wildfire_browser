@@ -482,7 +482,7 @@ fun CrashView(hints: Boolean, trap: Modifier, onContinue: () -> Unit, onCopy: ()
                     // three do not fit beside each other on an upright phone
                     if (LocalCompact.current) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(FireDialogSpec.BUTTON_GAP)) { buttons() } else buttons()
                 }
-                if (hints) BrowseBar(listOf("A" to "Select", "B" to "Close"))
+                if (hints) HintBar(listOf("A" to "Select", "B" to "Close"))
             }
         }
     }

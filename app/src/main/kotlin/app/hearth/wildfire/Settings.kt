@@ -81,7 +81,7 @@ fun SettingsScreen(
         Column(Modifier.fillMaxSize()) {
             if (compact) phoneStatus()
             // a phone used by touch has no hints: the kit's empty bar lies below the screen's edge
-            CompositionLocalProvider(LocalFireBand provides !touch) {
+            CompositionLocalProvider(LocalFireBand provides false) {
                 Box(Modifier.weight(1f).then(if (touch) Modifier.reachBelow() else Modifier)) {
                     if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
                 }
