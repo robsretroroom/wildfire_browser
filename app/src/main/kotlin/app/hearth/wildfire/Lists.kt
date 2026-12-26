@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import app.hearth.wildfire.firelight.FireIcons
 import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireType
 import app.hearth.wildfire.firelight.fireEdgeFade
+import app.hearth.wildfire.firelight.fireInk
 import app.hearth.wildfire.firelight.fireSideFade
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireRow
@@ -144,6 +146,16 @@ fun ListWindow(
     }
 }
 
+/** Whether the row an icon stands in has the focus. */
+private val LocalRowFocused = compositionLocalOf { false }
+
+/** The icon of a row, in the colours of the kit's row: the text's, and the accent's dark tone on the cream of focus. */
+@Composable
+private fun RowIcon(icon: List<String>) {
+    val fire = LocalFire.current
+    FireIcon(icon, fireInk(LocalRowFocused.current, fire.onFocusAccent, fire.text, LocalAnim.current), size = 20.dp)
+}
+
 /** One of the window's own buttons, the kit's quiet pill. A greyed one keeps its place, but A does nothing on it. */
 @Composable
 private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = null, focusRequester: FocusRequester? = null, enabled: Boolean = true, onClick: () -> Unit) {
@@ -180,7 +192,9 @@ private fun WindowRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, progress = progress) {
             // the icon reads its colours from the palette: dark on the cream of focus
-            CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) { lead() }
+            CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) {
+                CompositionLocalProvider(LocalRowFocused provides row.focused) { lead() }
+            }
         }
         if (onRemove != null) {
             val side = rememberFocusItem(onRemove, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
@@ -262,7 +276,7 @@ fun BookmarksView(
         itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, e ->
             when (e) {
                 is Entry.Folder -> WindowRow(i, spot, e.name, if (e.count == 1) "1 bookmark" else "${e.count} bookmarks", { act.enter(e.name) }, null, chevron = true) {
-                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { FireIcon(FireIcons.folder, LocalPal.current.accent, size = 20.dp) }
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { RowIcon(FireIcons.folder) }
                 }
                 is Entry.Mark -> WindowRow(i, spot, e.b.title, host(e.b.url), { act.open(e.b) }, { spot.gone(i, entries.size - 1); act.remove(e.b) }, onHold = { act.move(e.b) }) {
                     SiteIcon(host(e.b.url), e.b.title, 28.dp)
@@ -325,7 +339,7 @@ fun DownloadsView(
                 i, spot, d.name, sub, { onOpen(d) }, { spot.gone(i, list.size - 1); onRemove(d) }, opens = d.state == DState.DONE, stop = running,
                 ember = when (d.state) { DState.RUNNING -> null; DState.DONE -> true; DState.FAILED -> false },
                 progress = if (!running) null else if (d.total > 0) d.done.toFloat() / d.total else -1f,
-            ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { FireIcon(FireIcons.page, LocalPal.current.text, size = 20.dp) } }
+            ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { RowIcon(FireIcons.page) } }
         }
     }
 }

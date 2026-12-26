@@ -581,10 +581,10 @@ fun FireWildfireRow(
     Row(
         modifier.fillMaxWidth()
             .fireFocus(focused, FireFocusKind.Dense, FireSpec.ROW_RADIUS, pal, animate)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .fireFocusFill(focused, pal, shape, animate)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -595,11 +595,11 @@ fun FireWildfireRow(
             if (progress != null) {
                 val track = fireInk(focused, pal.onFocusSub.copy(alpha = 0.25f), pal.text.copy(alpha = 0.14f), animate)
                 if (progress >= 0f) FireBarTrack(progress, pal, track, Modifier.padding(top = 5.dp), height = 4.dp)
-                else FireLoadingLine(pal, Modifier.padding(top = 5.dp).clip(RoundedCornerShape(50)).background(track), animate = animate)
+                // as high as the filled one: the height set here wins over the line's own 3
+                else FireLoadingLine(pal, Modifier.padding(top = 5.dp).height(4.dp).clip(RoundedCornerShape(50)).background(track), animate = animate)
             }
         }
-        // on the cream the light of the ember would hardly show: it takes the accent's dark tone there
-        if (ember != null) FireEmberDot(ember, if (focused) pal.copy(ember = pal.onFocusAccent, coal = pal.onFocusSub) else pal)
+        if (ember != null) FireEmberDot(ember, pal)
         if (chevron) FireIcon(app.hearth.wildfire.Icons.chevron, inkSub, size = 16.dp)
     }
 }
