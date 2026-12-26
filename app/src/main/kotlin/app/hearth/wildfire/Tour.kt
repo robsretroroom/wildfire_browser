@@ -65,6 +65,8 @@ internal fun tourHoles(items: List<Rect>, air: Float, width: Float, height: Floa
         p = minOf(p, maxOf(0f, maxOf(a.left - b.right, b.left - a.right, maxOf(a.top - b.bottom, b.top - a.bottom)) / 2))
     }
     return items.map { r ->
+        // the page's own light ends at its edge too, or it would shine on the keys of the hint bar
+        if (r == page) return@map r
         val top = if (page != null && r.top >= page.bottom) page.bottom else 0f
         val bottom = if (page != null && r.bottom <= page.top) page.top else height
         Rect(maxOf(r.left - p, 0f), maxOf(r.top - p, top), minOf(r.right + p, width), minOf(r.bottom + p, bottom))

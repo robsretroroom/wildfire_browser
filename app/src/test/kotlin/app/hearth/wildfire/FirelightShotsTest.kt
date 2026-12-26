@@ -923,13 +923,13 @@ class FirelightShotsTest {
         org.junit.Assert.assertFalse(MainActivity.sideways)
     }
 
-    /** The light of a tour never reaches into the page from the header or the hint bar; the page's own does not end there. */
+    /** The light of a tour never reaches into the page from the header or the hint bar, nor the page's own out of it. */
     @Test fun tourLightEndsAtThePage() {
         val page = androidx.compose.ui.geometry.Rect(12f, 56f, 818f, 411f)
         val holes = tourHoles(listOf(androidx.compose.ui.geometry.Rect(28f, 7f, 100f, 49f), androidx.compose.ui.geometry.Rect(600f, 419f, 700f, 459f)), 12f, 830f, 467f, page)
         org.junit.Assert.assertEquals(56f, holes[0].bottom, 0f)
         org.junit.Assert.assertEquals(411f, holes[1].top, 0f)
-        org.junit.Assert.assertEquals(44f, tourHoles(listOf(page), 12f, 830f, 467f, page)[0].top, 0f)
+        org.junit.Assert.assertEquals(page, tourHoles(listOf(page), 12f, 830f, 467f, page)[0])
     }
 
     /** The licences: 640 wide, the text scrolls. */
