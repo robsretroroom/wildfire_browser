@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
@@ -196,7 +197,7 @@ fun BrowserScreen(a: MainActivity) {
                         "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                         "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
                     )
-                    BrowseBar(hints)
+                    BrowseBar(hints, private = tab?.private == true)
                 }
             }
         }
@@ -355,10 +356,15 @@ fun BrowseTop(
 /** What FireBottomBar places after its left slot: two gaps of 10 round its spacer, and its hints, here empty. */
 private val BAR_TAIL = 20.dp
 
-/** The hint bar over web pages: Firelight's bar with the band, the hints at the right. */
+/**
+ * The hint bar over web pages: Firelight's bar with the band, the hints at the right. In a [private] tab the line
+ * "Private: nothing is kept when you close it" stands at its left (board "Wildfire — Private tab").
+ */
 @Composable
-fun BrowseBar(hints: List<Pair<String, String>>) {
-    FireBottomBar(LocalFire.current, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
+fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
+    val fire = LocalFire.current
+    FireBottomBar(fire, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
+        if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The hints go in the bar's left slot, so each can carry Wildfire's tour target and its word can be tapped
         // (FireBottomBar takes no modifier per hint). The free room is this spacer's; after the hints the bar still
         // places its own spacer and its (empty) hints, 10 apart each: BAR_TAIL moves the hints over that, to the board's edge.

@@ -248,4 +248,16 @@ class FirelightShotsTest {
             BrowseBar(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
         }
     }
+
+    /** Private tab: the same header with the Private pill, and the line at the left of the bar. */
+    @Test fun realPrivate() = realScreen("real_private") {
+        Column(Modifier.fillMaxSize()) {
+            BrowseTop(
+                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = true, blocked = 23,
+                loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+            )
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+            BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), private = true)
+        }
+    }
 }
