@@ -805,8 +805,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
             "Download this file?", listOf(name, sizeText(total)).filter { it.isNotEmpty() }.joinToString(" · "), "Download",
             onNo = { runCatching { response.body?.close() } },
         ) {
-            toast("Download started")
-            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total) { toast("Download finished", ok = true) }
+            val card = if (prefs.downloadsOnCard) Downloads.sdCard(this) else null
+            toast(if (prefs.downloadsOnCard && card == null) "No SD card found, saving to internal storage" else "Download started")
+            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total, card) { toast("Download finished", ok = true) }
         }
     }
 

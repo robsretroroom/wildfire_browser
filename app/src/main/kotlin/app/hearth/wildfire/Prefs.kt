@@ -124,6 +124,8 @@ class Prefs(ctx: Context) {
     var zoomEverywhere by bool("zoomEverywhere", true)
     /** A line at the bottom that shows each button press and where it went, to find controller problems. */
     var diag by bool("diagLine", false)
+    /** Downloads go to the SD card's Download folder, while there is a card. */
+    var downloadsOnCard by bool("downloadsOnCard", false)
     /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
     var downloads by str("downloads", "")
 

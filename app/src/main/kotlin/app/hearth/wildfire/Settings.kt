@@ -297,6 +297,12 @@ private fun SitesPage(a: MainActivity) {
     Setting("Default browser", "Open links from other apps in Wildfire", opens = true) { a.askDefaultBrowser() }
     Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
     Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
+    Group("Downloads")
+    val card = Downloads.sdCard(a) != null
+    Setting(
+        "Download folder", "For new downloads", "Saves to the Download folder of the internal storage or of the SD card. Files you already have stay where they are.",
+        downloadFolders[if (card && s.downloadsOnCard) 1 else 0], opens = card, locked = if (card) null else "No SD card found",
+    ) { a.pick("Download folder", downloadFolders, if (s.downloadsOnCard) 1 else 0) { s.downloadsOnCard = it == 1; a.changed() } }
     Group("Pages")
     Setting("Prefer dark sites", "Where a site has a dark design", "Asks sites for their dark design, where they have one.", on = s.darkSites) {
         s.darkSites = !s.darkSites; Engine.applyLook(s); a.changed()
@@ -475,6 +481,8 @@ private fun MainActivity.pickHomepage() {
     val chosen = if (s.homepage.isEmpty()) 0 else if (own) options.lastIndex else 1
     dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
 }
+
+private val downloadFolders = listOf("Internal storage", "SD card")
 
 /** Asks Android to make Wildfire the browser for links. */
 fun MainActivity.askDefaultBrowser() {

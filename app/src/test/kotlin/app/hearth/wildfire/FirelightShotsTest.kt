@@ -616,7 +616,7 @@ class FirelightShotsTest {
         }
         Downloads.items.clear()
         var finished = false
-        Downloads.start(app, prefs, body, "manual.pdf", "application/pdf", 1000) { finished = true }
+        Downloads.start(app, prefs, body, "manual.pdf", "application/pdf", 1000, null) { finished = true }
         val d = Downloads.items.single()
         until { d.uri != null }
         Downloads.items += Download("old.zip", "", 5).apply { state = DState.FAILED }
@@ -790,6 +790,17 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetPrivacyRow() = realScreen("real_set_privacy_row", focus = { focusOn("Tracking protection") }) { AppSettings(SettingsPages.PRIVACY) }
     @Test @Config(qualifiers = PHONE) fun realSetPrivacyPhone() = realScreen("real_set_privacy_phone", phone = true) { AppSettings(SettingsPages.PRIVACY) }
     @Test @Config(qualifiers = G2) fun realSetSites() = realScreen("real_set_sites") { AppSettings(SettingsPages.SITES) }
+    @Test @Config(qualifiers = G2) fun realSetFolder() = withCard("1234-5678") {
+        realScreen("real_set_folder", focus = { focusOn("Download folder") }) { AppSettings(SettingsPages.SITES) }
+    }
+    @Test @Config(qualifiers = G2) fun realSetFolderNoCard() = withCard(null) {
+        realScreen("real_set_folder_no_card", focus = { focusOn("Download folder") }) { AppSettings(SettingsPages.SITES) { it.downloadsOnCard = true } }
+    }
+    private fun withCard(card: String?, test: () -> Unit) {
+        val real = Downloads.sdCard
+        Downloads.sdCard = { card }
+        try { test() } finally { Downloads.sdCard = real }
+    }
     @Test @Config(qualifiers = G2) fun realSetSitesSaved() = realScreen("real_set_sites_saved", focus = { focusOn("example.org") }) {
         AppSettings(SettingsPages.SITES) { it.setDesktop("en.wikipedia.org", true); it.setPad("example.org", true) }
     }
@@ -994,6 +1005,14 @@ class FirelightShotsTest {
         shows(SettingsPages.SITES, "Homepage", "Start page")
         rule.runOnIdle { a.prefs.homepage = "https://en.wikipedia.org/wiki/Main_Page" }
         shows(SettingsPages.SITES, "Homepage", "en.wikipedia.org")
+        withCard("1234-5678") {
+            rule.runOnIdle { a.prefs.textSize = 110 } // draws the page again, now with a card
+            shows(SettingsPages.SITES, "Download folder", "Internal storage")
+            rule.onNode(hasText("Download folder") and hasClickAction()).performClick()
+            rule.runOnIdle { (a.dialog as Dlg.Pick).onPick(1) }
+            org.junit.Assert.assertTrue(a.prefs.downloadsOnCard)
+            shows(SettingsPages.SITES, "Download folder", "SD card")
+        }
     }
 
     /** The same in every step of the setup. */

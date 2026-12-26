@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,9 +156,17 @@ class Download(val name: String, val mime: String, total: Long) {
     private companion object { val count = AtomicInteger() }
 }
 
-/** Files saved from pages. On Android 10 and newer they go to the Download folder, before that to Wildfire's own folder. */
+/** Files saved from pages, to the Download folder of the internal storage or of the SD card ([Prefs.downloadsOnCard]). */
 object Downloads {
     val items = mutableStateListOf<Download>()
+
+    /** Android's name for the SD card that is in the device now, null without one. The tests put their own here. */
+    var sdCard: (Context) -> String? = { ctx ->
+        runCatching {
+            ctx.getSystemService(StorageManager::class.java).storageVolumes
+                .firstOrNull { !it.isPrimary && it.isRemovable && it.state == Environment.MEDIA_MOUNTED && it.mediaStoreVolumeName != null }?.mediaStoreVolumeName
+        }.getOrNull()
+    }
 
     fun load(prefs: Prefs) {
         items.clear()
@@ -191,7 +200,8 @@ object Downloads {
     /** Deletes the unfinished file of [d]. */
     private fun drop(app: Context, d: Download) { d.uri?.let { u -> runCatching { app.contentResolver.delete(u, null, null) } } }
 
-    fun start(ctx: Context, prefs: Prefs, body: InputStream?, name: String, mime: String, total: Long, onDone: (Download) -> Unit) {
+    /** Saves [body] as [name]: on [card], the SD card's name from [sdCard], or on the internal storage without one. */
+    fun start(ctx: Context, prefs: Prefs, body: InputStream?, name: String, mime: String, total: Long, card: String?, onDone: (Download) -> Unit) {
         val d = Download(name, mime, total)
         items.add(0, d)
         if (body == null) { d.state = DState.FAILED; return }
@@ -205,7 +215,8 @@ object Downloads {
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                val target = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no place to save")
+                val folder = MediaStore.Downloads.getContentUri(card ?: MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val target = app.contentResolver.insert(folder, cv) ?: throw java.io.IOException("no place to save")
                 d.uri = target
                 val out: java.io.OutputStream = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
                 var count = 0L

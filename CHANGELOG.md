@@ -13,6 +13,7 @@ Wildfire now needs Android 12 or newer. On Android 8 to 11 it stays on 0.2.0.
 - The quick menu slides in and can be pulled shut with a finger.
 - Firelight's sounds replace the old ones, with a "Sound volume" setting. While Hearth is installed, Wildfire follows Hearth's volume.
 - Homepage: choose what a new tab opens. Private tabs always open Wildfire's start page.
+- Download folder: save to the internal storage or to the SD card.
 - Button hints: always, on web pages only while the cursor moves, or off.
 - The setup, the splash and the tour are redone. Start skips the tour.
 - After Wildfire closed by itself, it offers to copy the details and to report them on GitHub. Nothing is sent by itself.
