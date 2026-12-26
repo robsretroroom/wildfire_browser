@@ -322,10 +322,8 @@ class FirelightShotsTest {
                 tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
                 loading = false, progress = 100, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
             )
-            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) {
-                WikiPage()
-                FindBarView("hearth", {}, "3 of 12", androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}, {}, {})
-            }
+            FindBarView("hearth", {}, "3 of 12", androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}, {}, {})
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
             BrowseBar(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
         }
     }

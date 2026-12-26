@@ -174,6 +174,8 @@ fun BrowserScreen(a: MainActivity) {
             if (!full) {
                 if (compact) PhoneStatus()
                 if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
+                // the find bar stands under the header, the page below it (board "Find bar")
+                if (a.findOpen) FindBar(a)
             }
             // the page: Firelight's sheet, 12 from the sides with rounded top corners; a video in full screen fills it all,
             // and the start page stands on the room itself, as on the New tab board
@@ -199,7 +201,6 @@ fun BrowserScreen(a: MainActivity) {
                     },
                 )
                 if (tab == null || tab.isStart) StartPage(a)
-                if (a.findOpen && !full) FindBar(a)
 
             }
             }
@@ -830,7 +831,7 @@ fun FindBarView(
     var typing by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().height(56.dp).background(fire.solid).drawBehind { drawRect(fire.line, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
-            .solid().padding(horizontal = if (LocalCompact.current) 16.dp else 20.dp),
+            .solid().padding(horizontal = if (LocalCompact.current) 16.dp else 28.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.weight(1f)) {
