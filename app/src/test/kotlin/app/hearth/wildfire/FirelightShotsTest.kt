@@ -52,6 +52,10 @@ import app.hearth.wildfire.firelight.wildfire.*
 /** An upright phone, in Wildfire's own units: a phone 411 wide has 466 of them (ScaleSpec). */
 private const val PHONE = "w466dp-h1010dp-port-hdpi"
 
+/** The Retroid Pocket G2 in Wildfire's own units, and what Ember leaves above itself there. */
+private const val G2 = "w830dp-h467dp-land-xhdpi"
+private val G2_ROOM = 240.dp
+
 /** Draws Wildfire's Firelight screens with the canvas's sample data at 1280 by 720, to compare with the canvas. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -407,18 +411,19 @@ class FirelightShotsTest {
 
     /** Typing an address: Wildfire's own field (AddressView) over the header's address bar, and its suggestions under it. */
     @Composable
-    private fun Addressing() {
+    private fun Addressing(keyboard: Boolean = false) {
         var at by remember { mutableStateOf<Rect?>(null) }
         var onRow by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Top(ownField = !onRow) { at = it.boundsInRoot() }
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                Bottom(addressHints(onRow, "super met"))
+                // the hint bar is away while the keyboard is open
+                if (!keyboard) Bottom(addressHints(onRow, "super met"))
             }
             at?.let { bar ->
                 AddressView(
-                    bar = bar, barHeight = if (LocalCompact.current) 0.dp else FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
+                    bar = bar, barHeight = if (LocalCompact.current || keyboard) 0.dp else FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
                     hint = "Search with DuckDuckGo or type an address",
                     items = listOf(
                         WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("super metroid speedrun", "Search"),
@@ -432,6 +437,11 @@ class FirelightShotsTest {
 
     /** Address and suggestions, the focus on the field. */
     @Test fun realAddress() = realScreen("real_address", focus = { rule.runOnIdle { field.requestFocus() } }) { Addressing() }
+
+    /** The same on the G2 with Ember open (the empty part below): full size, and the suggestions scroll in the room that is left. */
+    @Test @Config(qualifiers = G2) fun realAddressKeyboard() = realScreen("real_address_keyboard", focus = { rule.runOnIdle { field.requestFocus() } }) {
+        Box(Modifier.fillMaxWidth().height(G2_ROOM)) { Addressing(keyboard = true) }
+    }
 
     /** Address and suggestions, the focus on a suggestion: the address bar is quiet, the hint says Open. */
     @Test fun realAddressRow() = realScreen("real_address_row", focus = { focusOn("super metroid speedrun") }) { Addressing() }

@@ -144,7 +144,7 @@ fun BrowserScreen(a: MainActivity) {
     // typing an address happens in the header, so the header comes back over a video in full screen too
     val addressing = a.dialog is Dlg.Address
     val full = (tab?.fullscreen == true && !addressing) || a.pip
-    // the keyboard is open: its buttons belong to it, so the hint bar is away
+    // the keyboard is open
     val ime = WindowInsets.ime
     val screenDensity = LocalDensity.current
     val keyboardOpen by remember(ime, screenDensity) { derivedStateOf { ime.getBottom(screenDensity) > 0 } }
@@ -155,9 +155,10 @@ fun BrowserScreen(a: MainActivity) {
     Box(
         Modifier.fillMaxSize()
             // keep clear of the camera: upright the bars start below it, sideways they start beside it
-            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout).imePadding()),
+            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout)),
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { spots.screen = it; spots.place(a) }) {
+    // measured without the keyboard: nothing changes its size, or between a phone's and a handheld's layout, when it opens
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
         // so text and buttons keep their physical size upright and sideways, on a handheld and on a phone. See ScaleSpec.
         val base = LocalDensity.current
@@ -176,9 +177,12 @@ fun BrowserScreen(a: MainActivity) {
             LocalAnim provides a.prefs.animations,
             LocalHaptics provides a.prefs.haptics,
         ) {
+        // the keyboard only takes room away: everything ends above it
+        Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
         val touchPhone = compact && !a.controller
         val hidden = a.barsHidden && !full && !addressing && tab != null && !tab.isStart
-        val barAway = full || hidden || (keyboardOpen && (addressing || (a.findOpen && !touchPhone)))
+        // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
+        val barAway = full || hidden || (keyboardOpen && (addressing || !touchPhone))
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
         Column(Modifier.fillMaxSize()) {
             if (!full) {
@@ -233,8 +237,6 @@ fun BrowserScreen(a: MainActivity) {
         }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
-        a.screenW = widthPx
-        a.screenH = heightPx
         if (a.cursorVisible && a.overlay == Overlay.NONE && tab?.isStart == false) {
             val d = LocalDensity.current
             Box(Modifier.offset(with(d) { (a.pageLeft + a.cursorX).toDp() } - 5.dp, with(d) { (a.pageTop + a.cursorY).toDp() } - 3.dp)) {
@@ -260,14 +262,15 @@ fun BrowserScreen(a: MainActivity) {
             FireMessage(m, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = null)
         }
         }
+        }
     }
     }
     }
 }
 
 /**
- * The screen box, the page and the header's address bar, to give MainActivity the page's place inside the screen box
- * (pageLeft, pageTop), and AddressScreen the address bar's ([addressAt], in pixels).
+ * The screen box, the page and the header's address bar, to give MainActivity the screen's size and the page's place
+ * inside it (screenW, screenH, pageLeft, pageTop), and AddressScreen the address bar's ([addressAt], in pixels).
  */
 private class PageSpots {
     var screen: androidx.compose.ui.layout.LayoutCoordinates? = null
@@ -276,6 +279,9 @@ private class PageSpots {
     var addressAt by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     fun place(a: MainActivity) {
         val s = screen ?: return
+        // the screen as it is now, without the keyboard's part: how far the cursor can go
+        a.screenW = s.size.width.toFloat()
+        a.screenH = s.size.height.toFloat()
         address?.let { if (s.isAttached && it.isAttached) addressAt = s.localBoundingBoxOf(it, clipBounds = false) }
         val p = page ?: return
         if (!s.isAttached || !p.isAttached) return

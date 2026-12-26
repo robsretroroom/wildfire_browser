@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.fireEdgeFade
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
@@ -276,7 +277,11 @@ private fun PromptDialog(a: MainActivity, prompt: PagePrompt) {
                 }
                 is PagePrompt.TextInput -> {
                     var value by remember { mutableStateOf(TextFieldValue(prompt.value, TextRange(0, prompt.value.length))) }
-                    if (prompt.text.isNotBlank()) SubLabel(prompt.text, Modifier.padding(bottom = 10.dp), 16)
+                    // a long question scrolls, so the field and the buttons stay in view above the keyboard
+                    val scroll = rememberScrollState()
+                    if (prompt.text.isNotBlank()) SubLabel(
+                        prompt.text, Modifier.padding(bottom = 10.dp).weight(1f, fill = false).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, reach = 8.dp).verticalScroll(scroll), 16,
+                    )
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
                         BasicTextField(
                             value, { value = it }, Modifier.fillMaxWidth().focusRequester(first),
@@ -364,8 +369,10 @@ private fun TextEntryDialog(a: MainActivity, d: Dlg.TextEntry) {
     LaunchedEffect(d) { first.tryFocus() }
     var value by remember(d) { mutableStateOf(TextFieldValue(d.value, TextRange(0, d.value.length))) }
     fun done() { val v = value.text.trim(); if (v.isNotEmpty()) { a.dialog = null; d.onDone(v) } }
+    val scroll = rememberScrollState()
     DialogBox(a) {
-        Column {
+        // where the room above the keyboard is too low for it, it scrolls inside
+        Column(Modifier.fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll)) {
             DTitle(d.title)
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
                 BasicTextField(
