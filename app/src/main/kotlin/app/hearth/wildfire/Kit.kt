@@ -395,21 +395,31 @@ fun HintKey(key: String, shown: String = key) {
     app.hearth.wildfire.firelight.FireHintKey(shown, LocalFire.current, Modifier.tap { press(key) }, onTap = { press(key) })
 }
 
-/** The hints of a bar, Firelight's: measured and dropped by priority (by the button's role, not the printed letter), each one a touch target, key and word, and a tour target. */
+/** [hints] ("A" to "Open", by the button's role) for Firelight's hint row: the letter this device shows, and the priority by the role, not the printed letter. */
 @Composable
-fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
     val look = LocalLook.current
     val press = LocalPress.current
-    val fire = LocalFire.current
-    val list = hints.map { (k, v) ->
+    return hints.map { (k, v) ->
         val keys = k.split("/")
         val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
         FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = { press(keys[0]) })
     }
-    FireHintRow(list, modifier, spacing = 20.dp) { h ->
-        val role = hints[list.indexOf(h)].first.split("/")[0]
-        FireHintItem(h, fire, Modifier.tourTarget("hint-$role").tap { press(role) })
-    }
+}
+
+/** One hint of [hints], drawn Wildfire's way: the kit's key and word with a tour target, both a touch target. [list] is what [fireHints] made of [hints]. */
+@Composable
+fun HintOf(hint: FireHint, list: List<FireHint>, hints: List<Pair<String, String>>) {
+    val press = LocalPress.current
+    val role = hints[list.indexOf(hint)].first.split("/")[0]
+    FireHintItem(hint, LocalFire.current, Modifier.tourTarget("hint-$role").tap { press(role) })
+}
+
+/** The hints of a bar, Firelight's: measured and dropped by priority, each one a touch target, key and word, and a tour target. */
+@Composable
+fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val list = fireHints(hints)
+    FireHintRow(list, modifier, spacing = 20.dp) { HintOf(it, list, hints) }
 }
 
 /**

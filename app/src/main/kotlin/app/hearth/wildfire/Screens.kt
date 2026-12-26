@@ -397,9 +397,6 @@ fun BrowseTop(
     )
 }
 
-/** What FireBottomBar places after its left slot: two gaps of 10 round its spacer, and its hints, here empty. */
-private val BAR_TAIL = 20.dp
-
 /**
  * The hint bar over web pages: Firelight's bar with the band, the hints at the right. In a [private] tab the line
  * "Private: nothing is kept when you close it" stands at its left (board "Wildfire — Private tab").
@@ -407,15 +404,15 @@ private val BAR_TAIL = 20.dp
 @Composable
 fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
     val fire = LocalFire.current
-    FireBottomBar(fire, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
+    val list = fireHints(hints)
+    // each hint drawn Wildfire's way, with its tour target and its word to tap; the bar places and drops them
+    FireBottomBar(fire, list, side = if (LocalCompact.current) 16.dp else 28.dp, band = true, item = { HintOf(it, list, hints) }) {
         if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        // The hints go in the bar's left slot, so each can carry Wildfire's tour target and its word can be tapped
-        // (FireBottomBar takes no modifier per hint). The free room is this spacer's; after the hints the bar still
-        // places its own spacer and its (empty) hints, 10 apart each: BAR_TAIL moves the hints over that, to the board's edge.
-        Spacer(Modifier.weight(1000f))
-        FireHintsOf(hints, Modifier.offset(x = BAR_TAIL))
     }
 }
+
+/** What FireBottomBar leaves at its end when it has no hints, as on a phone: two gaps of 10 round its spacer. */
+private val BAR_TAIL = 20.dp
 
 /**
  * The bottom bar on a phone used by touch: Back, Forward, Reload and Bookmarks on Firelight's band. Only the item being
