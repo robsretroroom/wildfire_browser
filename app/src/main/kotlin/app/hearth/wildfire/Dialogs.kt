@@ -8,15 +8,11 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -101,7 +95,7 @@ sealed class Dlg {
 @Composable
 fun DTitle(text: String) = T(text, Modifier.padding(bottom = 10.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
 
-/** The dialog box before Firelight. Only the licences and the crash report still use it, until their own screens move. */
+/** The dialog box before Firelight. Only the crash report still uses it, until its own screen moves. */
 @Composable
 fun DialogBox(a: MainActivity, maxWidth: Dp = 440.dp, content: @Composable () -> Unit) {
     val p = LocalPal.current
@@ -125,7 +119,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         null -> {}
         is Dlg.Pick -> PickDialog(a, bar, d)
         is Dlg.Confirm -> ConfirmDialog(a, bar, d)
-        is Dlg.Licences -> LicencesDialog(a)
+        is Dlg.Licences -> LicencesDialog(a, bar)
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
         is Dlg.Bookmarks -> BookmarksDialog(a, bar)
         is Dlg.History -> HistoryDialog(a, bar)
@@ -146,7 +140,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
 @Composable
 fun DialogFrame(
     title: String, bar: Dp, trap: Modifier, first: FocusRequester, hints: List<Pair<String, String>>, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
-    text: String? = null, typing: Boolean = false, buttonsTop: Dp = 24.dp, content: (@Composable ColumnScope.(Dp) -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
+    text: String? = null, typing: Boolean = false, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, content: (@Composable ColumnScope.(Dp) -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
 ) {
     val fire = LocalFire.current
     SideEffect { onHints(hints) }
@@ -158,7 +152,7 @@ fun DialogFrame(
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
             title, fire, Modifier.align(Alignment.Center).solid().then(if (typing) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            text = text, buttonsTop = buttonsTop, content = if (content == null) null else ({ content(this, room) }), buttons = buttons,
+            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = if (content == null) null else ({ content(this, room) }), buttons = buttons,
         )
     }
 }
@@ -349,31 +343,35 @@ private fun licenceTexts(ctx: android.content.Context): List<String> {
     return licenceParagraphs(read("NOTICE.md") + "\n\n\n\n" + read("LICENSE") + "\n\n\n\n" + read("MPL-2.0.txt"))
 }
 
-/** Hearth's long-text dialog: only the text scrolls, Close keeps the focus. Up and down scroll, B closes. */
 @Composable
-private fun LicencesDialog(a: MainActivity) {
-    val p = LocalPal.current
+private fun LicencesDialog(a: MainActivity, bar: Dp) {
     val texts = remember { licenceTexts(a) }
+    LicencesView(texts, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.dialogScroll = it }) { a.closeDialog() }
+}
+
+/** Hearth's long-text dialog, 640 wide: only the text scrolls, Close keeps the focus. Up and down scroll ([onScroller] gets what does that), B closes. */
+@Composable
+fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onScroller: (((Int) -> Unit)?) -> Unit, onClose: () -> Unit) {
+    val fire = LocalFire.current
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 120.dp.toPx() }
     val close = remember { FocusRequester() }
     val compact = LocalCompact.current
-    LaunchedEffect(Unit) { close.tryFocus() }
     DisposableEffect(step) {
-        a.dialogScroll = { dir -> scope.launch { list.animateScrollBy(dir * step) } }
-        onDispose { a.dialogScroll = null }
+        onScroller { dir -> scope.launch { list.animateScrollBy(dir * step) } }
+        onDispose { onScroller(null) }
     }
-    DialogBox(a, maxWidth = 640.dp) {
-        Column(Modifier.fillMaxHeight(0.9f)) {
-            DTitle("Licences")
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(texts) { T(it, Modifier.fillMaxWidth(), if (compact) 12 else 13, p.sub, lineHeight = if (compact) 16 else 17) }
+    DialogFrame(
+        "Licences", bar, trap, close, listOf("A" to "Select", "B" to "Close"), onHints, onClose, buttonsTop = 16.dp, maxWidth = FireDialogSpec.WIDE,
+        content = {
+            LazyColumn(
+                Modifier.weight(1f, fill = false).fillMaxWidth().fireEdgeFade({ list.above() }, { list.below() }), list, verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(texts) { BasicText(it, Modifier.fillMaxWidth(), style = fireText(if (compact) FireType.CAPS else FireType.SMALL, fire.sub).copy(lineHeight = if (compact) 16.sp else 17.sp)) }
             }
-            Spacer(Modifier.height(16.dp))
-            HButton({ a.closeDialog() }, label = "Close", kind = Kind.Primary, focusRequester = close)
-        }
-    }
+        },
+    ) { DialogButton("Close", main = true, focusRequester = close) { onClose() } }
 }
 
 /** The next A or B decides the layout here, so there is no hint for either. */

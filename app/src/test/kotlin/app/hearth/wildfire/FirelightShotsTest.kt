@@ -760,6 +760,15 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realType() = realScreen("real_type") { Typing("") }
     @Test @Config(qualifiers = G2) fun realTypePage() = realScreen("real_type_page") { Typing("What should this list be called? ".repeat(12)) }
 
+    /** The licences: 640 wide, the text scrolls. */
+    @Composable
+    private fun Licences() = Window { bar, hints ->
+        LicencesView(licenceParagraphs(java.io.File("../NOTICE.md").readText()), bar, Modifier, hints, {}) {}
+    }
+    @Test @Config(qualifiers = G2) fun realLicences() = realScreen("real_licences") { Licences() }
+    @Test fun realLicencesLight() = realScreen("real_licences_light", ThemeMode.LIGHT) { Licences() }
+    @Test @Config(qualifiers = PHONE) fun realLicencesPhone() = realScreen("real_licences_phone", phone = true) { Licences() }
+
     /** The saved passwords: the list window with a line above and "Remove all" below. */
     @Test @Config(qualifiers = G2) fun realPasswords() = realScreen("real_passwords") {
         Window { bar, hints ->

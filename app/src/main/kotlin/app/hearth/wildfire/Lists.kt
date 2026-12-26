@@ -82,8 +82,8 @@ class ListSpot {
 private const val FAR = 10_000
 
 /** How many pixels of the list lie above and below what shows (at least; [FAR] when whole rows do), for the soft fade. */
-private fun LazyListState.above() = if (firstVisibleItemIndex > 0) FAR else firstVisibleItemScrollOffset
-private fun LazyListState.below(): Int {
+internal fun LazyListState.above() = if (firstVisibleItemIndex > 0) FAR else firstVisibleItemScrollOffset
+internal fun LazyListState.below(): Int {
     val info = layoutInfo
     val last = info.visibleItemsInfo.lastOrNull() ?: return 0
     return if (last.index < info.totalItemsCount - 1) FAR else (last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).coerceAtLeast(0)
