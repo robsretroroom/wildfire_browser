@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -141,7 +143,7 @@ fun QuickPanel(
                 }
                 val scroll = key(tab) { rememberScrollState() }
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll)
+                    Modifier.weight(1f).fillMaxWidth().fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE).verticalScroll(scroll)
                         .padding(start = start, end = end, top = 12.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), content = rows,
                 )
@@ -535,20 +537,67 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
     }
 }
 
-/** What is playing, the kit's card. The focus starts on play and pause. */
+/** What is playing, in the look of Hearth's card. The focus starts on play and pause. */
 @Composable
 private fun MediaCard(m: MediaInfo, focus: FocusRequester?) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(m) { while (m.playing) { now = SystemClock.elapsedRealtime(); delay(1000) } }
+    val gone = if (m.playing) ((now - m.at).coerceAtLeast(0) * m.speed).toLong() else 0L
+    MediaView(m, if (m.dur > 0) (m.pos + gone).coerceIn(0L, m.dur) else 0L, focus, { Notifs.previous() }, { Notifs.playPause() }, { Notifs.next() })
+}
+
+/** The music card from its data alone, so the pictures can draw it too: the app, the title, how far it is ([pos]) and the three buttons. */
+@Composable
+fun MediaView(m: MediaInfo, pos: Long, focus: FocusRequester?, onPrevious: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit) {
     val fire = LocalFire.current
-    val hints = { menuHints("A" to "Select", "B" to "Back") }
-    val keys = listOf(
-        rememberFocusItem({ Notifs.previous() }, onFocus = hints), rememberFocusItem({ Notifs.playPause() }, focus, onFocus = hints), rememberFocusItem({ Notifs.next() }, onFocus = hints),
-    )
-    FireMediaCard(
-        m.title, listOf(m.artist, m.app).filter { it.isNotBlank() }.joinToString(" · "), m.playing, fire,
-        focused = keys.indexOfFirst { it.focused }, buttonModifier = { keys[it].modifier },
-    ) {
-        val art = m.art
-        Box(Modifier.fillMaxSize().background(fire.accent.copy(alpha = 0.22f)))
-        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    val small = fireText(FireType.CAPS, fire.sub)
+    Column(Modifier.fillMaxWidth().fireGlass(fire, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(fire.bg), contentAlignment = Alignment.Center) {
+                val art = m.art
+                if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else FireIcon(noteIcon, fire.sub, size = 24.dp)
+            }
+            Column(Modifier.weight(1f)) {
+                Row {
+                    BasicText(m.app, Modifier.weight(1f), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicText(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), style = small, maxLines = 1)
+                }
+                BasicText(m.title, style = fireText(14.sp, fire.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (m.artist.isNotBlank()) BasicText(m.artist, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (m.dur > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(clock(pos), style = small, maxLines = 1)
+            FireBarTrack(pos.toFloat() / m.dur, fire, fire.text.copy(alpha = 0.16f), Modifier.weight(1f), height = 4.dp)
+            BasicText(clock(m.dur), style = small, maxLines = 1)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            MediaKey(previousIcon, "Back", onClick = onPrevious)
+            MediaKey(if (m.playing) pauseIcon else playIcon, if (m.playing) "Pause" else "Play", main = true, focus = focus, onClick = onPlay)
+            MediaKey(nextIcon, "Next", onClick = onNext)
+        }
     }
 }
+
+/** A round button of the music card. The [main] one, play and pause, is cream without the focus too, as in Hearth; the focus adds the ring. */
+@Composable
+private fun MediaKey(icon: List<String>, label: String, main: Boolean = false, focus: FocusRequester? = null, onClick: () -> Unit) {
+    val fire = LocalFire.current
+    FocusBox(
+        onClick, Modifier.size(if (main) 46.dp else 44.dp), CircleShape, LocalPal.current.btn, focus, { menuHints("A" to "Select", "B" to "Back") }, Alignment.Center,
+        restLook = if (main) Modifier.background(fire.focusFill, CircleShape) else null,
+    ) {
+        FireIcon(icon, if (main) fire.onFocus else LocalPal.current.text, size = if (main) 20.dp else 18.dp, stroke = 2f, label = label)
+    }
+}
+
+// Hearth's icons of the music card
+private val previousIcon = listOf("M7 5v14", "M19 5l-9 7 9 7z")
+private val nextIcon = listOf("M17 5v14", "M5 5l9 7-9 7z")
+private val playIcon = listOf("M8 5l11 7-11 7z")
+private val pauseIcon = listOf("M8 5v14M16 5v14")
+private val noteIcon = listOf("M9 18V6l10-2v12", "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M13 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
+
+/** 65000 → "1:05". */
+private fun clock(ms: Long): String = (ms / 1000).coerceAtLeast(0).let { s -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }

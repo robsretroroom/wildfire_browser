@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireButton
 import app.hearth.wildfire.firelight.FireButtonStyle
 import app.hearth.wildfire.firelight.FireDialogCard
@@ -140,7 +141,7 @@ fun ListWindow(
                 )
                 // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
                 else LazyColumn(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ list.above() }, { list.below() }),
+                    Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ list.above() }, { list.below() }, FireSpec.EDGE),
                     list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                     content = rows,
                 )

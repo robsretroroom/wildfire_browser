@@ -153,7 +153,7 @@ object Icons {
     val text = listOf("M4 19l5-14 5 14", "M6 14h6", "M16 19l2.5-7 2.5 7")
     val history = listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2")
     val download = listOf("M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
-    val find = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6")
+    val find = search
     val reader = listOf("M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z", "M20 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z")
     val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
     val pad = listOf("M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z", "M7 11v3M5.5 12.5h3", "M16 12h.01M18 13.5h.01")

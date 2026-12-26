@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -688,8 +689,9 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun MenuNotes() = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
+    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
         val now = remember { System.currentTimeMillis() }
+        if (music) MediaView(MediaInfo("none.music", "Music", "Lo-fi beats to rest to", "Chill Hop", null, false, 65_000, 180_000, 0, 1f), 65_000, null, {}, {}) {}
         listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
             NotifRow(NItem(app, "none.$app", app, title, text, now, false, null, true), null, {}) {}
         }
@@ -703,6 +705,8 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realQamQuick() = realScreen("real_qam_quick", focus = { focusOn("Brightness") }) { MenuQuick() }
     @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick() }
     @Test @Config(qualifiers = G2) fun realQamNotifications() = realScreen("real_qam_notifications", focus = { focusOn("Max") }) { MenuNotes() }
+    @Test @Config(qualifiers = G2) fun realQamMusic() = realScreen("real_qam_music", focus = { focusOnIcon("Play") }) { MenuNotes(true) }
+    @Test @Config(qualifiers = G2) fun realQamMusicNext() = realScreen("real_qam_music_next", focus = { focusOnIcon("Next") }) { MenuNotes(true) }
     @Test @Config(qualifiers = G2) fun realQamLight() = realScreen("real_qam_light", ThemeMode.LIGHT, focus = { focusOn("Brightness") }) { MenuQuick() }
     @Test @Config(qualifiers = PHONE) fun realQamPhone() = realScreen("real_qam_phone", phone = true) { MenuPage() }
 
@@ -745,7 +749,7 @@ class FirelightShotsTest {
             }
         }
         rule.waitForIdle()
-        rule.onNode(hasText("${textSizes[9]}%") and hasClickAction()).assertIsFocused()
+        rule.onNode(hasText("${textSizes[9]}%") and hasClickAction()).assertIsFocused().assertIsDisplayed()
     }
 
     /** Something to type above Ember on the G2, which leaves about 240: a folder's name, and what a page asks with a long question. */
@@ -846,5 +850,10 @@ class FirelightShotsTest {
     /** Gives the item with [text] in it the real focus, as the D-pad would. */
     private fun focusOn(text: String) {
         rule.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+    }
+
+    private fun focusOnIcon(label: String) {
+        rule.onNode(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasContentDescription(label)) and hasClickAction() or (androidx.compose.ui.test.hasContentDescription(label) and hasClickAction()))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
     }
 }

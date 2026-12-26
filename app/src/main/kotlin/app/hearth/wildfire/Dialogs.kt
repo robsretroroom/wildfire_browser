@@ -1,5 +1,11 @@
 package app.hearth.wildfire
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -213,9 +219,14 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
         title, bar, trap, first, listOfNotNull(if (works) "A" to "Select" else null, "B" to "Cancel"), onHints, onClose, buttonsTop = 0.dp,
         content = {
             val scroll = rememberScrollState()
+            // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
+            val air = with(LocalDensity.current) { 14.dp.roundToPx() }
+            val top = with(LocalDensity.current) { 8.dp.roundToPx() }
+            var end by remember { mutableIntStateOf(-1) }
+            LaunchedEffect(Unit) { snapshotFlow { end }.first { it >= 0 }; (end + air - scroll.viewportSize).let { if (it > scroll.value) scroll.scrollTo(it) } }
             Column(
                 // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
-                Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value })
+                Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
                     .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -223,8 +234,10 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
                     if (o.heading) BasicText(o.label.uppercase(), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
                     else {
                         val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { works = o.enabled }, enabled = o.enabled)
+                        // where the first focus ends in the list, with the 8 above the first row
+                        val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
                         FireRow(
-                            o.label, fire, item.focused, if (o.enabled) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA },
+                            o.label, fire, item.focused, placed.then(if (o.enabled) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
                             ember = if (o.chosen) true else null, animate = anim,
                         )
                     }
