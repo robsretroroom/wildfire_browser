@@ -18,6 +18,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebExtension
@@ -194,6 +195,10 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var blocked by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    /** The engine's own controls of the video or sound playing here, or null; what they can do ([MediaSession.Feature]); and whether it plays. */
+    var media: MediaSession? = null
+    var mediaCan = 0L
+    var playing = false
     /** A small picture of the page, for the tab panel. */
     var thumb by mutableStateOf<ImageBitmap?>(null)
     /** An app that can open this page, such as a video app: its name and how to start it. */
@@ -433,6 +438,14 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 events.onMessage("The page crashed", ok = false)
                 session.open(runtime)
             }
+        }
+        s.mediaSessionDelegate = object : MediaSession.Delegate {
+            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { t.media = mediaSession }
+            override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) { t.media = null; t.mediaCan = 0L; t.playing = false }
+            override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) { t.mediaCan = features }
+            override fun onPlay(session: GeckoSession, mediaSession: MediaSession) { t.media = mediaSession; t.playing = true }
+            override fun onPause(session: GeckoSession, mediaSession: MediaSession) { t.playing = false }
+            override fun onStop(session: GeckoSession, mediaSession: MediaSession) { t.playing = false }
         }
         s.historyDelegate = object : GeckoSession.HistoryDelegate {
             override fun onVisited(session: GeckoSession, url: String, lastVisitedURL: String?, flags: Int): GeckoResult<Boolean>? {

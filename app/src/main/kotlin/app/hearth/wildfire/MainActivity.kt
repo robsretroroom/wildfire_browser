@@ -44,6 +44,7 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebResponse
+import org.mozilla.geckoview.MediaSession
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -1299,19 +1300,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun pageKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int, isDpad: Boolean): Boolean {
         val t = browser.tab ?: return true
-        // a video in full screen: A pauses, the D-pad seeks and changes the volume as the arrow keys do, B leaves
-        if (t.fullscreen) {
-            val mapped = when (code) {
-                confirm -> KeyEvent.KEYCODE_SPACE
-                KeyEvent.KEYCODE_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
-                KeyEvent.KEYCODE_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
-                KeyEvent.KEYCODE_DPAD_UP -> KeyEvent.KEYCODE_DPAD_UP
-                KeyEvent.KEYCODE_DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
-                back -> { if (first) t.session.exitFullScreen(); return true }
-                else -> 0
-            }
-            if (mapped != 0) { if (down) pageKeyPress(t, mapped, 0); return true }
-        }
+        if (t.fullscreen && fullScreenKey(t, code, down, first, confirm, back)) return true
         if (isDpad) {
             if (shoulderHeld != 0 && dpadCursorAllowed()) {
                 // D-pad cursor: the frame loop moves it while the direction is held
@@ -1363,6 +1352,33 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_THUMBR -> { if (first) t.session.panZoomController.scrollToTop(); return true }
+        }
+        return true
+    }
+
+    /**
+     * A video in full screen: A plays and pauses, left and right seek, up and down are Android's volume, B leaves. It goes through the
+     * engine's own controls, never through the item the page has selected: that is often still the full-screen button, which a key
+     * would press again. Where a page has no such controls, the keys go to the page. With the cursor showing A clicks, as on any page.
+     */
+    private fun fullScreenKey(t: Tab, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int): Boolean {
+        val m = t.media
+        fun can(feature: Long) = m != null && t.mediaCan and feature != 0L
+        when (code) {
+            back -> if (first) t.session.exitFullScreen()
+            confirm -> when {
+                cursorVisible -> return false
+                !first -> {}
+                can(if (t.playing) MediaSession.Feature.PAUSE else MediaSession.Feature.PLAY) -> if (t.playing) m?.pause() else m?.play()
+                else -> pageKeyPress(t, KeyEvent.KEYCODE_SPACE, 0)
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (down) { if (can(MediaSession.Feature.SEEK_BACKWARD)) m?.seekBackward() else pageKeyPress(t, code, 0) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) { if (can(MediaSession.Feature.SEEK_FORWARD)) m?.seekForward() else pageKeyPress(t, code, 0) }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (down) getSystemService(android.media.AudioManager::class.java)?.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                if (code == KeyEvent.KEYCODE_DPAD_UP) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI,
+            )
+            else -> return false
         }
         return true
     }
