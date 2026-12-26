@@ -119,11 +119,22 @@ fun FireWildfireHeader(
     modifierOf: (String) -> Modifier = { Modifier },
     /** A private tab: a "Private" pill at the end of the address bar. */
     isPrivate: Boolean = false,
+    /**
+     * Wildfire's own round button at the end of the address bar, a focus stop ("reload"): Reload, or Stop while [progress]
+     * is shown. Null: none, and while loading only the plain Stop the board shows. Held upright there is none.
+     */
+    reload: Boolean? = null,
+    /** The quick menu's symbol: [FireIcons.quickMenu] held sideways, [FireIcons.quickMenuUpright] held upright, where the menu comes from below. */
+    quickIcon: List<String> = FireIcons.quickMenu,
+    /** The clock and battery at the right; off held upright, where FireCameraStrip shows them. */
+    status: Boolean = true,
+    /** 28 from the sides; 16 on compact screens. */
+    side: androidx.compose.ui.unit.Dp = 28.dp,
 ) {
     Box(modifier) {
-        FireHeader(right = {
-            FireIconButton(FireIcons.sliders, "Quick menu", pal, focus == "menu", modifierOf("menu"), animate = animate)
-            FireStatus(time, battery, pal)
+        FireHeader(side = side, right = {
+            FireIconButton(quickIcon, "Quick menu", pal, focus == "menu", modifierOf("menu"), animate = animate)
+            if (status) FireStatus(time, battery, pal)
         }) {
             FireButton("$tabs", pal, focus == "tabs", modifierOf("tabs"), icon = FireIcons.tabs, animate = animate, height = 42.dp)
             val shape = RoundedCornerShape(50)
@@ -172,7 +183,20 @@ fun FireWildfireHeader(
                         BasicText("Private", style = fireText(12.sp, Color(0xFFE8D9FF), FontWeight.SemiBold), maxLines = 1)
                     }
                 }
-                if (!editing && progress != null) {
+                if (!editing && reload != null) {
+                    // Wildfire's reload, or Stop while loading: its own focus stop inside the address bar
+                    val f = focus == "reload"
+                    val round = RoundedCornerShape(50)
+                    Box(
+                        modifierOf("reload").fireFocus(f, FireFocusKind.Dense, 16.dp, pal, animate).size(32.dp).clip(round)
+                            .fireFocusFill(f, pal, round, animate, Modifier.background((if (on) pal.onFocus else pal.text).copy(alpha = if (on) 0.10f else 0.12f), round)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val ink = fireInk(f, pal.onFocus, if (on) pal.onFocus else pal.text, animate)
+                        if (progress != null) FireIcon(FireIcons.close, ink, size = 14.dp, stroke = 2.4f, label = "Stop")
+                        else FireIcon(FireIcons.restart, ink, size = 15.dp, stroke = 2.2f, label = "Reload")
+                    }
+                } else if (!editing && progress != null) {
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(pal.text.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                         FireIcon(FireIcons.close, pal.text, size = 14.dp, stroke = 2.4f, label = "Stop")
                     }
@@ -183,10 +207,13 @@ fun FireWildfireHeader(
     }
 }
 
-/** The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded top corners. */
+/**
+ * The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded top corners. [full]: a video in full
+ * screen, edge to edge (the same sheet, so the web view inside is never made anew).
+ */
 @Composable
-fun FireWildfireSheet(modifier: Modifier = Modifier, page: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)), content = page)
+fun FireWildfireSheet(modifier: Modifier = Modifier, full: Boolean = false, page: @Composable BoxScope.() -> Unit) {
+    Box(if (full) modifier else modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)), content = page)
 }
 
 /** One open tab: its title, its site, and its picture and site icon (drawn by Wildfire). */

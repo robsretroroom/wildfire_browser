@@ -221,4 +221,31 @@ class FirelightShotsTest {
     }
 
     @Test fun realStart() = real("real_start", app.hearth.wildfire.MainActivity::class.java)
+
+    /**
+     * A real screen of Wildfire, drawn by Wildfire's own code (not the kit's board layouts) with sample data, in the app's
+     * default look (Dark, Amber), at the boards' size. What needs the device (the web page) is the boards' stand-in.
+     */
+    private fun realScreen(name: String, content: @Composable () -> Unit) {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false) {
+                ProvideFire { FireBackdrop(LocalFire.current) { content() } }
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    /** Browsing: Wildfire's header (BrowseTop) and hint bar (BrowseBar) round the page's sheet, a page loading. */
+    @Test fun realBrowse() = realScreen("real_browse") {
+        Column(Modifier.fillMaxSize()) {
+            BrowseTop(
+                tabs = 4, url = "https://en.wikipedia.org/wiki/Super_Metroid", isStart = false, private = false, blocked = 23,
+                loading = true, progress = 58, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
+            )
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+            BrowseBar(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+        }
+    }
 }

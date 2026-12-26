@@ -444,6 +444,22 @@ fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
     FireStatus(time, level.takeIf { it >= 0 }, LocalFire.current, modifier)
 }
 
+/** The time, formatted the phone's way, and the battery in percent (null without one), refreshed every 30 seconds. */
+@Composable
+fun rememberClock(): Pair<String, Int?> {
+    val ctx = LocalContext.current
+    var time by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
+            level = batteryLevel(ctx)
+            delay(30_000)
+        }
+    }
+    return time to level.takeIf { it >= 0 }
+}
+
 @Composable
 fun BatteryIcon(level: Int, color: Color) {
     val frac = (level / 100f).coerceIn(0f, 1f)

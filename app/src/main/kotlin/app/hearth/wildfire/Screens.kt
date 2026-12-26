@@ -1,5 +1,23 @@
 package app.hearth.wildfire
 
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.platform.LocalConfiguration
+import app.hearth.wildfire.firelight.FireBackdrop
+import app.hearth.wildfire.firelight.FireBottomBar
+import app.hearth.wildfire.firelight.FireCameraStrip
+import app.hearth.wildfire.firelight.FireFocusKind
+import app.hearth.wildfire.firelight.FireIcon
+import app.hearth.wildfire.firelight.FireIcons
+import app.hearth.wildfire.firelight.FireMessage
+import app.hearth.wildfire.firelight.FireSpec
+import app.hearth.wildfire.firelight.fireFocus
+import app.hearth.wildfire.firelight.fireFocusFill
+import app.hearth.wildfire.firelight.fireGlass
+import app.hearth.wildfire.firelight.fireInk
+import app.hearth.wildfire.firelight.fireText
+import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
+import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
+import app.hearth.wildfire.firelight.wildfire.LocalFire
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,12 +122,16 @@ fun BrowserScreen(a: MainActivity) {
         }
     }
     val full = tab?.fullscreen == true || a.pip
+    val fire = LocalFire.current
+    // where the page sits inside the screen box below, for the cursor: measured from both, as the page is inset in its sheet
+    val spots = remember { PageSpots() }
+    FireBackdrop(fire) {
     Box(
-        Modifier.fillMaxSize().background(p.bg)
+        Modifier.fillMaxSize()
             // keep clear of the camera: upright the bars start below it, sideways they start beside it
             .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout).imePadding()),
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { spots.screen = it; spots.place(a) }) {
         // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
         // so text and buttons keep their physical size upright and sideways, on a handheld and on a phone. See ScaleSpec.
         val base = LocalDensity.current
@@ -132,10 +154,13 @@ fun BrowserScreen(a: MainActivity) {
         val hidden = a.barsHidden && !full && tab != null && !tab.isStart
         Column(Modifier.fillMaxSize()) {
             if (!full) {
-                if (compact) PhoneStatus(tab)
+                if (compact) PhoneStatus()
                 if (!hidden) TopBar(a, tab) else if (!compact) SlimStrip(tab)
             }
-            Box(Modifier.weight(1f).fillMaxWidth().tourTarget("page").onGloballyPositioned { a.pageLeft = it.positionInParent().x; a.pageTop = it.positionInParent().y }) {
+            // the page: Firelight's sheet, 12 from the sides with rounded top corners; a video in full screen fills it all,
+            // and the start page stands on the room itself, as on the New tab board
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), full = full || tab == null || tab.isStart) {
+            Box(Modifier.fillMaxSize().tourTarget("page").onGloballyPositioned { spots.page = it; spots.place(a) }) {
                 AndroidView(
                     factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
                     modifier = Modifier.fillMaxSize(),
@@ -159,6 +184,7 @@ fun BrowserScreen(a: MainActivity) {
                 if (a.findOpen && !full) FindBar(a)
 
             }
+            }
             if (!full && !hidden) {
                 if (touchPhone) TouchBar(a, tab)
                 else if (a.prefs.showHints) {
@@ -169,7 +195,7 @@ fun BrowserScreen(a: MainActivity) {
                         "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                         "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
                     )
-                    HintBar(hints, always = true)
+                    BrowseBar(hints)
                 }
             }
         }
@@ -198,49 +224,40 @@ fun BrowserScreen(a: MainActivity) {
         if (a.prefs.diag) DiagLine(a)
 
         a.message?.let { m ->
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = if (touchPhone) 96.dp else 72.dp, start = 16.dp, end = 16.dp)
-                    .lift(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(p.surface2).padding(horizontal = 18.dp, vertical = 10.dp),
-            ) {
-                T(m, size = 15, maxLines = 3)
-            }
+            FireMessage(m, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = null)
         }
         }
+    }
     }
     }
 }
 
-/** Android's status bar is hidden: on a phone Wildfire shows Hearth's clock and battery in a row of its own, clear of the camera. */
+/** The screen box and the page, to give MainActivity the page's place inside the screen box (pageLeft, pageTop). */
+private class PageSpots {
+    var screen: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var page: androidx.compose.ui.layout.LayoutCoordinates? = null
+    fun place(a: MainActivity) {
+        val s = screen ?: return
+        val p = page ?: return
+        if (!s.isAttached || !p.isAttached) return
+        val at = s.localPositionOf(p, androidx.compose.ui.geometry.Offset.Zero)
+        a.pageLeft = at.x
+        a.pageTop = at.y
+    }
+}
+
+/** Android's status bar is hidden: on a phone Wildfire shows the time and battery in Firelight's strip beside the camera. */
 @Composable
-private fun PhoneStatus(tab: Tab?) {
-    val ctx = LocalContext.current
-    val p = LocalPal.current
-    var time by remember { mutableStateOf("") }
-    var level by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
-            level = batteryLevel(ctx)
-            delay(30_000)
-        }
-    }
-    val bg = if (tab?.private == true) lerp(p.bg, PrivateViolet, 0.10f) else p.bg
-    Row(Modifier.fillMaxWidth().height(30.dp).background(bg).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(time, Modifier.weight(1f), 15, maxLines = 1)
-        if (level >= 0) {
-            BatteryIcon(level, p.text)
-            T("$level%", Modifier.padding(start = 8.dp), 15, maxLines = 1)
-        }
-    }
+private fun PhoneStatus() {
+    val (time, battery) = rememberClock()
+    FireCameraStrip(time, battery, LocalFire.current)
 }
 
 /** While the bars are hidden on a handheld: the site and the clock in a slim strip. */
 @Composable
 private fun SlimStrip(tab: Tab?) {
     val p = LocalPal.current
-    val ctx = LocalContext.current
-    var time by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { while (true) { time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date()); delay(30_000) } }
+    val (time, _) = rememberClock()
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
         if (tab?.private == true) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
         if (tab?.url?.startsWith("https://") == true) { SvgIcon(Icons.lock, size = 13.dp, color = p.accent); Spacer(Modifier.width(6.dp)) }
@@ -251,83 +268,108 @@ private fun SlimStrip(tab: Tab?) {
 
 @Composable
 private fun TopBar(a: MainActivity, tab: Tab?) {
-    val p = LocalPal.current
+    BrowseTop(
+        tabs = a.browser.tabs.size,
+        url = tab?.url,
+        isStart = tab == null || tab.isStart,
+        private = tab?.private == true,
+        blocked = tab?.blocked,
+        loading = tab?.loading == true,
+        progress = tab?.progress ?: 0,
+        onTabs = { a.openTabs() },
+        onAddress = { a.dialog = Dlg.Address },
+        onMenu = { a.openMenu() },
+        onReload = { if (tab != null) { if (tab.loading) tab.session.stop() else tab.session.reload() } },
+    )
+}
+
+/**
+ * The browser's header, Firelight's (board "Wildfire — Browsing"): the tabs button with the number of tabs, the address
+ * bar with the site, the blocked count and, on a handheld, Reload or Stop, the quick menu button and the clock. Each is
+ * the same focus stop as before, with its tour target; only the drawing is the kit's. [time] and [battery] only for
+ * pictures.
+ */
+@Composable
+fun BrowseTop(
+    tabs: Int,
+    url: String?,
+    isStart: Boolean,
+    private: Boolean,
+    blocked: Int?,
+    loading: Boolean,
+    progress: Int,
+    onTabs: () -> Unit,
+    onAddress: () -> Unit,
+    onMenu: () -> Unit,
+    onReload: () -> Unit,
+    time: String? = null,
+    battery: Int? = null,
+) {
     val compact = LocalCompact.current
-    val private = tab?.private == true
-    val side = if (compact) 16.dp else 28.dp
-    // on a phone the clock row sits above the buttons: the bar is a little taller, the extra room goes below them
-    Box(Modifier.fillMaxWidth().height(if (compact) 62.dp else 56.dp).background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg)) {
-        Row(Modifier.fillMaxSize().padding(start = side, end = side, bottom = if (compact) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FocusBox({ a.openTabs() }, Modifier.height(40.dp).tourTarget("tabs"), PillShape, p.btn, contentAlignment = Alignment.Center) {
-                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SvgIcon(Icons.cards, size = 20.dp)
-                    T("${a.browser.tabs.size}", Modifier.padding(start = 8.dp), 15, weight = FontWeight.Medium)
-                }
+    val upright = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val clock = rememberClock()
+    val tabsItem = rememberFocusItem(onTabs)
+    val addressItem = rememberFocusItem(onAddress)
+    val reloadItem = rememberFocusItem(onReload)
+    val menuItem = rememberFocusItem(onMenu)
+    val focus = when {
+        tabsItem.focused -> "tabs"
+        reloadItem.focused -> "reload"
+        addressItem.focused -> "address"
+        menuItem.focused -> "menu"
+        else -> null
+    }
+    val u = url ?: ""
+    val rest = u.substringAfter("://").substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
+    FireWildfireHeader(
+        LocalFire.current,
+        tabs = tabs,
+        host = if (isStart) "New tab" else host(u),
+        path = if (isStart) "" else rest,
+        blocked = if (isStart) null else blocked,
+        progress = if (loading) (progress / 100f).coerceIn(0f, 1f) else null,
+        time = time ?: clock.first,
+        battery = if (time != null) battery else clock.second,
+        focus = focus,
+        animate = LocalAnim.current,
+        modifierOf = { key ->
+            when (key) {
+                "tabs" -> Modifier.tourTarget("tabs").then(tabsItem.modifier)
+                "address" -> Modifier.tourTarget("address").then(addressItem.modifier)
+                "reload" -> reloadItem.modifier
+                "menu" -> Modifier.tourTarget("menu").then(menuItem.modifier)
+                else -> Modifier
             }
-            val addrBg = if (private) lerp(p.surface, PrivateViolet, 0.18f) else p.surface
-            FocusBox({ a.dialog = Dlg.Address }, Modifier.weight(1f).height(40.dp).tourTarget("address"), PillShape, addrBg, elevate = false) {
-                Row(Modifier.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (private) {
-                        SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
-                        T("Private", Modifier.padding(start = 4.dp, end = 10.dp), 13, PrivateViolet, FontWeight.SemiBold, 1)
-                    }
-                    if (tab == null || tab.isStart) {
-                        SvgIcon(Icons.search, size = 18.dp, color = p.accent)
-                        T("Search or type an address", Modifier.padding(start = 10.dp).weight(1f), 15, p.sub, maxLines = 1)
-                    } else {
-                        if (tab.url.startsWith("https://")) SvgIcon(Icons.lock, size = 16.dp, color = p.accent)
-                        val h = host(tab.url)
-                        val rest = tab.url.substringAfter("://").substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
-                        Row(Modifier.weight(1f).padding(start = 10.dp)) {
-                            T(h, size = 15, color = p.sub, maxLines = 1)
-                            T(rest, size = 15, color = p.text, maxLines = 1)
-                        }
-                        Row(
-                            Modifier.padding(start = 6.dp).height(28.dp).clip(PillShape).background(ShieldGreen.copy(alpha = 0.16f)).padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SvgIcon(Icons.shield, size = 14.dp, color = ShieldGreen, stroke = 2f)
-                            T("${tab.blocked}", Modifier.padding(start = 4.dp), 13, ShieldGreen, FontWeight.SemiBold)
-                        }
-                        if (!compact) {
-                            // reload, or stop while loading, inside the address bar: a touch target on a handheld too
-                            FocusBox(
-                                { if (tab.loading) tab.session.stop() else tab.session.reload() },
-                                Modifier.padding(start = 6.dp).size(30.dp), CircleShape, p.btn, contentAlignment = Alignment.Center, elevate = false,
-                            ) {
-                                SvgIcon(if (tab.loading) Icons.close else Icons.reload, size = 16.dp)
-                            }
-                        }
-                    }
-                }
-            }
-            HButton({ a.openMenu() }, Modifier.tourTarget("menu"), icon = Icons.settings)
-            if (!compact) { Spacer(Modifier.width(8.dp)); StatusBar() }
-        }
-        if (tab != null && tab.loading) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(p.accent.copy(alpha = 0.18f))) {
-                Box(Modifier.fillMaxWidth(tab.progress / 100f).height(3.dp).clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)).background(p.accent))
-            }
-        }
+        },
+        isPrivate = private,
+        // reload, or stop while loading, inside the address bar: a touch target on a handheld too
+        reload = if (!compact && !isStart) loading else null,
+        quickIcon = if (upright) FireIcons.quickMenuUpright else FireIcons.quickMenu,
+        // on a phone the clock is in the strip beside the camera
+        status = !compact,
+        side = if (compact) 16.dp else 28.dp,
+    )
+}
+
+/** The hint bar over web pages: Firelight's bar with the band, the hints at the right. */
+@Composable
+fun BrowseBar(hints: List<Pair<String, String>>) {
+    FireBottomBar(LocalFire.current, emptyList(), side = if (LocalCompact.current) 16.dp else 28.dp, band = true) {
+        Spacer(Modifier.weight(1f))
+        FireHintsOf(hints)
     }
 }
 
 /**
- * The bottom bar on a phone used by touch: one rounded panel holding Back, Forward, Reload and Bookmarks. Only the item being
+ * The bottom bar on a phone used by touch: Back, Forward, Reload and Bookmarks on Firelight's band. Only the item being
  * pressed (or reached with the D-pad) gets a pill, so a dimmed Back or Forward reads as an unused spot, not a broken button.
  */
 @Composable
 private fun TouchBar(a: MainActivity, tab: Tab?) {
-    val p = LocalPal.current
-    val private = tab?.private == true
     val loading = tab?.loading == true
-    Box(
-        Modifier.fillMaxWidth().background(if (private) lerp(p.bg, PrivateViolet, 0.10f) else p.bg).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clip(PillShape).background(if (private) lerp(p.surface, PrivateViolet, 0.12f) else p.surface).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+    FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = true) {
+        // the items share the width; the bar's own spacer after them is left a sliver
+        Row(Modifier.weight(50f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, tab?.canBack == true || tab?.fullscreen == true) { a.press("B") }
             BarItem(Modifier.weight(1f), "Forward", Icons.arrowRight, tab?.canForward == true) { if (tab?.canForward == true) tab.session.goForward() }
             BarItem(Modifier.weight(1f), if (loading) "Stop" else "Reload", if (loading) Icons.close else Icons.reload, tab != null && !tab.isStart) {
@@ -338,24 +380,29 @@ private fun TouchBar(a: MainActivity, tab: Tab?) {
     }
 }
 
-/** One item of the phone's bottom bar: an icon over its word, a pill only while pressed or focused. */
+/** One item of the phone's bottom bar: an icon over its word; a quiet pill while pressed, the focus while reached with the D-pad. */
 @Composable
 private fun BarItem(modifier: Modifier, label: String, icon: List<String>, enabled: Boolean, onClick: () -> Unit) {
-    val p = LocalPal.current
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     var focused by remember { mutableStateOf(false) }
-    val lit = (pressed || focused) && enabled
+    val lit = pressed && enabled && !focused
+    val shape = PillShape
     Box(
-        modifier.height(52.dp).clip(PillShape).background(if (lit) p.btn else Color.Transparent)
-            .then(if (focused) Modifier.border(2.dp, p.accent, PillShape) else Modifier)
+        modifier.height(48.dp)
+            .fireFocus(focused && enabled, FireFocusKind.Dense, 24.dp, fire, anim)
+            .clip(shape)
+            .fireFocusFill(focused && enabled, fire, shape, anim, if (lit) Modifier.fireGlass(fire, shape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(source, indication = null) { if (enabled) { Sounds.select(); onClick() } },
         contentAlignment = Alignment.Center,
     ) {
+        val ink = fireInk(focused && enabled, fire.onFocus, if (lit) fire.text else fire.sub, anim)
         Column(Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally) {
-            SvgIcon(icon, size = 22.dp, color = p.text)
-            T(label, Modifier.padding(top = 2.dp), 12, if (lit) p.text else p.sub, maxLines = 1)
+            FireIcon(icon, fireInk(focused && enabled, fire.onFocus, fire.text, anim), size = 22.dp)
+            BasicText(label, Modifier.padding(top = 2.dp), style = fireText(12.sp, ink), maxLines = 1)
         }
     }
 }
