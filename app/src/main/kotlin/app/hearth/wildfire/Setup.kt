@@ -91,8 +91,7 @@ fun SplashView(t: Float, modifier: Modifier = Modifier) {
                 pine(ease(fireSeg(t, 2f, 11f)), 10.4f, 0f, 24f)
                 pine(ease(fireSeg(t, 10f, 19f)), 37.6f, 24f, 48f)
                 if (alpha > 0f && high > 0f) withTransform({ translate(0f, 5.6f); scale(1.05f * wide, 1.05f * high, pivot = Offset(24f, 37f)) }) {
-                    drawPath(fireFlameOuter, fire.mark, alpha = alpha)
-                    drawPath(fireFlameInner, fire.markCut, alpha = alpha)
+                    drawPath(fireFlame, fire.mark, alpha = alpha)
                 }
                 val spark = fireSeg(t, 25f, 27f) * (1f - fireSeg(t, 31f, 34f))
                 if (spark > 0f) drawCircle(fire.mark, 1.4f, Offset(24f, 41.4f), alpha = spark)

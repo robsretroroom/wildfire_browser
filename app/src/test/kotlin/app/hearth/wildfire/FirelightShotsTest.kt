@@ -842,6 +842,19 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetVolume() = realScreen("real_set_volume", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realSetVolumeHearth() = realScreen("real_set_volume_hearth", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) { it.hearthVolume = 40; it.matchHearth = true } }
     @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
+    /** An update that is there, and while it is downloaded. */
+    @Test @Config(qualifiers = G2) fun realSetUpdate() = withUpdate(-1) {
+        realScreen("real_set_update", focus = { focusOn("Version 0.3.1 is available") }) { AppSettings(SettingsPages.SYSTEM) }
+    }
+    @Test @Config(qualifiers = G2) fun realSetUpdateRunning() = withUpdate(52) {
+        realScreen("real_set_update_running", focus = { focusOn("Version 0.3.1 is available") }) { AppSettings(SettingsPages.SYSTEM) }
+    }
+    private fun withUpdate(percent: Int, test: () -> Unit) {
+        Updater.available = "0.3.1"
+        Updater.progress = percent
+        Updater.sizeKnown = percent >= 0
+        try { test() } finally { Updater.available = null; Updater.progress = -1; Updater.sizeKnown = false }
+    }
     @Test @Config(qualifiers = G2) fun realSetSystem() = realScreen("real_set_system") { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Source code") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realSlider() = realScreen("real_slider") {

@@ -268,7 +268,7 @@ fun rememberFocusItem(
  * The one building block for everything that can be focused with a controller. It keeps Wildfire's focus handling
  * ([rememberFocusItem]) and draws it the Firelight way through the bridge: [FireFocusKind.Dense] for rows, buttons and
  * fields, [FireFocusKind.Grow] for tiles and cards; the cream fill when focused, glass otherwise (nothing for a
- * transparent background, the accent kept for the main action). Everything inside reads the dark text colours on the
+ * transparent background, the accent for the main action). Everything inside reads the dark text colours on the
  * cream of focus from [LocalPal].
  *
  * [plain]: draw nothing; a Firelight part inside draws the item and learns from [LocalItemFocused] whether it has focus.
@@ -305,11 +305,10 @@ fun FocusBox(
         }
         return
     }
-    // the main action keeps its accent (and red its red) and only gets the ring; a see-through item stays see-through
-    val keep = background == p.accent
+    // the main action is in the accent without the focus; with it, it turns cream like everything else
     val rest = when {
         restLook != null -> restLook
-        keep -> Modifier.background(fire.accent, shape)
+        background == p.accent -> Modifier.background(fire.accent, shape)
         background == null || background == Color.Transparent ->
             if (selected) Modifier.background(fire.accent.copy(alpha = 0.16f), shape) else Modifier
         else -> null
@@ -317,12 +316,12 @@ fun FocusBox(
     val share = itemShare(focused, anim)
     Box(
         modifier
-            .fireItem(focused, shape, kind, surface, anim, rest, keep)
+            .fireItem(focused, shape, kind, surface, anim, rest)
             .then(item.modifier),
         contentAlignment = contentAlignment,
     ) {
         CompositionLocalProvider(
-            LocalPal provides if (keep) p else p.onFocus(fire, share),
+            LocalPal provides p.onFocus(fire, share),
             LocalItemFocused provides focused,
         ) { content() }
     }
@@ -350,7 +349,9 @@ fun HButton(
     val p = LocalPal.current
     // Firelight: the main action in the accent; everything else, deleting too, in the normal colours (red is only for power off)
     val bg = when (kind) { Kind.Primary -> p.accent; Kind.Normal -> p.btn }
-    @Composable fun fg(): Color = if (kind == Kind.Primary) LocalPal.current.onAccent else LocalPal.current.text
+    @Composable fun fg(): Color = LocalPal.current.let {
+        if (kind == Kind.Primary) fireInk(LocalItemFocused.current, it.text, it.onAccent, LocalAnim.current) else it.text
+    }
     val faded = if (enabled) 1f else 0.4f
     val shape = RoundedCornerShape(50)
     when {

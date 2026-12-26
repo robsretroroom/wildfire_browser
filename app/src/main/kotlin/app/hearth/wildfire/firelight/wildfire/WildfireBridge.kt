@@ -134,8 +134,7 @@ private fun FireSurface.rest(pal: FirePal, shape: Shape): Modifier = when (this)
 
 /**
  * [fireItem] for an item of any rounded [shape] (a pill, a circle, a card): the focus follows the shape's corners.
- * [rest] is what it sits on without focus, when it is not one of the [FireSurface]s (an accent fill, red).
- * A [keep] item keeps [rest] when focused too and only gets the ring (the main action, in the accent).
+ * [rest] is what it sits on without focus, when it is not one of the [FireSurface]s (an accent fill).
  */
 fun Modifier.fireItem(
     focused: Boolean,
@@ -144,7 +143,6 @@ fun Modifier.fireItem(
     surface: FireSurface = FireSurface.Glass,
     animate: Boolean = true,
     rest: Modifier? = null,
-    keep: Boolean = false,
 ): Modifier = composed {
     val pal = LocalFire.current
     val density = LocalDensity.current
@@ -153,9 +151,9 @@ fun Modifier.fireItem(
     val under = rest ?: surface.rest(pal, shape)
     this
         .onSizeChanged { size = Size(it.width.toFloat(), it.height.toFloat()) }
-        .fireFocus(focused, kind, corner, if (keep) pal.copy(innerRing = pal.focusFill) else pal, animate)
+        .fireFocus(focused, kind, corner, pal, animate)
         .clip(shape)
-        .then(if (keep) under else Modifier.fireFocusFill(focused, pal, shape, animate, under))
+        .fireFocusFill(focused, pal, shape, animate, under)
 }
 
 /** How far an item is into its focus, for colours that fade with it: [fireFocusShare] of the app's own animations setting. */

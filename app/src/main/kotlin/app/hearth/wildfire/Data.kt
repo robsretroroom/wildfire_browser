@@ -355,6 +355,8 @@ object Updater {
     private var shaUrl: String? = null
     /** Download progress from 0 to 100, or -1 when no download runs. */
     var progress by mutableStateOf(-1)
+    /** Whether GitHub said how big the running download is. */
+    var sizeKnown by mutableStateOf(false)
 
     /** Android's screen for allowing installs is open: back in Wildfire, [allowed] says how to go on. */
     private var asking = false
@@ -381,6 +383,7 @@ object Updater {
         val dir = File(ctx.filesDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "Wildfire-${available ?: "update"}.apk")
+        sizeKnown = false
         progress = 0
         say("Downloading the update…", null, false)
         var damaged = false
@@ -389,6 +392,7 @@ object Updater {
                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                 c.connectTimeout = 15_000; c.readTimeout = 30_000; c.instanceFollowRedirects = true
                 val total = c.contentLengthLong
+                main.post { sizeKnown = total > 0 }
                 val md = java.security.MessageDigest.getInstance("SHA-256")
                 c.inputStream.use { input ->
                     FileOutputStream(out).use { o ->

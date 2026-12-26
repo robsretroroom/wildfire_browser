@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-rc2
+
+The second test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Only what is selected is cream. Main buttons, such as Next in the setup and Play in the quick menu, are in the accent colour until you reach them.
+- Downloads look the same as in Hearth, Cauldron, Ember and Skewer: the percentage at the right and the bar under the name, for Wildfire's own update too.
+- The gaps in the logos are real holes, so the background shows through them.
+
 ## 0.3.0-rc1
 
 "Firelight": the look Wildfire shares with Hearth, Cauldron, Ember and Skewer.

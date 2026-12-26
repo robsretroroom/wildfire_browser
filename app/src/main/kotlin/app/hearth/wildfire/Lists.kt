@@ -40,6 +40,7 @@ import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireButton
 import app.hearth.wildfire.firelight.FireButtonStyle
 import app.hearth.wildfire.firelight.FireDialogCard
+import app.hearth.wildfire.firelight.FireDownload
 import app.hearth.wildfire.firelight.FireDialogSpec
 import app.hearth.wildfire.firelight.FireIcon
 import app.hearth.wildfire.firelight.FireIconButton
@@ -182,7 +183,7 @@ private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = nu
 @Composable
 private fun WindowRow(
     i: Int, spot: ListSpot, title: String, sub: String, onOpen: () -> Unit, onRemove: (() -> Unit)?, onHold: (() -> Unit)? = onRemove,
-    chevron: Boolean = false, opens: Boolean = true, stop: Boolean = false, ember: Boolean? = null, progress: Float? = null, lead: @Composable () -> Unit,
+    chevron: Boolean = false, opens: Boolean = true, stop: Boolean = false, ember: Boolean? = null, download: FireDownload? = null, lead: @Composable () -> Unit,
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -195,7 +196,7 @@ private fun WindowRow(
         if (spot.goTo == i) spot.goTo = -1
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, progress = progress) {
+        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, download = download) {
             // the icon reads its colours from the palette: dark on the cream of focus
             CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) {
                 CompositionLocalProvider(LocalRowFocused provides row.focused) { lead() }
@@ -364,7 +365,7 @@ fun DownloadsView(
             WindowRow(
                 i, spot, d.name, sub, { onOpen(d) }, { spot.gone(i, list.size - 1); onRemove(d) }, opens = d.state == DState.DONE, stop = running,
                 ember = when (d.state) { DState.RUNNING -> null; DState.DONE -> true; DState.FAILED -> false },
-                progress = if (!running) null else if (d.total > 0) d.done.toFloat() / d.total else -1f,
+                download = if (running) FireDownload(if (d.total > 0) d.done.toFloat() / d.total else null) else null,
             ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { RowIcon(FireIcons.page) } }
         }
     }

@@ -585,8 +585,8 @@ fun Modifier.fireWildfirePanel(pal: FirePal, sheet: Boolean): Modifier = this
 
 /**
  * One row of Wildfire's list windows (Bookmarks, History, Downloads), after the rows of the boards: its picture, its name and the
- * line under it. A download has an [ember] at the end (lit: done, a coal: failed) and, while it runs, the loading line: filled as
- * far as it is ([progress], 0 to 1), or moving while the size is not known (-1). A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
+ * line under it. A download has an [ember] at the end (lit: done, a coal: failed) and, while it runs ([download]), is
+ * drawn as in every app ([FireDownloading]). A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
  */
 @Composable
 fun FireWildfireRow(
@@ -598,7 +598,7 @@ fun FireWildfireRow(
     animate: Boolean = true,
     chevron: Boolean = false,
     ember: Boolean? = null,
-    progress: Float? = null,
+    download: FireDownload? = null,
     lead: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
@@ -615,16 +615,14 @@ fun FireWildfireRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         lead()
-        Column(Modifier.weight(1f)) {
-            BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(sub, style = fireText(13.sp, inkSub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (progress != null) {
-                val track = fireInk(focused, pal.onFocusSub.copy(alpha = 0.25f), pal.text.copy(alpha = 0.14f), animate)
-                if (progress >= 0f) FireBarTrack(progress, pal, track, Modifier.padding(top = 5.dp), height = 4.dp)
-                // as high as the filled one: the height set here wins over the line's own 3
-                else FireLoadingLine(pal, Modifier.padding(top = 5.dp).height(4.dp).clip(RoundedCornerShape(50)).background(track), animate = animate)
+        val words = @Composable {
+            Column {
+                BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(sub, style = fireText(13.sp, inkSub), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (download != null) FireDownloading(download.progress, pal, focused, Modifier.weight(1f), animate, words)
+        else Box(Modifier.weight(1f)) { words() }
         if (ember != null) FireEmberDot(ember, pal)
         if (chevron) FireIcon(app.hearth.wildfire.Icons.chevron, inkSub, size = 16.dp)
     }

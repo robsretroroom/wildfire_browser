@@ -581,15 +581,15 @@ fun MediaView(m: MediaInfo, pos: Long, focus: FocusRequester?, onPrevious: () ->
     }
 }
 
-/** A round button of the music card. The [main] one, play and pause, is cream without the focus too, as in Hearth; the focus adds the ring. */
+/** A round button of the music card. The [main] one, play and pause, is in the accent without the focus; with it, every one is cream. */
 @Composable
 private fun MediaKey(icon: List<String>, label: String, main: Boolean = false, focus: FocusRequester? = null, onClick: () -> Unit) {
     val fire = LocalFire.current
     FocusBox(
         onClick, Modifier.size(if (main) 46.dp else 44.dp), CircleShape, LocalPal.current.btn, focus, { menuHints("A" to "Select", "B" to "Back") }, Alignment.Center,
-        restLook = if (main) Modifier.background(fire.focusFill, CircleShape) else null,
+        restLook = if (main) Modifier.background(fire.accent, CircleShape) else null,
     ) {
-        FireIcon(icon, if (main) fire.onFocus else LocalPal.current.text, size = if (main) 20.dp else 18.dp, stroke = 2f, label = label)
+        FireIcon(icon, if (main) fireInk(LocalItemFocused.current, fire.onFocus, fire.onAccent, LocalAnim.current) else LocalPal.current.text, size = if (main) 20.dp else 18.dp, stroke = 2f, label = label)
     }
 }
 

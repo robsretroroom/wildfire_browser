@@ -162,11 +162,12 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
  * One setting, the kit's row. [sub] is its line, [about] what the panel beside the page says, in full. [on] a switch, [value] what
  * it is set to, [bar] a value on a bar, [opens] the arrow. [locked] says why it can't be changed here: greyed, still a focus stop,
  * and A does nothing. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
+ * [download]: what the row stands for is being downloaded.
  */
 @Composable
 internal fun Setting(
     title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
-    bar: Int? = null, locked: String? = null, acts: Boolean = true, first: Boolean = false, last: Boolean = false, onClick: () -> Unit = {},
+    bar: Int? = null, locked: String? = null, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, onClick: () -> Unit = {},
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -176,7 +177,7 @@ internal fun Setting(
     val text = about ?: sub.orEmpty()
     LaunchedEffect(item.focused, title, text, works) { if (item.focused) { rows.about = title to text; rows.works = works } }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
-    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null) {
+    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, download = download) {
         when {
             on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
             bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)
@@ -428,8 +429,9 @@ private fun SystemPage(a: MainActivity, version: String) {
     if (upd != null) {
         val pc = Updater.progress
         Setting(
-            if (pc >= 0) "Downloading version $upd\u2026 $pc%" else "Install version $upd", "Android asks you first",
+            "Version $upd is available", if (pc >= 0) "Downloading from GitHub" else "Android asks you first",
             "Downloads it from GitHub, checks it and opens Android's installer, which asks first.", ember = true, first = true,
+            download = if (pc < 0) null else FireDownload(if (Updater.sizeKnown) pc / 100f else null),
         ) { Updater.install(a, a::toast) }
         Setting("What's new in $upd", "On GitHub", "Opens the release page on GitHub.", opens = true) { a.openUrlInNewTab(Updater.page) }
     }
