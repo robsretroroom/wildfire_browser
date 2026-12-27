@@ -309,10 +309,10 @@ class FirelightShotsTest {
         )
     }
 
-    /** The bar at the bottom: the hints on a handheld, the touch bar on a phone. */
+    /** The bar at the bottom, chosen as in BrowserScreen: the touch bar on a narrow screen used by touch, else the hints (a 4:3 handheld too). */
     @Composable
     private fun Bottom(hints: List<Pair<String, String>>, private: Boolean = false, loading: Boolean = false, page: Boolean = true) {
-        if (LocalCompact.current) TouchBarView(loading, canBack = page, canForward = false, page = page, onBack = {}, onForward = {}, onReload = {}, onBookmarks = {})
+        if (LocalCompact.current && !LocalController.current) TouchBarView(loading, canBack = page, canForward = false, page = page, onBack = {}, onForward = {}, onReload = {}, onBookmarks = {})
         else BrowseBar(hints, private)
     }
 
