@@ -81,9 +81,6 @@ val WildfireSettingsCards = listOf(
     FireCardSpec(FireIcons.home, "Hearth", "Theme, confirm button", mark = FireApp.Hearth),
 )
 
-/** The steps of Wildfire's setup, for FireSetupFrame. */
-val WildfireSetupSteps = listOf("Welcome", "Search", "Privacy", "Done")
-
 /**
  * The browser's header: the tabs button with the number of tabs, the address bar (Wildfire's logo, the site in the
  * quieter colour and the rest of the address, the blocked count, Stop), the quick menu button, the clock and battery,
