@@ -568,7 +568,7 @@ object SiteNotifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_mono)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(n.title ?: "Wildfire")
             .setContentText(n.text ?: "")
             .setContentIntent(open)
