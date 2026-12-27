@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.letterTile
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -289,15 +290,16 @@ private fun TextEntryDialog(a: MainActivity, bar: Dp, d: Dlg.TextEntry) = key(d)
 
 /**
  * A site's own icon in its own colours, or its first letter on one warm tone when it has none. The tone and the letter come
- * from [LocalPal], Firelight's colours, so they follow the accent and Light, and turn dark on the cream of a focused item.
+ * from [LocalPal], Firelight's colours, so they follow the accent and Light, and turn dark on the cream of a focused item ([letterTile]).
  */
 @Composable
 fun SiteIcon(host: String, label: String, size: Dp) {
     val p = LocalPal.current
     val icon = if (host.isEmpty()) null else favicon(host)
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else p.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+    val (tile, letter) = letterTile(p, LocalFire.current)
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else tile), contentAlignment = Alignment.Center) {
         if (icon != null) Image(icon, null, Modifier.size(size * 0.8f).clip(RoundedCornerShape(size * 0.18f)))
-        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = p.text, weight = FontWeight.Bold)
+        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = letter, weight = FontWeight.Bold)
     }
 }
 

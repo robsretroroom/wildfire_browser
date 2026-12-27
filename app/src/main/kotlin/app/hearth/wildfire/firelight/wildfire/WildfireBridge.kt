@@ -177,3 +177,13 @@ fun readable(color: Color, on: Color, text: Color): Color {
     for (i in 0..9) { val c = fireMix(color, text, i / 10f); if (contrast(c) >= 4.5f) return c }
     return text
 }
+
+/**
+ * The tile and the letter in place of a missing icon, on the card whose colours [pal] has (Pal.onFocus on a focused one). In the
+ * accent's tone; only with Flare, whose tone would be red-brown, a grey tile with a red letter: light on a dark card, dark on a light one.
+ */
+fun letterTile(pal: Pal, fire: FirePal): Pair<Color, Color> = when {
+    !fire.neutral -> pal.accent.copy(alpha = 0.22f) to pal.text
+    pal.text.luminance() > 0.2f -> Color(0xFFDEDDDA) to Color(0xFFC73C16)
+    else -> Color(0xFF2C2C2C) to Color(0xFFFF4D1C)
+}

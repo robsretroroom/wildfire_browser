@@ -77,6 +77,7 @@ import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
 import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
 import app.hearth.wildfire.firelight.wildfire.fireWildfirePanel
+import app.hearth.wildfire.firelight.wildfire.letterTile
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -523,9 +524,10 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
                 val p = LocalPal.current
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val icon = appIcon(n.pkg)
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).then(if (icon == null) Modifier.background(p.accent.copy(alpha = 0.22f)) else Modifier), contentAlignment = Alignment.Center) {
+                    val (tile, letter) = letterTile(p, LocalFire.current)
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).then(if (icon == null) Modifier.background(tile) else Modifier), contentAlignment = Alignment.Center) {
                         if (icon != null) Image(icon, null, Modifier.size(32.dp))
-                        else BasicText(n.app.take(1).uppercase(), style = fireText(14.sp, p.text, FontWeight.Bold))
+                        else BasicText(n.app.take(1).uppercase(), style = fireText(14.sp, letter, FontWeight.Bold))
                     }
                     Column(Modifier.weight(1f)) {
                         Row {
