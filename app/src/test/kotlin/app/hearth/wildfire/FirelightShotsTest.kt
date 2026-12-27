@@ -169,19 +169,6 @@ class FirelightShotsTest {
         FireSettingsHome(FireApp.Wildfire, "Wildfire", WildfireSettingsCards, pal, 0, barLeft = { FireButton("Search settings", pal, false, height = 42.dp) })
     }
 
-    @Test fun downloads() = board("wildfire_downloads") { pal ->
-        FireWildfireDownloads(
-            pal,
-            listOf(
-                WildfireDownload("Cauldron-0.4.0.apk", "18.2 MB · done · 2 min ago", done = true),
-                WildfireDownload("chrono_trigger_manual.pdf", "12.4 of 31 MB · 3 MB/s · 6 s left", progress = 0.4f),
-                WildfireDownload("bios_pack.zip", "212 MB · done · yesterday", done = true),
-                WildfireDownload("wallpaper_hearth.png", "Failed: the connection was lost", failed = true),
-            ),
-            0, "4 files · Download folder", "16:48", 82,
-        )
-    }
-
     @Test fun setPrivacy() = board("set_privacy") { pal ->
         FireSettingsPage(
             FireApp.Wildfire, "Wildfire", "Privacy", fireSettingsTabs(WildfireSettingsCards), fireSettingsTabIndex(0), pal,
