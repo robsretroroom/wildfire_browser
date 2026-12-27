@@ -28,7 +28,7 @@ val suggestUrls = listOf(
 )
 
 val speedNames = listOf("Slow", "Normal", "Fast")
-/** How Wildfire is used: Auto follows the last input, as Hearth does. */
+/** Whether a controller is in use: Auto notices one by itself (the kit's FireControllerMode, in its order). */
 val layoutNames = listOf("Auto", "On", "Off")
 val textSizes = listOf(50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200)
 /** D-pad cursor (hold L1 or R1): only on devices without sticks, always, or never. */
@@ -61,7 +61,7 @@ class Prefs(ctx: Context) {
     var animations by bool("animations", true)
     /** Hide the bars while scrolling down a page. */
     var hideBars by bool("hideBars", true)
-    /** Auto, controller or touch layout. */
+    /** "Controller" ([layoutNames]). */
     var layoutMode by int("layoutMode", 0)
 
     // Sound and vibration

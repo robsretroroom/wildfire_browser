@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -150,7 +151,7 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
                 }
             },
             onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier, listState = list,
-            onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
+            keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
             about = if (wide) ({ FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH)) }) else null,
         ) {
             CompositionLocalProvider(LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) { SettingsPage(a, page, version) }
@@ -161,13 +162,13 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
 /**
  * One setting, the kit's row. [sub] is its line, [about] what the panel beside the page says, in full. [on] a switch, [value] what
  * it is set to, [bar] a value on a bar, [opens] the arrow. [locked] says why it can't be changed here: greyed, still a focus stop,
- * and A does nothing. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
+ * and A does nothing; [hearth]: because Hearth sets it, so it has the small lock. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
  * [download]: what the row stands for is being downloaded.
  */
 @Composable
 internal fun Setting(
     title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
-    bar: Int? = null, locked: String? = null, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, onClick: () -> Unit = {},
+    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, onClick: () -> Unit = {},
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -177,7 +178,7 @@ internal fun Setting(
     val text = about ?: sub.orEmpty()
     LaunchedEffect(item.focused, title, text, works) { if (item.focused) { rows.about = title to text; rows.works = works } }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
-    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, download = download) {
+    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download) {
         when {
             on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
             bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)
@@ -193,7 +194,9 @@ internal fun Swatches(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
     val rows = LocalSettingRows.current
     val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
     else "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it."
-    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).then(if (locked) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
+    var inside by remember { mutableStateOf(false) }
+    // locked: greyed as a row is, at full strength while one of them has the focus; the lock stands beside the heading
+    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).onFocusChanged { inside = it.hasFocus }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
         val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             accentColors.indices.chunked(each).forEach { line ->
@@ -212,7 +215,7 @@ internal fun Swatches(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
 }
 
 @Composable
-internal fun Group(label: String) = FireSettingGroup(label, LocalFire.current)
+internal fun Group(label: String, lock: Boolean = false) = FireSettingGroup(label, LocalFire.current, lock)
 
 /** A line of text between the rows. */
 @Composable
@@ -362,10 +365,10 @@ private fun LookPage(a: MainActivity) {
     themeNames.forEachIndexed { i, t ->
         Setting(
             t, themeSubs[i], if (locked) "Hearth sets the theme. Turn off Match Hearth on the Hearth page to choose it here." else null, ember = theme == i,
-            locked = if (locked) "Set in Hearth" else null, first = i == 0,
+            locked = if (locked) "Set in Hearth" else null, hearth = true, first = i == 0,
         ) { s.themeIndex = i; a.changed() }
     }
-    Group("Accent colour" + (accentNames.getOrNull(accent)?.let { "  \u00B7  $it" } ?: ""))
+    Group("Accent colour" + (accentNames.getOrNull(accent)?.let { "  \u00B7  $it" } ?: ""), lock = locked)
     Swatches(accent, locked) { s.accent = it; a.changed() }
     Group("Screen")
     Setting("Hide bars while scrolling", "The page gets the whole screen", "Scrolling down gives the page the whole screen, scrolling up brings the bars back.", on = s.hideBars) {
@@ -381,7 +384,7 @@ private fun LookPage(a: MainActivity) {
     Setting(
         "Sound volume", "Next to videos and games",
         if (hearthVolume != null) "Hearth sets the sound volume. Turn off Match Hearth on the Hearth page to choose it here." else "How loud Wildfire's own sounds are next to videos and games.",
-        bar = hearthVolume ?: s.soundVolume, locked = if (hearthVolume != null) "Set in Hearth" else null,
+        bar = hearthVolume ?: s.soundVolume, locked = if (hearthVolume != null) "Set in Hearth" else null, hearth = true,
     ) {
         a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }
     }
@@ -405,7 +408,7 @@ private fun ControlsPage(a: MainActivity) {
         "Button layout", "Which button confirms",
         if (fromHearth) "Hearth sets the button layout. Turn off Confirm button from Hearth on the Hearth page to choose it here."
         else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
-        if (a.look.confirmRight) "B confirms" else "A confirms", opens = !fromHearth, locked = if (fromHearth) "Set in Hearth" else null,
+        if (a.look.confirmRight) "B confirms" else "A confirms", opens = !fromHearth, locked = if (fromHearth) "Set in Hearth" else null, hearth = true,
     ) { a.pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) { s.confirmRight = it == 1 } }
     Setting("Learn the confirm button", "From a press on the controller", "Press the button that should confirm, and Wildfire sets the layout.", "Start", opens = true) { a.dialog = Dlg.LearnConfirm }
     Group("Pointer")

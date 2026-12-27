@@ -37,8 +37,11 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.hearth.wildfire.firelight.FireController
+import app.hearth.wildfire.firelight.FireControllerMode
 import app.hearth.wildfire.firelight.FireSound
 import app.hearth.wildfire.firelight.FireSounds
+import app.hearth.wildfire.firelight.fireControllerInUse
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
@@ -169,8 +172,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var cursorX by mutableFloatStateOf(200f)
     var cursorY by mutableFloatStateOf(200f)
     var cursorVisible by mutableStateOf(false)
-    /** The last input came from a controller (true) or from touch (false). A phone held upright shows touch buttons instead of hints. */
-    var controller by mutableStateOf(true)
+    /** A controller is in use, by the kit's rule and the setting "Controller": a narrow screen shows the hints then, else touch buttons. A touch changes nothing. */
+    val controller: Boolean get() = fireControllerInUse(FireControllerMode.entries.getOrElse(prefs.layoutMode) { FireControllerMode.Auto })
+    /** The last input was a finger, not a controller: for words that name what to press, and for the bars while a page is scrolled by finger. */
+    var touched by mutableStateOf(false)
+    /** A finger presses right now. A finger on a hint counts as the hint's button. */
+    val byFinger: Boolean get() = touched && !pressing
     private var pressing = false
     private var cursorIdleSince = 0L
     /** With [HINTS_CURSOR]: the cursor moves, or moved a moment ago, or is on the hints themselves, so they show over the page. */
@@ -245,6 +252,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         look = resolveLook(prefs)
         startScreen()
         updateController()
+        touched = !controller
         browser = Browser(this, prefs, this)
         browser.restore()
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
@@ -347,11 +355,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun updateController() {
-        controller = when (prefs.layoutMode) {
-            1 -> true
-            2 -> false
-            else -> hasGamepad()
-        }
+        FireController.start(this)
         settingsVersion++
     }
 
@@ -770,7 +774,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val now = SystemClock.uptimeMillis()
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (prefs.layoutMode == 0 && controller) controller = false
+                touched = true
                 // while a finger is on the screen the bars stay as they are (BarsRule)
                 browser.tab?.let { followBars(it) }
                 barsRule.fingerDown(now)
@@ -994,7 +998,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (setup) { setupBack?.invoke(); return true }
         if (menuMoving) { turnMenu(); return true }
         when (overlay) {
-            Overlay.MENU -> { if (!qamInRail && controller) { qamRail?.invoke(); qamInRail = true } else close(); return true }
+            Overlay.MENU -> { if (!qamInRail && !touched) { qamRail?.invoke(); qamInRail = true } else close(); return true }
             Overlay.SETTINGS -> { settingsBack(); return true }
             Overlay.TABS -> { close(); return true }
             Overlay.NONE -> {}
@@ -1046,6 +1050,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var diagHat = false
 
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (!pressing) FireController.onKey(ev)
         // another button ends the repeating of a held direction, not the direction itself (L1 and the D-pad steer the cursor)
         if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0 && ev.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
             hatDownAt = 0L
@@ -1130,7 +1135,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         // the logo animation: any button skips it
         if (splash) { if (first) skipSplash(); return true }
-        if (!pressing && ev.device != null && prefs.layoutMode == 0 && !controller) controller = true
+        if (!pressing && ev.device != null) touched = false
         if (first && !isDpad) barsHidden = false
 
         if (menuMoving && dialog == null && !touring && !setup) {
@@ -1446,7 +1451,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (hatY.read(hy)) { hatKey(oy, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false); hatKey(hatY.now, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, true) }
         if (lx != 0f || ly != 0f) cursorIdleSince = SystemClock.uptimeMillis()
         // a real tilt or D-pad press, not the stick's noise at rest
-        if (prefs.layoutMode == 0 && !controller && (lx != 0f || ly != 0f || rx != 0f || ry != 0f || hx != 0 || hy != 0)) controller = true
+        if (touched && (lx != 0f || ly != 0f || rx != 0f || ry != 0f || hx != 0 || hy != 0)) touched = false
         return true
     }
 
@@ -1504,7 +1509,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (message != null && now > messageUntil) message = null
         turnBars(barsRule.rest(now))
         // on a handheld the bars come back once scrolling stops
-        if (barsHidden && !compact && controller && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
+        if (barsHidden && !compact && !touched && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
         val v = geckoView
 
         // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.

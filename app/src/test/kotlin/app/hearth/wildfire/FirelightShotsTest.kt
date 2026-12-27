@@ -205,7 +205,7 @@ class FirelightShotsTest {
             val look = Look(palette(mode, accent), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
-                LocalCompact provides (phone || square), LocalController provides !phone,
+                LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone,
             ) {
                 ProvideFire { FireBackdrop(LocalFire.current) { content() } }
             }
@@ -861,7 +861,8 @@ class FirelightShotsTest {
         val a = remember {
             org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
                 prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
-                controller = pad
+                prefs.layoutMode = if (pad) 1 else 2
+                touched = !pad
                 touring = true
                 MainActivity.instance = this
             }

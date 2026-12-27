@@ -32,6 +32,7 @@ import app.hearth.wildfire.firelight.fireFocusFill
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.fireInk
 import app.hearth.wildfire.firelight.markOnFocus
+import app.hearth.wildfire.firelight.fireShowsHints
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
 import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
@@ -179,13 +180,14 @@ fun BrowserScreen(a: MainActivity) {
             LocalDensity provides Density(pxPerUnit, 1f),
             LocalCompact provides compact,
             LocalController provides a.controller,
+            LocalTouched provides a.touched,
             LocalPress provides { key: String -> a.press(key) },
             LocalAnim provides a.animated,
             LocalHaptics provides a.prefs.haptics,
         ) {
         // the keyboard only takes room away: everything ends above it
         Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
-        val touchPhone = compact && !a.controller
+        val touchPhone = !fireShowsHints((widthPx / pxPerUnit).dp, a.controller)
         val hidden = a.barsHidden && !full && !addressing && tab != null && !tab.isStart
         // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
         val barAway = full || hidden || (keyboardOpen && (addressing || !touchPhone))

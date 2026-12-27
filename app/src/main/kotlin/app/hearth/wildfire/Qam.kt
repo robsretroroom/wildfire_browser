@@ -243,9 +243,9 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         else QRow("Reload", icon = Icons.reload) { tab.session.reload(); a.close() }
         val saved = a.prefs.bookmarks.any { it.url == tab.url }
         QRow(if (saved) "Remove from bookmarks" else "Save to bookmarks", icon = Icons.bookmark) { a.toggleBookmark() }
-        QRow("Find in page", if (a.controller) "Or hold X on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
+        QRow("Find in page", if (!a.touched) "Or hold X on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
-        ZoomRow(tab.zoom, a.controller) { a.zoomTo(tab, it) }
+        ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
         QRow(
             if (tab.translated) "Show the original" else "Translate page",
             if (tab.translated) null else "On this device, nothing is sent anywhere",

@@ -95,8 +95,10 @@ import java.util.Date
 val LocalLook = staticCompositionLocalOf { Look(palette(ThemeMode.DARK, 0), false) }
 /** Narrow screen (a phone held upright): the touch layout, as in Hearth. See ScaleSpec. */
 val LocalCompact = staticCompositionLocalOf { false }
-/** The last input came from a controller, not from touch. */
+/** A controller is in use ([MainActivity.controller]): a narrow screen shows the button hints. */
 val LocalController = staticCompositionLocalOf { true }
+/** The last input was a finger ([MainActivity.touched]): for words that name what to press. */
+val LocalTouched = staticCompositionLocalOf { false }
 /** Presses a button by its name ("A", "B", "X", "Start" …), as if it came from the controller. Hint keys use it. */
 val LocalPress = staticCompositionLocalOf<(String) -> Unit> { {} }
 /** Animations are on: the focused item grows a little, as in Hearth. */
@@ -416,7 +418,7 @@ fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier
 
 /**
  * Hearth's hint bar: 56 units high, right-aligned, grey keys and grey words. "A" stands for the confirm button, "B" for back,
- * whichever they are. Every hint is a touch target. A phone used by touch shows no hints, as in Hearth.
+ * whichever they are. Every hint is a touch target. A narrow screen without a controller shows no hints, as in Hearth.
  */
 @Composable
 fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, side: Dp = -1.dp, always: Boolean = false) {

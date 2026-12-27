@@ -220,7 +220,7 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
                         // where the first focus ends in the list, with the 8 above the first row
                         val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
                         FireRow(
-                            o.label, fire, item.focused, placed.then(if (o.enabled) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
+                            o.label, fire, item.focused, placed.then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
                             sub = o.sub, ember = if (o.chosen) true else null, animate = anim,
                         )
                     }
