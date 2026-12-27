@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0-rc4
+
+The fourth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- One row for updates, showing what is new
+- Button hints stay when you touch the screen
+- A new app icon: the treeline on violet
+- Updates: "Check for updates" always answers, also when nothing is new or without a connection. "Check automatically" looks at most once a day. A new version is announced once, and the System card says "Update".
+- On a narrow screen the button hints show while a controller is built in, connected or was used, and touch buttons without one. A wide screen always has the hints, unless "Button hints" hides them.
+- By touch: "Bookmarks" in the quick menu, "Skip tour" on the tour's cards and "Back" in the setup. A tap on Brightness or Volume only selects the row; the bar changes the value.
+- Settings: the row of pages slides on from where it was. What Hearth sets has a small lock, and is readable while it is selected.
+- With Flare, sites without an icon get a grey tile with a red letter.
+- Some names are now the same as in Hearth, Cauldron, Ember and Skewer: "A confirms" and "B confirms", "Use Hearth's button layout", "Show the tour", "Restore", "GitHub repository".
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/1d50e37
+
 ## 0.3.0-rc3
 
 The third test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
