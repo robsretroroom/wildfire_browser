@@ -89,9 +89,6 @@ class FirelightShotsTest {
     @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val covers = listOf(0xFF4B2A5A, 0xFF2E4A3A, 0xFF6A3A26, 0xFF2C3E5E, 0xFF5E2A3C).map { Color(it) }
-    private val thumbs = listOf(0xFFEFE6DA, 0xFF2C2A3A, 0xFFF3E2D0, 0xFF22303A, 0xFF3A2A40).map { Color(it) }
-
     private fun board(name: String, content: @Composable (FirePal) -> Unit) {
         val pal = firePal(FireMode.Dark)
         rule.setContent { WildfireFireType { FireBackdrop(pal) { content(pal) } } }
@@ -100,11 +97,10 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun Browse(pal: FirePal, find: Boolean = false, isPrivate: Boolean = false) {
+    private fun Browse(pal: FirePal, isPrivate: Boolean = false) {
         Column(Modifier.fillMaxSize()) {
             if (isPrivate) FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", null, null, "16:48", 82, isPrivate = true)
             else FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, 0.58f, "16:48", 82)
-            if (find) FireWildfireFindBar(pal, "hearth", "3 of 12", focus = "up")
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
             FireBottomBar(pal, left = { if (isPrivate) BasicText("Private: nothing is kept when you close it", style = TextStyle(color = pal.sub, fontSize = 12.sp)) }, hints = listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs")))
         }
@@ -136,34 +132,6 @@ class FirelightShotsTest {
     }
 
     @Test fun browse() = board("wildfire_browse") { Browse(it) }
-    @Test fun findBar() = board("wildfire_find") { Browse(it, find = true) }
-
-    @Test fun tabs() = board("wildfire_tabs") { pal ->
-        Browse(pal)
-        FireWildfireTabs(
-            pal,
-            listOf(WildfireTab("Super Metroid – Wikipedia", "en.wikipedia.org"), WildfireTab("Retroid Pocket G2 setup", "reddit.com"), WildfireTab("SteamGridDB", "steamgriddb.com"), WildfireTab("Releases · hearth_frontend", "github.com")),
-            0, false, "4 open, 1 private",
-            picture = { i -> Box(Modifier.fillMaxSize().background(thumbs[i])) },
-            icon = { i -> Box(Modifier.fillMaxSize().background(covers[i])) },
-        )
-    }
-
-    @Test fun quick() = board("wildfire_qam") { pal ->
-        Browse(pal)
-        FireWildfireQuick(pal, 0, "16:48 · 82%") {
-            FireQuickRow("Wildfire settings", pal, true, icon = FireIcons.sliders)
-            Row(Modifier.fillMaxWidth().fireGlass(pal, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FireIcon(FireIcons.zoom, pal.text, size = 18.dp, stroke = 2f)
-                BasicText("Zoom", Modifier.weight(1f), style = fireText(15.sp, pal.text, androidx.compose.ui.text.font.FontWeight.SemiBold))
-                FireStepper("100%", pal)
-            }
-            FireQuickRow("Find on page", pal, false, icon = FireIcons.search, value = "X hold")
-            FireQuickRow("Save to bookmarks", pal, false, icon = FireIcons.bookmark, value = "")
-            FireQuickRow("Desktop site", pal, false, icon = FireIcons.display, value = "Off", ember = false)
-            FireQuickRow("Translate page", pal, false, icon = FireIcons.translate, value = "")
-        }
-    }
 
     @Test fun settings() = board("settings_wildfire") { pal ->
         FireSettingsHome(FireApp.Wildfire, "Wildfire", WildfireSettingsCards, pal, 0, barLeft = { FireButton("Search settings", pal, false, height = 42.dp) })
@@ -187,44 +155,6 @@ class FirelightShotsTest {
     }
 
     @Test fun splash() = board("splash_wildfire") { pal -> FireSplashFrame("Wildfire", pal, 75f) { FireMark(FireApp.Wildfire, pal, FireSplashSpec.LOGO) } }
-
-
-    private val sites = listOf(WildfireSite("Wikipedia", "wikipedia.org"), WildfireSite("SteamGridDB", "steamgriddb.com"), WildfireSite("GitHub", "github.com"), WildfireSite("Reddit", "reddit.com"), WildfireSite("YouTube", "youtube.com"), WildfireSite("Speedrun", "speedrun.com"))
-    private val siteColors = listOf(0xFFEFE6DA, 0xFF3A2A50, 0xFF22303A, 0xFF5E2A3C, 0xFF8A2E2E, 0xFF2E5A40).map { Color(it) }
-
-    @Composable
-    private fun Shell(pal: FirePal, host: String, path: String, hints: List<FireHint>, content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize()) {
-            FireWildfireHeader(pal, 4, host, path, null, null, "16:48", 82)
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-            FireBottomBar(pal, hints)
-        }
-    }
-
-    @Test fun start() = board("wildfire_start") { pal ->
-        Shell(pal, "New tab", "", listOf(FireHint("A", "Open"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Start", "Tabs"))) {
-            FireWildfireStart(pal, sites, 0, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[i])) })
-        }
-    }
-
-    @Test fun bookmarks() = board("wildfire_bookmarks") { pal ->
-        Shell(pal, "en.wikipedia.org", "/wiki/Super_Metroid", listOf(FireHint("A", "Open"), FireHint("X", "Remove"), FireHint("Y", "Move"), FireHint("R1", "History"), FireHint("B", "Back"))) {
-            FireWildfireList("Bookmarks", "6 saved", listOf(WildfireGroup(null, sites)), 0, pal, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[i])) })
-        }
-    }
-
-    @Test fun history() = board("wildfire_history") { pal ->
-        Shell(pal, "en.wikipedia.org", "/wiki/Super_Metroid", listOf(FireHint("A", "Open"), FireHint("X", "Remove"), FireHint("Y", "Clear history"), FireHint("L1", "Bookmarks"), FireHint("B", "Back"))) {
-            FireWildfireList(
-                "History", "Kept 30 days",
-                listOf(
-                    WildfireGroup("Today", listOf(WildfireSite("Super Metroid – Wikipedia", "en.wikipedia.org", "16:40"), WildfireSite("Releases · hearth_frontend", "github.com", "15:12"))),
-                    WildfireGroup("Yesterday", listOf(WildfireSite("Retroid Pocket G2 setup", "reddit.com", "21:03"), WildfireSite("SteamGridDB", "steamgriddb.com", "20:47"))),
-                ),
-                0, pal, icon = { i -> Box(Modifier.fillMaxSize().background(siteColors[listOf(0, 2, 3, 1)[i]])) },
-            )
-        }
-    }
 
     @Test fun suggest() = board("wildfire_suggest") { pal ->
         Box(Modifier.fillMaxSize()) {

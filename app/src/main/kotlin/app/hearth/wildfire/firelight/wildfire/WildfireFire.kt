@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,9 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -45,30 +41,22 @@ import androidx.compose.foundation.layout.RowScope
 import app.hearth.wildfire.firelight.FireApp
 import app.hearth.wildfire.firelight.FireBarTrack
 import app.hearth.wildfire.firelight.FireButton
-import app.hearth.wildfire.firelight.FireButtonStyle
 import app.hearth.wildfire.firelight.FireCardSpec
 import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireFontScale
 import app.hearth.wildfire.firelight.FireHeader
-import app.hearth.wildfire.firelight.FireHint
-import app.hearth.wildfire.firelight.FireHints
 import app.hearth.wildfire.firelight.FireIcon
 import app.hearth.wildfire.firelight.FireIconButton
 import app.hearth.wildfire.firelight.FireIcons
 import app.hearth.wildfire.firelight.FireMark
 import app.hearth.wildfire.firelight.FirePal
-import app.hearth.wildfire.firelight.FireQuickPanel
-import app.hearth.wildfire.firelight.FireQuickTabs
-import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireStatus
-import app.hearth.wildfire.firelight.FireType
 import app.hearth.wildfire.firelight.LocalFireSerif
 import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.fireSolid
 import app.hearth.wildfire.firelight.fireText
-import app.hearth.wildfire.firelight.fireTitle
 
 // Wildfire's own Firelight parts: the browser's screens, drawn exactly as the canvas "Firelight — all four apps" shows
 // them. Not shared with the other apps. Over a web page everything is solid. Each layout only draws: Wildfire passes its
@@ -228,274 +216,6 @@ fun FireWildfireHeader(
 @Composable
 fun FireWildfireSheet(modifier: Modifier = Modifier, full: Boolean = false, page: @Composable BoxScope.() -> Unit) {
     Box(if (full) modifier else modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)), content = page)
-}
-
-/** One open tab: its title, its site, and its picture and site icon (drawn by Wildfire). */
-data class WildfireTab(val title: String, val host: String)
-
-/**
- * The tab view, sliding down over the page: "Tabs" and how many are open, Normal and Private, the tab cards five to a
- * row with "New tab" last, and the hints. [focused] is the focused card (the last index is New tab), or -1.
- */
-@Composable
-fun FireWildfireTabs(
-    pal: FirePal,
-    tabs: List<WildfireTab>,
-    focused: Int,
-    privateShown: Boolean,
-    count: String,
-    modifier: Modifier = Modifier,
-    animate: Boolean = true,
-    cardModifier: (Int) -> Modifier = { Modifier },
-    picture: @Composable BoxScope.(Int) -> Unit = {},
-    icon: @Composable BoxScope.(Int) -> Unit = {},
-    hints: List<FireHint> = listOf(FireHint("A", "Switch"), FireHint("X", "Close tab"), FireHint("Y", "New tab"), FireHint("R1", "Private tabs"), FireHint("B", "Hide")),
-) {
-    Box(modifier.fillMaxSize()) {
-        FireScrim(pal)
-        Column(
-            Modifier.fillMaxWidth()
-                .fireSolid(pal, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Tabs", style = fireTitle(28.sp, pal.text))
-                    BasicText(count, Modifier.padding(top = 2.dp), style = fireText(FireType.SMALL, pal.sub))
-                }
-                Row(Modifier.fireGlass(pal, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf("Normal", "Private").forEachIndexed { i, l ->
-                        // The shown one is a quiet pill: focus stays on the cards, and R1 switches.
-                        val on = (i == 1) == privateShown
-                        Box(
-                            Modifier.height(32.dp)
-                                .clip(RoundedCornerShape(50))
-                                .then(if (on) Modifier.background(pal.text.copy(alpha = 0.14f)) else Modifier)
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { BasicText(l, style = fireText(13.sp, if (on) pal.text else pal.sub, FontWeight.SemiBold)) }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-                (0..tabs.size).forEach { i ->
-                    val on = i == focused
-                    val shape = RoundedCornerShape(20.dp)
-                    if (i == tabs.size) {
-                        val line = pal.line
-                        Column(
-                            cardModifier(i).weight(1f).height(182.dp)
-                                .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
-                                .clip(shape)
-                                .then(if (on) Modifier.background(pal.focusFill) else Modifier.background(pal.glass))
-                                .drawBehind {
-                                    if (!on) drawRoundRect(line.copy(alpha = 0.9f), cornerRadius = CornerRadius(20.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
-                                },
-                            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            FireIcon(FireIcons.plus, if (on) pal.onFocus else pal.text, size = 24.dp, stroke = 2f)
-                            BasicText("New tab", style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold))
-                        }
-                    } else {
-                        val t = tabs[i]
-                        Column(
-                            cardModifier(i).weight(1f)
-                                .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
-                                .clip(shape)
-                                .then(if (on) Modifier.background(pal.focusFill) else Modifier.fireSolid(pal, shape))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp))) { picture(i) }
-                            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))) { icon(i) }
-                                Column(Modifier.weight(1f)) {
-                                    BasicText(t.title, style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    BasicText(t.host, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Box(
-                                    Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(if (on) pal.onFocus.copy(alpha = 0.1f) else pal.text.copy(alpha = 0.12f)),
-                                    contentAlignment = Alignment.Center,
-                                ) { FireIcon(FireIcons.close, if (on) pal.onFocusSub else pal.text, size = 12.dp, stroke = 2.6f, label = "Close tab") }
-                            }
-                        }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { FireHints(hints, pal) }
-        }
-    }
-}
-
-/** The icons and names of the tabs of Wildfire's quick menu. */
-val WildfireQuickTabs = listOf(FireIcons.page, FireIcons.bolt, FireIcons.bell)
-val WildfireQuickTabNames = listOf("Page", "Quick settings", "Notifications")
-
-/**
- * Wildfire's quick menu over the dimmed page: solid, Wildfire's logo and "This page", the clock and battery, the icon
- * tabs, then [content] (FireQuickRows: Wildfire settings, Zoom with FireStepper, Find on page, Save to bookmarks,
- * Desktop site with its ember, Translate page), and the hints at the bottom.
- */
-@Composable
-fun FireWildfireQuick(
-    pal: FirePal,
-    activeTab: Int,
-    status: String,
-    modifier: Modifier = Modifier,
-    title: String = "This page",
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(modifier.fillMaxSize()) {
-        FireScrim(pal)
-        FireQuickPanel(title, pal, Modifier.align(Alignment.CenterEnd), overContent = true, mark = { FireMark(FireApp.Wildfire, pal, 26.dp, label = null) }, status = status) {
-            FireQuickTabs(WildfireQuickTabs, WildfireQuickTabNames, activeTab, pal)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                FireHints(listOf(FireHint("A", "Select"), FireHint("L1/R1", "Switch tab"), FireHint("B", "Close")), pal)
-            }
-        }
-    }
-}
-
-/**
- * The find bar, solid, right under the header: the search field, "3 of 12", up and down, and Close. [focus]: "field",
- * "up", "down" or "close".
- */
-@Composable
-fun FireWildfireFindBar(
-    pal: FirePal,
-    query: String,
-    found: String,
-    modifier: Modifier = Modifier,
-    focus: String? = null,
-    animate: Boolean = true,
-    modifierOf: (String) -> Modifier = { Modifier },
-) {
-    Row(
-        modifier.fillMaxWidth().height(56.dp).background(pal.solid).padding(horizontal = 28.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        app.hearth.wildfire.firelight.FireField(query, "Find on page", pal, focus == "field", modifierOf("field").width(520.dp), height = 40.dp, textSize = 15f, animate = animate)
-        BasicText(found, style = fireText(14.sp, pal.sub, FontWeight.SemiBold), maxLines = 1)
-        FireIconButton(FireIcons.up, "Previous", pal, focus == "up", modifierOf("up"), style = FireButtonStyle.Quiet, animate = animate)
-        FireIconButton(FireIcons.down, "Next", pal, focus == "down", modifierOf("down"), style = FireButtonStyle.Quiet, animate = animate)
-        Spacer(Modifier.weight(1f))
-        FireButton("Close", pal, focus == "close", modifierOf("close"), style = FireButtonStyle.Quiet, animate = animate)
-    }
-}
-
-/** A site on the new tab page or in a list: its name and address; its icon is drawn by Wildfire. */
-data class WildfireSite(val title: String, val host: String, val time: String? = null)
-
-/**
- * The new tab page: Wildfire's mark, the search field, and the shortcut sites as tiles, six to a row. [focused] is the
- * focused tile, or -1 (the field is focused when [fieldFocused]).
- */
-@Composable
-fun FireWildfireStart(
-    pal: FirePal,
-    sites: List<WildfireSite>,
-    focused: Int,
-    modifier: Modifier = Modifier,
-    fieldFocused: Boolean = false,
-    engine: String = "DuckDuckGo",
-    animate: Boolean = true,
-    siteModifier: (Int) -> Modifier = { Modifier },
-    icon: @Composable BoxScope.(Int) -> Unit = {},
-) {
-    Column(modifier.fillMaxSize().padding(top = 40.dp, start = 120.dp, end = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
-        FireMark(FireApp.Wildfire, pal, 96.dp, label = null)
-        val shape = RoundedCornerShape(50)
-        Row(
-            Modifier.width(640.dp).height(56.dp)
-                .fireFocus(fieldFocused, FireFocusKind.Dense, 28.dp, pal, animate)
-                .clip(shape)
-                .then(if (fieldFocused) Modifier.background(pal.focusFill, shape) else Modifier.fireGlass(pal, shape))
-                .padding(horizontal = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FireIcon(FireIcons.search, if (fieldFocused) pal.onFocus else pal.text, size = 20.dp, stroke = 2.2f)
-            BasicText("Search $engine or type an address", style = fireText(17.sp, if (fieldFocused) pal.onFocusSub else pal.sub), maxLines = 1)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            sites.forEachIndexed { i, site ->
-                val on = i == focused
-                val tile = RoundedCornerShape(20.dp)
-                Column(
-                    siteModifier(i).weight(1f).height(112.dp)
-                        .fireFocus(on, FireFocusKind.Grow, 20.dp, pal, animate)
-                        .clip(tile)
-                        .then(if (on) Modifier.background(pal.focusFill, tile) else Modifier.fireGlass(pal, tile)),
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) { icon(i) }
-                    BasicText(site.title, style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-/** A group of a list page: its name (Today, Yesterday), or null for none, and its sites. */
-data class WildfireGroup(val label: String?, val sites: List<WildfireSite>)
-
-/**
- * Bookmarks or History, on the sheet in place of the page: the title and a line beside it, then the sites in groups,
- * each with its icon, title, address and, in History, the time. [focused] counts the sites across the groups.
- */
-@Composable
-fun FireWildfireList(
-    title: String,
-    sub: String,
-    groups: List<WildfireGroup>,
-    focused: Int,
-    pal: FirePal,
-    modifier: Modifier = Modifier,
-    animate: Boolean = true,
-    rowModifier: (Int) -> Modifier = { Modifier },
-    icon: @Composable BoxScope.(Int) -> Unit = {},
-) {
-    Column(modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BasicText(title, style = fireTitle(28.sp, pal.text))
-            BasicText(sub, Modifier.padding(bottom = 5.dp), style = fireText(FireType.SMALL, pal.sub))
-        }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().fireGlass(pal, RoundedCornerShape(FireSpec.TILE_RADIUS)).verticalScroll(rememberScrollState()).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            var n = 0
-            groups.forEach { g ->
-                if (g.label != null) BasicText(g.label.uppercase(), Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(pal.sub))
-                g.sites.forEach { site ->
-                    val i = n++
-                    val on = i == focused
-                    val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
-                    Row(
-                        rowModifier(i).fillMaxWidth()
-                            .fireFocus(on, FireFocusKind.Dense, FireSpec.ROW_RADIUS, pal, animate)
-                            .clip(shape)
-                            .then(if (on) Modifier.background(pal.focusFill, shape) else Modifier)
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) { icon(i) }
-                        Column(Modifier.weight(1f)) {
-                            BasicText(site.title, style = fireText(14.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(site.host, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (site.time != null) BasicText(site.time, style = fireText(12.sp, if (on) pal.onFocusSub else pal.sub), maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
 }
 
 /**
