@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The Firelight kit, shared with Hearth, Cauldron, Ember and Skewer: the submodule firelight_kit, written in with this package.
+extra["firelightPackage"] = "app.hearth.wildfire.firelight"
+apply(from = rootProject.file("firelight_kit/firelight.gradle"))
+
 // The name of the update. Empty while Wildfire is in beta; it joins Hearth, Cauldron and Ember's names later.
 val updateName = "Firelight"
 
