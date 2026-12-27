@@ -106,7 +106,12 @@ class Prefs(ctx: Context) {
     var padHosts by str("padHosts", "")
 
     // Updates and first start
+    /** "Check automatically". */
     var checkUpdates by bool("checkUpdates", true)
+    /** When GitHub was last asked, in milliseconds; the newer version it had (see Updater), and the one a message was shown for. */
+    var updateChecked by str("updateChecked", "0")
+    var updateFound by str("updateFound", "")
+    var updateTold by str("updateTold", "")
     /** Also offers test versions (beta, rc), as in Hearth. Off at first. */
     var preReleases by bool("preReleases", false)
     var tourDone by bool("tourDone", false)

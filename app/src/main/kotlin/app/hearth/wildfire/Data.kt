@@ -23,6 +23,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.hearth.wildfire.firelight.FireDownload
+import app.hearth.wildfire.firelight.FireUpdate
+import app.hearth.wildfire.firelight.FireUpdateAnswer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -348,9 +351,18 @@ typealias Say = (text: String, ok: Boolean?, toDo: Boolean) -> Unit
  * SHA-256 and hands it to Android's installer, which asks before installing. Nothing is installed by itself.
  */
 object Updater {
+    /** The newer version that was found, null without one. It is saved, as GitHub is only asked once a day. */
     var available by mutableStateOf<String?>(null)
-    var page by mutableStateOf("https://github.com/robsretroroom/wildfire_browser/releases")
-    private var checked = 0L
+    /** What GitHub says about [available], for its dialog. */
+    var notes by mutableStateOf("")
+    /** What the last look said, for the end of the row. */
+    var answer by mutableStateOf<FireUpdateAnswer?>(null)
+    private var page = ""
+    private var looking = false
+    /** Someone waits for the answer of the running look. */
+    private var asked = false
+    /** The version the message at the start was shown for. */
+    private var told = ""
     private var apkUrl: String? = null
     private var shaUrl: String? = null
     /** Download progress from 0 to 100, or -1 when no download runs. */
@@ -365,7 +377,7 @@ object Updater {
     fun allowed(ctx: Context, say: Say) {
         if (!asking) return
         asking = false
-        if (ctx.packageManager.canRequestPackageInstalls()) say("Now press Install again", null, true)
+        if (ctx.packageManager.canRequestPackageInstalls()) say("Now press Update again", null, true)
     }
 
     /** Downloads the new version and opens Android's installer. [say] gets lines to show. */
@@ -461,31 +473,84 @@ object Updater {
             .firstOrNull { it.optString("tag_name").startsWith("v") && !it.optBoolean("draft") && (preReleases || !it.optBoolean("prerelease")) }
             ?.takeIf { isNewer(it.optString("tag_name"), current) }
 
-    /** Looks for a newer version. Test versions count only with [preReleases]. */
-    fun check(preReleases: Boolean, force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - checked < 24 * 3600_000L) return
+    /** The update as the kit's row and dialog show it; [installed] is Wildfire's version. */
+    fun state(installed: String) = FireUpdate(
+        "Wildfire", installed, BuildConfig.UPDATE_NAME, answer, available,
+        if (progress < 0) null else FireDownload(if (sizeKnown) progress / 100f else null),
+    )
+
+    /** Where GitHub says what changed: in the version that was found, else in the one that is installed. */
+    fun changes(): String = if (available != null && page.isNotEmpty()) page else "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
+
+    /** Whether it is time for the look of the day: [last] is when GitHub was last asked. A clock that was set back does not stop it. */
+    fun due(last: Long, now: Long): Boolean = now - last !in 0 until DAY
+
+    /** The version there is still a message to show for, once for each. */
+    fun untold(): String? = available?.takeIf { it != told }
+
+    fun tell(prefs: Prefs) { told = available ?: return; prefs.updateTold = told }
+
+    /** What an earlier start found, as long as it still counts. */
+    fun load(prefs: Prefs) {
+        told = prefs.updateTold
+        val o = runCatching { JSONObject(prefs.updateFound) }.getOrNull()
+        take(prefs, o?.takeIf { isNewer(it.optString("tag"), BuildConfig.VERSION_NAME) && (prefs.preReleases || !it.optBoolean("pre")) })
+    }
+
+    /** At the start and when Wildfire comes back to the front: once a day, with "Check automatically" on. */
+    fun look(prefs: Prefs) {
+        if (prefs.checkUpdates && progress < 0 && due(prefs.updateChecked.toLongOrNull() ?: 0L, System.currentTimeMillis())) check(prefs, pressed = false)
+    }
+
+    /** Forgets what was found. */
+    fun forget(prefs: Prefs) { take(prefs, null); answer = null }
+
+    /** Looks for a newer version now. [pressed]: the row says what came of it, also when nothing is new or GitHub does not answer. */
+    fun check(prefs: Prefs, pressed: Boolean) {
+        if (pressed) { asked = true; answer = FireUpdateAnswer.Looking }
         // the Firelight alpha is its own app: the normal releases are not updates of it
-        if (BuildConfig.FIRELIGHT) return
-        checked = now
+        if (BuildConfig.FIRELIGHT) { asked = false; if (pressed) answer = FireUpdateAnswer.UpToDate; return }
+        if (looking) return
+        looking = true
         Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=30", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
-            runCatching {
-                val r = newest(JSONArray(String(bytes ?: return@runCatching)), BuildConfig.VERSION_NAME, preReleases)
-                // what was offered before may not count any more (Include pre-releases was switched off)
-                available = null; apkUrl = null; shaUrl = null
-                if (r == null) return@runCatching
-                available = r.optString("tag_name").removePrefix("v")
-                page = r.optString("html_url", page)
-                val assets = r.optJSONArray("assets") ?: return@runCatching
-                for (j in 0 until assets.length()) {
-                    val name = assets.getJSONObject(j).optString("name")
-                    val link = assets.getJSONObject(j).optString("browser_download_url")
-                    if (name.endsWith(".apk") && !name.contains("debug")) apkUrl = link
-                    if (name.endsWith(".apk.sha256")) shaUrl = link
-                }
-            }
+            val waiting = asked
+            looking = false
+            asked = false
+            val list = bytes?.let { runCatching { JSONArray(String(it)) }.getOrNull() }
+            // no answer is no look: it tries again the next time Wildfire comes to the front
+            if (list == null) { answer = if (waiting) FireUpdateAnswer.Unreachable else null; return@get }
+            prefs.updateChecked = System.currentTimeMillis().toString()
+            take(prefs, newest(list, BuildConfig.VERSION_NAME, prefs.preReleases)?.let(::found))
+            answer = if (available == null) FireUpdateAnswer.UpToDate else null
+            // who pressed the row sees it there
+            if (waiting) tell(prefs)
         }
     }
+
+    /** What is kept of a release. */
+    private fun found(r: JSONObject): JSONObject {
+        val o = JSONObject().put("tag", r.optString("tag_name")).put("pre", r.optBoolean("prerelease")).put("page", r.optString("html_url")).put("notes", r.optString("body"))
+        val assets = r.optJSONArray("assets") ?: return o
+        for (j in 0 until assets.length()) {
+            val name = assets.getJSONObject(j).optString("name")
+            val link = assets.getJSONObject(j).optString("browser_download_url")
+            if (name.endsWith(".apk") && !name.contains("debug")) o.put("apk", link)
+            if (name.endsWith(".apk.sha256")) o.put("sha", link)
+        }
+        return o
+    }
+
+    private fun take(prefs: Prefs, o: JSONObject?) {
+        prefs.updateFound = o?.toString() ?: ""
+        available = o?.optString("tag")?.removePrefix("v")
+        page = o?.optString("page").orEmpty()
+        notes = o?.optString("notes").orEmpty()
+        apkUrl = o?.optString("apk")?.ifEmpty { null }
+        shaUrl = o?.optString("sha")?.ifEmpty { null }
+    }
+
+    private const val RELEASES = "https://github.com/robsretroroom/wildfire_browser/releases"
+    private const val DAY = 24 * 3600_000L
 }
 
 // ---- notifications of websites ----

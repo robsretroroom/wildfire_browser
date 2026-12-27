@@ -112,10 +112,12 @@ private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Co
     val back = rememberFocusItem({ a.settingsBack() })
     val cards = SettingsPages.cards.indices.map { i -> rememberFocusItem({ a.openSettingsPage(i) }, focus[i]) }
     LaunchedEffect(Unit) { focus[page].startHere(); a.settingsParked = false }
+    val badge = if (Updater.available != null) "Update" else null
     FireSettingsHome(
         FireApp.Wildfire, "Wildfire", WildfireSettingsCards, LocalFire.current, cards.indexOfFirst { it.focused }, animate = LocalAnim.current,
         headerRight = status, hints = settingsHints(a, touch, "A" to "Open", "B" to "Back"), cardModifier = { cards[it].modifier },
         onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier,
+        shared = FireSettingsBottomRow.mapIndexed { i, c -> if (i == FireSettingsBottomRow.lastIndex) c.copy(badge = badge) else c },
     )
 }
 
@@ -185,6 +187,23 @@ internal fun Setting(
             value != null || opens -> FireSettingValue(value.orEmpty(), fire, item.focused, opens, anim)
         }
     }
+}
+
+/** The one row for updates, the kit's: it looks for a new version, says that there is one and shows its download. The page's first row. */
+@Composable
+private fun UpdateRow(a: MainActivity, version: String) {
+    val rows = LocalSettingRows.current
+    val update = Updater.state(version)
+    val item = rememberFocusItem({
+        when {
+            update.download != null -> a.toast("The update is already downloading")
+            update.available != null -> a.dialog = Dlg.Update
+            else -> Updater.check(a.prefs, pressed = true)
+        }
+    }, rows.first)
+    LaunchedEffect(item.focused, update.title, update.about) { if (item.focused) { rows.about = update.title to update.about; rows.works = true } }
+    FireScrollEnds(item.focused, true, false, rows.list, LocalAnim.current)
+    FireUpdateRow(update, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
 }
 
 /** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit. */
@@ -428,31 +447,18 @@ private fun SystemPage(a: MainActivity, version: String) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     Group("Updates")
-    val upd = Updater.available
-    if (upd != null) {
-        val pc = Updater.progress
-        Setting(
-            "Version $upd is available", if (pc >= 0) "Downloading from GitHub" else "Android asks you first",
-            "Downloads it from GitHub, checks it and opens Android's installer, which asks first.", ember = true, first = true,
-            download = if (pc < 0) null else FireDownload(if (Updater.sizeKnown) pc / 100f else null),
-        ) { Updater.install(a, a::toast) }
-        Setting("What's new in $upd", "On GitHub", "Opens the release page on GitHub.", opens = true) { a.openUrlInNewTab(Updater.page) }
-    }
-    Setting(
-        "Version", about = "The version of Wildfire you have.", value = version + if (BuildConfig.UPDATE_NAME.isNotEmpty()) " \u201C${BuildConfig.UPDATE_NAME}\u201D" else "",
-        acts = false, first = upd == null,
-    )
-    Setting("Check for updates", "Once a day, on GitHub", "Looks for a newer version on GitHub once a day. Nothing is installed without asking.", on = s.checkUpdates) {
-        s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(s.preReleases, force = true); a.changed()
+    UpdateRow(a, version)
+    Setting("Check automatically", "At most once a day, on GitHub", "Looks for a newer version on GitHub when Wildfire opens or comes back, at most once a day. Nothing is installed without asking.", on = s.checkUpdates) {
+        s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(s, pressed = true); a.changed()
     }
     Setting("Include pre-releases", about = "Also offers versions that are still being tested.", on = s.preReleases) {
         s.preReleases = !s.preReleases
-        // looks again at once; with the daily check off, what was found before is only forgotten
-        if (s.checkUpdates) Updater.check(s.preReleases, force = true) else Updater.available = null
+        // looks again at once; with the daily look off, what was found before is only forgotten
+        if (s.checkUpdates) Updater.check(s, pressed = true) else Updater.forget(s)
         a.changed()
     }
-    Setting("Check now", about = "Looks for a newer version on GitHub now.") { Updater.check(s.preReleases, force = true); a.toast("Looking for a newer version\u2026") }
-    Setting("Engine", "Firefox (GeckoView)", "The version of Firefox's engine inside Wildfire.", BuildConfig.GECKO_VERSION.substringBefore('.'), acts = false)
+    Setting("What changed", "On GitHub", "Opens GitHub's page of the new version, or of the one you have.", opens = true) { a.openUrlInNewTab(Updater.changes()) }
+    Setting("GitHub repository", "Wildfire's source code", "github.com/robsretroroom/wildfire_browser", opens = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
     Setting("Restore a backup", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
@@ -461,8 +467,8 @@ private fun SystemPage(a: MainActivity, version: String) {
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
     Setting("Diagnostic line", "Shows each button press", "Shows each button press at the bottom of the screen, and where it went. Helps to find controller problems.", on = s.diag) { s.diag = !s.diag; a.changed() }
     Group("About")
-    Setting("Licences", "Free software under the GPL-3.0", "Wildfire is free software under the GPL-3.0.", opens = true) { a.dialog = Dlg.Licences }
-    Setting("Source code", "On GitHub", "github.com/robsretroroom/wildfire_browser", opens = true, last = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
+    Setting("Engine", "Firefox (GeckoView)", "The version of Firefox's engine inside Wildfire.", BuildConfig.GECKO_VERSION.substringBefore('.'), acts = false)
+    Setting("Licences", "Free software under the GPL-3.0", "Wildfire is free software under the GPL-3.0.", opens = true, last = true) { a.dialog = Dlg.Licences }
     SettingNote("Copyright \u00A9 2026 Paul Ghimboasa")
 }
 

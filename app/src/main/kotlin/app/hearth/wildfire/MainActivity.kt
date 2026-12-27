@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
         HearthTheme.addListener(themeListener)
         if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
-        if (prefs.checkUpdates) Updater.check(prefs.preReleases)
+        Updater.load(prefs)
         setContent {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
                 // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen
@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
         Updater.allowed(this, ::toast)
+        Updater.look(prefs)
         // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
         // once instead of after the first button press
         if (controller && !onPage) window.decorView.post { leaveTouchMode() }
@@ -1507,6 +1508,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun frame(dt: Float) {
         val now = SystemClock.uptimeMillis()
         if (message != null && now > messageUntil) message = null
+        // a new version: said once, and never over a video, the setup or the tour
+        if (message == null && !setup && !splash && !touring && !pip && browser.tab?.fullscreen != true) Updater.untold()?.let {
+            Updater.tell(prefs)
+            toast("Version $it is out: Settings, System", toDo = true)
+        }
         turnBars(barsRule.rest(now))
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && !touched && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false

@@ -96,6 +96,8 @@ sealed class Dlg {
     object Passwords : Dlg()
     /** A value from 0 to 100 on a slider. [live] gets it while it moves, and null when the dialog closes: back to what is saved. */
     class Slider(val title: String, val value: Int, val live: (Int?) -> Unit, val onSave: (Int) -> Unit) : Dlg()
+    /** A new version: what changed, Later and Update. */
+    object Update : Dlg()
     /** What went wrong the last time Wildfire closed by itself. */
     class Crash(val report: String) : Dlg()
 }
@@ -117,6 +119,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.TextEntry -> TextEntryDialog(a, bar, d)
         is Dlg.Passwords -> PasswordsDialog(a, bar)
         is Dlg.Slider -> SliderDialog(a, d, bar)
+        is Dlg.Update -> UpdateDialog(a, bar)
         is Dlg.Crash -> CrashDialog(a, d, bar)
     }
 }
@@ -369,6 +372,34 @@ private fun SliderDialog(a: MainActivity, d: Dlg.Slider, bar: Dp) {
     DisposableEffect(d) { onDispose { d.live(null) } }
     SliderView(d.title, d.value, bar, rememberTrap(a.dialog), rememberHintsOf(a), { d.live(it) }, { a.closeDialog() }) { v -> a.dialog = null; d.onSave(v) }
 }
+
+// ---- updates ----
+
+/** The kit's dialog of a new version. The focus starts on Update; Later, B and a tap beside it only close it. */
+@Composable
+fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onUpdate: () -> Unit) {
+    val fire = LocalFire.current
+    val first = remember { FocusRequester() }
+    val hints = listOf("A" to "Select", "B" to "Later")
+    SideEffect { onHints(hints) }
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        FireScrim(fire, Modifier.tap { onClose() })
+        val later = rememberFocusItem(onClose)
+        val go = rememberFocusItem(onUpdate, first)
+        FireUpdateDialog(
+            update, notes, fire, Modifier.align(Alignment.Center).solid(), laterFocused = later.focused, updateFocused = go.focused,
+            laterModifier = later.modifier, updateModifier = go.modifier, animate = LocalAnim.current,
+        )
+    }
+}
+
+@Composable
+private fun UpdateDialog(a: MainActivity, bar: Dp) =
+    UpdateView(Updater.state(BuildConfig.VERSION_NAME), fireUpdateNotes(Updater.notes), bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) {
+        a.dialog = null
+        Updater.install(a, a::toast)
+    }
 
 // ---- licences ----
 
