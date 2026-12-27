@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -630,6 +633,9 @@ class FirelightShotsTest {
         QRow("Translate page", "On this device, nothing is sent anywhere", "Portuguese", Icons.translate) {}
         QRow("Desktop site", "Remembered for en.wikipedia.org", "On", Icons.desktop, ember = true) {}
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
+        QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) {}
+        QRow("Bookmarks", icon = Icons.bookmark, chevron = true) {}
+        QRow("History", icon = Icons.history, chevron = true) {}
     }
 
     @Composable
@@ -659,6 +665,7 @@ class FirelightShotsTest {
     /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
     @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Wildfire settings") }) { MenuPage() }
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
     @Test @Config(qualifiers = G2) fun realQamQuick() = realScreen("real_qam_quick", focus = { focusOn("Brightness") }) { MenuQuick() }
     @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick("Select") }
@@ -761,6 +768,14 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = PHONE) fun realSetLookPhone() = realScreen("real_set_look_phone", phone = true) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realSetVolume() = realScreen("real_set_volume", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realSetVolumeHearth() = realScreen("real_set_volume_hearth", focus = { focusOn("Sound volume") }) { AppSettings(SettingsPages.LOOK) { it.hearthVolume = 40; it.matchHearth = true } }
+    private fun lookOfHearth(test: () -> Unit) {
+        val real = HearthTheme.status
+        HearthTheme.status = HearthTheme.Status.FOUND
+        try { test() } finally { HearthTheme.status = real }
+    }
+    /** Hearth sets the look: the rows and the heading of the accent colours have the lock. */
+    @Test @Config(qualifiers = G2) fun realSetLookHearth() = lookOfHearth { realScreen("real_set_look_hearth", focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
+    @Test @Config(qualifiers = PHONE) fun realSetLookHearthPhone() = lookOfHearth { realScreen("real_set_look_hearth_phone", phone = true) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
     /** An update that is there, and while it is downloaded. */
     @Test @Config(qualifiers = G2) fun realSetUpdate() = withUpdate(-1) {
@@ -775,8 +790,64 @@ class FirelightShotsTest {
         Updater.sizeKnown = percent >= 0
         try { test() } finally { Updater.available = null; Updater.progress = -1; Updater.sizeKnown = false }
     }
+    /** What the row says when nothing is new, and without a connection. */
+    @Test @Config(qualifiers = G2) fun realSetUpdateNone() = withAnswer(FireUpdateAnswer.UpToDate) { realScreen("real_set_update_none") { AppSettings(SettingsPages.SYSTEM) } }
+    @Test @Config(qualifiers = PHONE) fun realSetUpdateOffline() = withAnswer(FireUpdateAnswer.Unreachable) { realScreen("real_set_update_offline_phone", phone = true) { AppSettings(SettingsPages.SYSTEM) } }
+    private fun withAnswer(answer: FireUpdateAnswer, test: () -> Unit) { Updater.answer = answer; try { test() } finally { Updater.answer = null } }
+    /** The badge on the System card. */
+    @Test @Config(qualifiers = G2) fun realSettingsBadge() = withUpdate(-1) { realScreen("real_settings_badge", focus = { focusOn("Privacy") }) { AppSettings(null) } }
+
+    /** The dialog of a new version. */
+    @Composable
+    private fun NewVersion() = Window { bar, hints ->
+        UpdateView(
+            FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"),
+            fireUpdateNotes("What is new.\n\n- Updates in one row, with what changed\n- The button hints stay after a touch\n- A new app icon: the treeline on violet\n- And more"),
+            bar, Modifier, hints, {}) {}
+    }
+    @Test @Config(qualifiers = G2) fun realUpdate() = realScreen("real_update") { NewVersion() }
+    @Test fun realUpdateLight() = realScreen("real_update_light", ThemeMode.LIGHT) { NewVersion() }
+    @Test @Config(qualifiers = PHONE) fun realUpdatePhone() = realScreen("real_update_phone", phone = true) { NewVersion() }
+
+    /** Once a day, once for each version, and what was found is still there after a restart. */
+    @Test fun updatesOnceADay() {
+        val day = 24 * 3600_000L
+        org.junit.Assert.assertFalse(Updater.due(1_000L, 1_000L + day - 1))
+        org.junit.Assert.assertTrue(Updater.due(1_000L, 1_000L + day))
+        org.junit.Assert.assertTrue("a clock that was set back", Updater.due(day, 5L))
+        val prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+        try {
+            prefs.updateFound = """{"tag":"v99.0.0","pre":false,"page":"https://example.org/","notes":"- One"}"""
+            prefs.updateTold = ""
+            Updater.load(prefs)
+            org.junit.Assert.assertEquals("99.0.0", Updater.untold())
+            Updater.tell(prefs)
+            Updater.load(prefs)
+            org.junit.Assert.assertEquals("99.0.0", Updater.available)
+            org.junit.Assert.assertNull(Updater.untold())
+            // a test version no longer counts once "Include pre-releases" is off
+            prefs.updateFound = """{"tag":"v99.0.0-rc1","pre":true}"""
+            Updater.load(prefs)
+            org.junit.Assert.assertNull(Updater.available)
+        } finally { Updater.forget(prefs); prefs.updateTold = "" }
+    }
+
+    /** The launcher icon's three drawings, as a round launcher cuts them, and the logo of the start screen beside them. */
+    @Test @Config(qualifiers = G2) fun realIcon() = realScreen("real_icon") {
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            @Composable fun layer(id: Int) = androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, Modifier.fillMaxSize())
+            // 72 of the 108 are visible
+            @Composable fun icon(content: @Composable () -> Unit) = Box(Modifier.size(144.dp).clip(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(216.dp)) { content() }
+            }
+            icon { layer(R.drawable.ic_launcher_background); layer(R.drawable.ic_launcher_foreground) }
+            icon { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF4A3A5A))); layer(R.drawable.ic_launcher_mono) }
+            icon { layer(R.drawable.ic_start_dark) }
+        }
+    }
+
     @Test @Config(qualifiers = G2) fun realSetSystem() = realScreen("real_set_system") { AppSettings(SettingsPages.SYSTEM) }
-    @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Source code") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Licences") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realSlider() = realScreen("real_slider") {
         Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} }
     }
@@ -797,7 +868,7 @@ class FirelightShotsTest {
         rule.onNode(hasText("Search engine, uBlock") and hasClickAction()).assertIsFocused()
         fun starts(row: String) { rule.waitForIdle(); rule.onNode(hasText(row) and hasClickAction()).assertIsFocused() }
         rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
-        rule.runOnIdle { a.turnSettings(-1) }; starts("Version")
+        rule.runOnIdle { a.turnSettings(-1) }; starts("Check for updates")
         rule.runOnIdle { a.turnSettings(1) }; starts("Search engine")
         rule.runOnIdle { a.turnSettings(1) }; starts("Homepage")
         rule.runOnIdle { a.settingsBack() }; starts("Links, text size, zoom")
@@ -953,6 +1024,7 @@ class FirelightShotsTest {
             rule.runOnIdle { a.settingsPage = page }
             pressShows(row)
         }
+        Updater.answer = null
         rule.runOnIdle { a.settingsPage = SettingsPages.CONTROLS }
         focusOn("Cursor speed")
         rule.onNode(hasText("Cursor speed") and hasClickAction()).performClick()
@@ -990,7 +1062,7 @@ class FirelightShotsTest {
             rule.waitForIdle()
             rule.onNode(hasText(shown) and hasText(row) and hasClickAction()).assertExists("$row does not show $shown")
         }
-        step(0); pick("Button layout", 1, "Swapped")
+        step(0); pick("Button layout", 1, "B confirms")
         step(1); pick("Search engine", 4, "Google"); pressShows("Ad blocker"); pick("Tracking protection", 0, "Standard")
         step(2); pressShows("AMOLED")
         step(3); pressShows("Get Ember")

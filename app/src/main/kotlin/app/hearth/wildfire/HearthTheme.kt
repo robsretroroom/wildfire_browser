@@ -58,7 +58,7 @@ object HearthTheme {
 
     // everything below is only touched on the main thread
     var status by mutableStateOf(Status.UNKNOWN)
-        private set
+        internal set // the pictures of the locked rows
     /** Hearth is there, but too old to answer. */
     var installed by mutableStateOf(false)
         private set
