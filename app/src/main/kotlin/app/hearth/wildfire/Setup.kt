@@ -176,6 +176,11 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
                             }
                         },
                         buttons = {
+                            // from the second step on, as B does
+                            if (i > 0) {
+                                val back = rememberFocusItem({ a.setupBack?.invoke() }, onFocus = { rows.works = true })
+                                FireButton("Back", fire, back.focused, back.modifier, animate = LocalAnim.current)
+                            }
                             // one button that stays and only changes its words; a step that can be left out says "Skip" until its tasks are done
                             val word = when (step) {
                                 SetupStep.DONE -> "Start browsing"

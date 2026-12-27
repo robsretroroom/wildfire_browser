@@ -261,6 +261,7 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
     }
     QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) { a.newTab(true) }
+    QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { a.leaveMenu(); a.dialog = Dlg.Bookmarks }
     QRow("History", icon = Icons.history, chevron = true) { a.leaveMenu(); a.dialog = Dlg.History }
     val running = Downloads.items.count { it.state == DState.RUNNING }
     QRow("Downloads", if (running > 0) "$running running" else null, icon = Icons.download, chevron = true) { a.leaveMenu(); a.dialog = Dlg.Downloads }
@@ -389,9 +390,12 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
     var before by remember { mutableIntStateOf(value) }
     fun set(v: Int) { value = v.coerceIn(0, 100); onChange(value) }
     fun stop() { editing = false; onCancel(null); menuHints("A" to "Change", "B" to "Back") }
+    val here = focus ?: remember { FocusRequester() }
     FocusBox(
         {
-            if (!editing) {
+            // a finger only selects the row: it changes the value on the bar, and would have no way to confirm
+            if (MainActivity.instance?.byFinger == true) here.tryFocus()
+            else if (!editing) {
                 before = value; editing = true
                 onCancel { set(before); stop() }
                 menuHints("\u25C0\u25B6" to "Change", "A" to "Confirm", "B" to "Cancel")
@@ -408,7 +412,7 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
                 else -> false
             }
         },
-        RoundedCornerShape(18.dp), LocalPal.current.btn, focus, onFocus = { menuHints("A" to "Change", "B" to "Back") },
+        RoundedCornerShape(18.dp), LocalPal.current.btn, here, onFocus = { menuHints("A" to "Change", "B" to "Back") },
     ) {
         val on = LocalItemFocused.current
         val p = LocalPal.current

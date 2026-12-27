@@ -197,7 +197,7 @@ private fun UpdateRow(a: MainActivity, version: String) {
     val item = rememberFocusItem({
         when {
             update.download != null -> a.toast("The update is already downloading")
-            update.available != null -> a.dialog = Dlg.Update
+            update.available != null -> { a.dialog = Dlg.Update }
             else -> Updater.check(a.prefs, pressed = true)
         }
     }, rows.first)

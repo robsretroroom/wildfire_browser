@@ -277,7 +277,8 @@ fun BookmarksView(
                 WindowButton("Export", spot, enabled = canExport) { act.export() }
             }
         },
-        foot = if (LocalController.current && entries.any { it is Entry.Mark }) "Hold A on a bookmark to move it to a folder" else null,
+        foot = if (entries.none { it is Entry.Mark }) null
+        else if (LocalTouched.current) "Touch and hold a bookmark to move it to a folder" else "Hold A on a bookmark to move it to a folder",
     ) {
         itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, e ->
             when (e) {

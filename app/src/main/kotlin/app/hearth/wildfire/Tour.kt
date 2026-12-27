@@ -34,6 +34,8 @@ fun Modifier.tourTarget(key: String) = this.onGloballyPositioned { MainActivity.
 /** One card: what it lights ([target]), the controller key it explains ([key], lit in the hint bar too), and its words. */
 private class TourStep(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
 
+private const val MENU_BOOKMARKS = "The quick menu opens your bookmarks and their folders, and saves the page you are on."
+
 /** The setup already covered the settings: the tour only shows the buttons, five cards. */
 private fun tourSteps(ember: Boolean) = listOf(
     TourStep("address", "X", "The address bar",
@@ -85,14 +87,19 @@ fun TourOverlay(a: MainActivity) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     fun at(key: String?): Rect? = key?.let { a.tourRects[it] }?.translate(-origin)
     val trap = rememberTrap(hold = true) { a.dialog == null && a.touring }
+    // a narrow screen without a controller has the touch bar in place of the hints
+    val touchBar = LocalCompact.current && !LocalController.current
+    val target = at(if (touchBar) step.touchTarget else step.target)
+    // where the hints show, the key in the hint bar is lit too, so the button and where it shows go together
+    val hint = if (!touchBar && a.prefs.showHints) at(step.key?.let { "hint-$it" }) else null
     TourView(
-        i, steps.size, step.title, if (a.controller) step.pad else step.touch,
-        target = at(if (a.controller) step.target else step.touchTarget), sheet = step.target == "page",
-        // on a handheld the key in the hint bar is lit too, so the button and where it shows go together
-        hint = if (a.controller && a.prefs.showHints) at(step.key?.let { "hint-$it" }) else null,
-        controller = a.controller, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
+        i, steps.size, step.title,
+        // without the hints no button for the bookmarks is on the screen
+        if (!a.touched) step.pad else if (step.key == "Y" && target == null && hint == null) MENU_BOOKMARKS else step.touch,
+        target = target, sheet = step.target == "page",
+        hint = hint, controller = !a.touched && !touchBar, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
         onBack = { if (i == 0) a.skipTour() else { Sounds.back(); i-- } },
-        onNext = { if (i == steps.lastIndex) a.endTour() else i++ },
+        onNext = { if (i == steps.lastIndex) a.endTour() else i++ }, onSkip = { a.skipTour() },
     )
 }
 
@@ -100,7 +107,7 @@ fun TourOverlay(a: MainActivity) {
 @Composable
 fun TourView(
     step: Int, count: Int, title: String, text: String, target: Rect?, sheet: Boolean, hint: Rect?, controller: Boolean, page: Rect?, modifier: Modifier = Modifier,
-    onBack: () -> Unit, onNext: () -> Unit,
+    onBack: () -> Unit, onNext: () -> Unit, onSkip: () -> Unit = {},
 ) {
     val fire = LocalFire.current
     val next = remember { FocusRequester() }
@@ -136,8 +143,12 @@ fun TourView(
             // two buttons that stay on every card and only change their words, so the focus never leaves them
             val back = rememberFocusItem(onBack)
             FireButton(if (step == 0) "Skip tour" else "Back", fire, back.focused, back.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
+            // Start skips on every card, by touch a button does; the first card says it on its own button, on the last there is nothing left to skip
+            if (!controller && step > 0 && !last) {
+                val skip = rememberFocusItem(onSkip)
+                FireButton("Skip tour", fire, skip.focused, skip.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
+            }
             Spacer(Modifier.weight(1f))
-            // Start skips on every card; the first says it on its button, on the last there is nothing left to skip
             if (controller && step > 0 && !last) {
                 fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it) }
                 Spacer(Modifier.weight(1f))
