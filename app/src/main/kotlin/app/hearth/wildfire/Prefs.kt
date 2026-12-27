@@ -40,7 +40,7 @@ const val HINTS_CURSOR = 1
 const val HINTS_OFF = 2
 val protectionNames = listOf("Standard", "Strict")
 /** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
-val buttonLayoutNames = listOf("Standard: the button labeled A confirms", "Swapped: the button labeled B confirms")
+val buttonLayoutNames = listOf("A confirms", "B confirms")
 
 /**
  * Wildfire's own settings. Whatever shows one is drawn again as soon as it changes: reading a setting also reads its [Tick], which

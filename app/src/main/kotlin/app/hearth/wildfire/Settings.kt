@@ -366,7 +366,7 @@ private fun HearthPage(a: MainActivity) {
         ember = s.matchHearth && found, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(
-        "Confirm button from Hearth", without ?: "Hearth's button layout", "Uses Hearth's button layout: which button confirms and which one goes back.", on = s.hearthLayout,
+        "Use Hearth's button layout", without ?: "Which button confirms", "Uses Hearth's button layout: which button confirms and which one goes back.", on = s.hearthLayout,
         ember = s.hearthLayout && found, last = true,
     ) { s.hearthLayout = !s.hearthLayout; a.changed() }
 }
@@ -419,13 +419,13 @@ private fun ControlsPage(a: MainActivity) {
     Group("Buttons")
     Setting(
         "Controller", "Shows button hints or touch buttons",
-        "Auto shows the button hints when a controller is found, and touch buttons without one. Switch it on or off if Wildfire guesses wrong.",
+        "Shows button hints or touch buttons on a narrow screen. On a wide screen the hints stay, unless Button hints under Look and sound hides them.",
         layoutNames[s.layoutMode.coerceIn(0, 2)], opens = true, first = true,
     ) { a.pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
     val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
     Setting(
         "Button layout", "Which button confirms",
-        if (fromHearth) "Hearth sets the button layout. Turn off Confirm button from Hearth on the Hearth page to choose it here."
+        if (fromHearth) "Hearth sets the button layout. Turn off Use Hearth's button layout on the Hearth page to choose it here."
         else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
         if (a.look.confirmRight) "B confirms" else "A confirms", opens = !fromHearth, locked = if (fromHearth) "Set in Hearth" else null, hearth = true,
     ) { a.pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) { s.confirmRight = it == 1 } }
@@ -461,9 +461,9 @@ private fun SystemPage(a: MainActivity, version: String) {
     Setting("GitHub repository", "Wildfire's source code", "github.com/robsretroroom/wildfire_browser", opens = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
-    Setting("Restore a backup", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
+    Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
     Group("Help")
-    Setting("Show the tour again", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
+    Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
     Setting("Diagnostic line", "Shows each button press", "Shows each button press at the bottom of the screen, and where it went. Helps to find controller problems.", on = s.diag) { s.diag = !s.diag; a.changed() }
     Group("About")

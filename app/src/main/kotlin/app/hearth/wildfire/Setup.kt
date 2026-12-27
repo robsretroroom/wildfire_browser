@@ -222,8 +222,8 @@ private fun text(step: SetupStep) = when (step) {
 private fun Welcome(a: MainActivity) {
     val s = a.prefs
     Setting(
-        "Button layout", "Which button confirms. Swapped is the Nintendo layout, and swaps X and Y too",
-        value = if (a.look.confirmRight) "Swapped" else "Standard", opens = true, first = true,
+        "Button layout", "Which button confirms. With B, as on Nintendo, X and Y swap too",
+        value = buttonLayoutNames[if (a.look.confirmRight) 1 else 0], opens = true, first = true,
     ) {
         a.dialog = Dlg.Pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) {
             s.confirmRight = it == 1; s.hearthLayout = false; a.updateLook()
@@ -275,7 +275,7 @@ private fun HearthStep(a: MainActivity) {
         s.matchHearth = !s.matchHearth; a.updateLook()
     }
     val own = !(s.matchHearth && found)
-    Setting("Hearth's buttons", "The same confirm button and layout as Hearth", on = s.hearthLayout, last = !own) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
+    Setting("Use Hearth's button layout", "The same button confirms as in Hearth", on = s.hearthLayout, last = !own) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
     if (own) LookPicker(a, false)
 }
 
@@ -323,7 +323,7 @@ private fun Done(a: MainActivity, go: (Int) -> Unit) {
     val s = a.prefs
     @Composable fun task(title: String, sub: String, done: Boolean, last: Boolean = false) =
         Setting(title, sub, value = if (done) "Done" else "Later", ember = done, last = last) { go(3) }
-    Setting("Buttons", if (s.hearthLayout) "From Hearth" else "Learn the confirm button is in Settings, Controls", value = if (a.look.confirmRight) "Swapped" else "Standard") { go(0) }
+    Setting("Buttons", if (s.hearthLayout) "From Hearth" else "Learn the confirm button is in Settings, Controls", value = buttonLayoutNames[if (a.look.confirmRight) 1 else 0]) { go(0) }
     Setting("Search", if (s.suggestions) "With suggestions" else "Without suggestions", value = searchNames[s.search.coerceIn(0, searchNames.lastIndex)]) { go(1) }
     Setting("Ad blocker", "uBlock Origin", value = if (s.adBlock) "On" else "Off") { go(1) }
     if (HearthTheme.installed) Setting("Hearth", "Look and buttons", value = if (s.matchHearth || s.hearthLayout) "Linked" else "Not linked") { go(2) }
