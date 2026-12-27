@@ -227,7 +227,7 @@ private fun text(step: SetupStep) = when (step) {
 private fun Welcome(a: MainActivity) {
     val s = a.prefs
     Setting(
-        "Button layout", "Which button confirms. With B, as on Nintendo, X and Y swap too",
+        "Button layout", "B is the Nintendo layout: X and Y swap too",
         value = buttonLayoutNames[if (a.look.confirmRight) 1 else 0], opens = true, first = true,
     ) {
         a.dialog = Dlg.Pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) {

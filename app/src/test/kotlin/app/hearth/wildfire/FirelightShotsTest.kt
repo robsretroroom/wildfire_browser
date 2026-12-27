@@ -774,7 +774,7 @@ class FirelightShotsTest {
         try { test() } finally { HearthTheme.status = real }
     }
     /** Hearth sets the look: the rows and the heading of the accent colours have the lock. */
-    @Test @Config(qualifiers = G2) fun realSetLookHearth() = lookOfHearth { realScreen("real_set_look_hearth", focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
+    @Test @Config(qualifiers = G2) fun realSetLookHearth() = lookOfHearth { realScreen("real_set_look_hearth", focus = { focusOn("AMOLED") }) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = PHONE) fun realSetLookHearthPhone() = lookOfHearth { realScreen("real_set_look_hearth_phone", phone = true) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
     /** An update that is there, and while it is downloaded. */
