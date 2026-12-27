@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-rc3
+
+The third test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Flare, a twelfth accent colour: a glowing red-orange. With it everything else is grey, off-white in Light and black in AMOLED, instead of warm brown.
+- A download whose size isn't known no longer looks finished while animations are off: its bar stays empty.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/58b6d5c
+
 ## 0.3.0-rc2
 
 The second test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
