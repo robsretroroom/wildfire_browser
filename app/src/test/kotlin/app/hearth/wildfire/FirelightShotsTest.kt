@@ -67,6 +67,9 @@ private val G2_ROOM = 240.dp
 /** The accent of the real pictures: the same one Hearth's are drawn with, so the two apps can be compared. */
 private val ORANGE = accentNames.indexOf("Orange")
 
+/** The one accent with grey surfaces (Firelight kit 30). */
+private val FLARE = accentNames.indexOf("Flare")
+
 /** Draws Wildfire's Firelight screens with the canvas's sample data at 1280 by 720, to compare with the canvas. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -280,9 +283,9 @@ class FirelightShotsTest {
      * [mode] is the theme; [phone] an upright phone used by touch (the test needs @Config(qualifiers = PHONE) too).
      * [focus] gives an item the real focus before the picture is taken.
      */
-    private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, square: Boolean = false, focus: () -> Unit = {}, content: @Composable () -> Unit) {
+    private fun realScreen(name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, square: Boolean = false, accent: Int = ORANGE, focus: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
-            val look = Look(palette(mode, ORANGE), false)
+            val look = Look(palette(mode, accent), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
                 LocalCompact provides (phone || square), LocalController provides !phone,
@@ -1138,6 +1141,41 @@ class FirelightShotsTest {
         // the top of the page always has them
         org.junit.Assert.assertEquals(false, s.scrolled(0, 3000))
     }
+
+    // The main screens with Flare, in Dark, Light and AMOLED: only the accent is colourful, nothing brown is left.
+    private fun flare(screen: String, mode: ThemeMode, focus: () -> Unit = {}, content: @Composable () -> Unit) =
+        realScreen("real_flare_${screen}_${mode.name.lowercase()}", mode, accent = FLARE, focus = focus, content = content)
+    @Composable
+    private fun FlareLook(theme: Int) = AppSettings(SettingsPages.LOOK) { it.accent = FLARE; it.themeIndex = theme }
+    @Test @Config(qualifiers = G2) fun flareBrowseDark() = flare("browse", ThemeMode.DARK) { Browsing() }
+    @Test @Config(qualifiers = G2) fun flareBrowseLight() = flare("browse", ThemeMode.LIGHT) { Browsing() }
+    @Test @Config(qualifiers = G2) fun flareBrowseAmoled() = flare("browse", ThemeMode.AMOLED) { Browsing() }
+    @Test @Config(qualifiers = G2) fun flareNewtabDark() = flare("newtab", ThemeMode.DARK, focus = { focusOn("Wikipedia") }) { NewTab() }
+    @Test @Config(qualifiers = G2) fun flareNewtabLight() = flare("newtab", ThemeMode.LIGHT, focus = { focusOn("Wikipedia") }) { NewTab() }
+    @Test @Config(qualifiers = G2) fun flareNewtabAmoled() = flare("newtab", ThemeMode.AMOLED, focus = { focusOn("Wikipedia") }) { NewTab() }
+    @Test @Config(qualifiers = G2) fun flareTabsDark() = flare("tabs", ThemeMode.DARK, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test @Config(qualifiers = G2) fun flareTabsLight() = flare("tabs", ThemeMode.LIGHT, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test @Config(qualifiers = G2) fun flareTabsAmoled() = flare("tabs", ThemeMode.AMOLED, focus = { focusOn("Super Metroid – Wikipedia") }) { Tabs() }
+    @Test @Config(qualifiers = G2) fun flareDownloadsDark() = flare("downloads", ThemeMode.DARK) { DownloadWindow() }
+    @Test @Config(qualifiers = G2) fun flareDownloadsLight() = flare("downloads", ThemeMode.LIGHT) { DownloadWindow() }
+    @Test @Config(qualifiers = G2) fun flareDownloadsAmoled() = flare("downloads", ThemeMode.AMOLED) { DownloadWindow() }
+    @Test @Config(qualifiers = G2) fun flareQamDark() = flare("qam", ThemeMode.DARK, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun flareQamLight() = flare("qam", ThemeMode.LIGHT, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun flareQamAmoled() = flare("qam", ThemeMode.AMOLED, focus = { focusOn("Brightness") }) { MenuQuick() }
+    @Test @Config(qualifiers = G2) fun flareDialogDark() = flare("dialog", ThemeMode.DARK) { Question() }
+    @Test @Config(qualifiers = G2) fun flareDialogLight() = flare("dialog", ThemeMode.LIGHT) { Question() }
+    @Test @Config(qualifiers = G2) fun flareDialogAmoled() = flare("dialog", ThemeMode.AMOLED) { Question() }
+    @Test @Config(qualifiers = G2) fun flareSettingsDark() = flare("settings", ThemeMode.DARK, focus = { focusOn("Privacy") }) { AppSettings(null) }
+    @Test @Config(qualifiers = G2) fun flareSettingsLight() = flare("settings", ThemeMode.LIGHT, focus = { focusOn("Privacy") }) { AppSettings(null) }
+    @Test @Config(qualifiers = G2) fun flareSettingsAmoled() = flare("settings", ThemeMode.AMOLED, focus = { focusOn("Privacy") }) { AppSettings(null) }
+    @Test @Config(qualifiers = G2) fun flareLookDark() = flare("look", ThemeMode.DARK) { FlareLook(1) }
+    @Test @Config(qualifiers = G2) fun flareLookLight() = flare("look", ThemeMode.LIGHT) { FlareLook(0) }
+    @Test @Config(qualifiers = G2) fun flareLookAmoled() = flare("look", ThemeMode.AMOLED) { FlareLook(2) }
+    @Test @Config(qualifiers = G2) fun flareSetupDark() = flare("setup", ThemeMode.DARK) { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun flareSetupLight() = flare("setup", ThemeMode.LIGHT) { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun flareSetupAmoled() = flare("setup", ThemeMode.AMOLED) { AppSetup(3) }
+    /** Twelve accents on a narrow upright screen, the last one chosen. */
+    @Test @Config(qualifiers = PHONE) fun flareLookPhone() = realScreen("real_flare_look_phone", phone = true, accent = FLARE) { FlareLook(1) }
 
     // Every moved screen once in AMOLED, and once on a 4:3 handheld.
     @Test @Config(qualifiers = G2) fun realBrowseAmoled() = realScreen("real_browse_amoled", ThemeMode.AMOLED) { Browsing() }
