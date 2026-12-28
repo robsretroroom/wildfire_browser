@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-rc6
+
+The sixth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Settings has Notification access and Get Ember
+- The button's letter can be set with Hearth too
+- The setup fits better on small screens
+- "Letter on the button" is locked only when Hearth knows the letter. If it doesn't, the setup asks for it, and "Use Hearth's button layout" stays on after the answer.
+- "Match Hearth" says in Settings what it takes over: theme, accent colour and sound volume.
+- Setup: "Confirm button" shows "Start", the line under "Search suggestions" is shorter, and on a 4:3 screen all accent colours are in view.
+- The moving light of a loading line stays inside the line.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d288ad8
+
 ## 0.3.0-rc5
 
 The fifth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

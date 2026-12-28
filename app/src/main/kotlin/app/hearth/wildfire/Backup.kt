@@ -23,7 +23,7 @@ object Backup {
     const val FOLDER = "Documents/Hearth/Wildfire"
 
     /** Settings that belong to this install, not to a backup. */
-    private val skip = setOf(
+    internal val skip = setOf(
         "openTabs", "currentTab", "downloads", "downloadsOnCard", "hearthLook", "hearthConfirm", "hearthLetter", "hearthVolume", "addonChecked", "updateChecked", "updateFound", "updateTold", "setupStep", "bookmarks", "emptyFolders",
     )
 

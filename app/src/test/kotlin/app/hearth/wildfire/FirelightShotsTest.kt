@@ -795,6 +795,12 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetControlsHearth() = lookOfHearth {
         realScreen("real_set_controls_hearth", focus = { focusOn("Learn the confirm button") }) { AppSettings(SettingsPages.CONTROLS) { it.hearthLayout = true; it.hearthConfirm = "right"; it.hearthLetter = "A" } }
     }
+    /** Hearth sets the button but sends no letter: only that row can be changed. */
+    @Test @Config(qualifiers = G2) fun realSetLetterHearth() = lookOfHearth {
+        realScreen("real_set_letter_hearth", focus = { focusOn("Letter on the button") }) { AppSettings(SettingsPages.CONTROLS) { it.hearthLayout = true; it.hearthConfirm = "bottom" } }
+    }
+    @Test @Config(qualifiers = G2) fun realSetEmber() = realScreen("real_set_ember", focus = { focusOn("Get Ember") }) { AppSettings(SettingsPages.CONTROLS) }
+    @Test @Config(qualifiers = G2) fun realSetNotifications() = realScreen("real_set_notifications", focus = { focusOn("Notification access") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realLearn() = realScreen("real_learn") { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } }
     @Test @Config(qualifiers = G2) fun realLetter() = realScreen("real_letter") {
         Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}) {} }
@@ -825,6 +831,58 @@ class FirelightShotsTest {
         p.hearthLetter = "B"; p.ownButtons()
         org.junit.Assert.assertTrue(p.confirmRight && !p.hearthLayout)
         org.junit.Assert.assertEquals("B confirms", resolveLook(p).letters.value)
+    }
+
+    /** Hearth sets the button and has no letter for it: the answer given here counts, and Hearth's layout stays on. */
+    @Test fun letterKeepsHearthsLayout() {
+        val p = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
+        p.hearthLayout = true; p.hearthConfirm = "right"
+        p.letterIs("A")
+        org.junit.Assert.assertTrue(p.hearthLayout)
+        org.junit.Assert.assertFalse("Wildfire's own button stays as it was", p.confirmRight)
+        org.junit.Assert.assertEquals("A confirms", resolveLook(p).letters.value)
+        p.letterIs("B")
+        org.junit.Assert.assertEquals("B confirms", resolveLook(p).letters.value)
+        // the letter Hearth sends later counts again
+        p.hearthLetter = "A"
+        org.junit.Assert.assertEquals("A confirms", resolveLook(p).letters.value)
+        org.junit.Assert.assertTrue(p.hearthLayout)
+    }
+
+    /**
+     * Every setting is in the backup or on its skip list, and comes back from it. Each one Wildfire has is set here through its own
+     * property, so a new one of a kind the backup does not know (a Long, a set) fails, instead of being lost without a word.
+     */
+    @Test fun backupHoldsEverySetting() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = app.getSharedPreferences("wildfire", android.content.Context.MODE_PRIVATE)
+        val p = Prefs(app)
+        var set = 0
+        for (m in Prefs::class.java.methods.filter { it.name.startsWith("set") && it.parameterCount == 1 }) {
+            val v: Any = when (val t = m.parameterTypes[0]) {
+                java.lang.Boolean.TYPE -> !(Prefs::class.java.methods.first { it.name == "get" + m.name.drop(3) }.invoke(p) as Boolean)
+                java.lang.Integer.TYPE -> 1
+                java.lang.Long.TYPE -> 1L
+                java.lang.Float.TYPE -> 1f
+                String::class.java -> "x"
+                Set::class.java -> setOf("x")
+                List::class.java -> listOf(Bookmark("x", "https://example.org/", "Folder"))
+                ThemeMode::class.java -> continue // another way to set "theme"
+                else -> throw AssertionError("${m.name} takes a $t: say here how to set it, and check that the backup holds it")
+            }
+            m.invoke(p, v); set++
+        }
+        val all = store.all.toMap()
+        org.junit.Assert.assertEquals("a setting with no key of its own", set, all.size)
+        val text = Backup.json(app, p)
+        val saved = org.json.JSONObject(text).getJSONObject("settings").keys().asSequence().toSet()
+        org.junit.Assert.assertEquals("neither in the backup nor on the skip list", emptySet<String>(), all.keys - saved - Backup.skip)
+        org.junit.Assert.assertEquals("on the skip list, but no setting", emptySet<String>(), Backup.skip - all.keys)
+        // and back, into a Wildfire that is new
+        store.edit().clear().commit()
+        Backup.restore(app, Prefs(app), text)
+        for (k in saved) org.junit.Assert.assertEquals(k, all[k], store.all[k])
+        org.junit.Assert.assertTrue(Prefs(app).bookmarks.any { it.folder == "Folder" })
     }
 
     /** What Hearth's provider says, with and without the column of the letter. */
@@ -1008,7 +1066,8 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SQUARE) fun realSetupLookSquare() = realScreen("real_setup_look_43", square = true) { AppSetup(3) }
     /** With Hearth on the device: its two switches, and the confirm button only while Hearth does not set it. */
     @Test @Config(qualifiers = G2) fun realSetupHearth() = lookOfHearth { realScreen("real_setup_hearth") { AppSetup(0) } }
-    @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom" } } }
+    @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom"; it.hearthLetter = "A" } } }
+    @Test @Config(qualifiers = G2) fun realSetupHearthLetter() = lookOfHearth { realScreen("real_setup_hearth_letter") { AppSetup(0) { it.hearthLayout = true; it.hearthConfirm = "bottom" } } }
     @Test @Config(qualifiers = G2) fun realSetupExtras() = realScreen("real_setup_extras") { AppSetup(2) }
     @Test @Config(qualifiers = G2) fun realSetupDone() = realScreen("real_setup_done") { AppSetup(4) }
     @Test fun realSetupLight() = realScreen("real_setup_light", ThemeMode.LIGHT) { AppSetup(2) { it.themeIndex = 0 } }
