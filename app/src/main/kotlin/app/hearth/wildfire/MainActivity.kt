@@ -732,7 +732,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     private fun afterSplash() {
-        if (emberAfterSetup) { emberAfterSetup = false; browser.open("https://github.com/robsretroroom/ember_keyboard/releases", private = false) }
+        if (emberAfterSetup) { emberAfterSetup = false; browser.open(EMBER_PAGE, private = false) }
         if (!prefs.tourDone) touring = true
     }
 

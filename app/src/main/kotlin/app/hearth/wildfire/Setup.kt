@@ -129,8 +129,10 @@ private fun hearthButtons(s: Prefs) = s.hearthLayout && HearthTheme.status == He
 @Composable
 private fun canLearn() = LocalController.current || !LocalCompact.current
 
+const val EMBER_PAGE = "https://github.com/robsretroroom/ember_keyboard/releases"
+
 /** Ember, the controller keyboard, or another keyboard of the family, is installed. */
-private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").any {
+fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").any {
     runCatching { packageManager.getPackageInfo(it, 0) }.isSuccess
 }
 

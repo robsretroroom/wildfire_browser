@@ -354,7 +354,7 @@ private fun HearthPage(a: MainActivity) {
     }
     Group("From Hearth")
     Setting(
-        "Match Hearth", without ?: "Hearth's theme and accent", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth,
+        "Match Hearth", without ?: "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth,
         ember = s.matchHearth && found, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(
@@ -433,6 +433,7 @@ private fun ControlsPage(a: MainActivity) {
         "Letter on the button", "The one printed on the button that confirms", if (hearthSays) by else "The letter printed on the button that confirms. The hints show it.",
         if (known) a.look.confirmLetter else "Not set", opens = !hearthSays, locked = if (hearthSays) lock else null, hearth = true,
     ) { a.askLetter() }
+    val ember = a.hasEmber()
     Group("Pointer")
     Setting("D-pad cursor", "Hold L1 or R1", "Hold L1 or R1 and the D-pad moves the cursor. Auto turns it on without sticks.", cursorModeNames[s.cursorMode.coerceIn(0, 2)], opens = true) {
         a.pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }
@@ -440,8 +441,12 @@ private fun ControlsPage(a: MainActivity) {
     Setting("Cursor speed", "Left stick", "Left stick. How far you tilt it sets the pace.", speedNames[s.cursorSpeed.coerceIn(0, 2)], opens = true) {
         a.pick("Cursor speed", speedNames, s.cursorSpeed) { s.cursorSpeed = it }
     }
-    Setting("Scroll speed", "Right stick", "Right stick. How far you tilt it sets the pace.", speedNames[s.scrollSpeed.coerceIn(0, 2)], opens = true, last = true) {
+    Setting("Scroll speed", "Right stick", "Right stick. How far you tilt it sets the pace.", speedNames[s.scrollSpeed.coerceIn(0, 2)], opens = true, last = ember) {
         a.pick("Scroll speed", speedNames, s.scrollSpeed) { s.scrollSpeed = it }
+    }
+    if (!ember) {
+        Group("Keyboard")
+        Setting("Get Ember", "The controller keyboard in the same design", "Opens the page of Ember, a keyboard for controllers in the same design. The row goes once Ember is installed.", opens = true, last = true) { a.openUrlInNewTab(EMBER_PAGE) }
     }
 }
 
@@ -465,6 +470,11 @@ private fun SystemPage(a: MainActivity, version: String) {
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
+    Group("Android")
+    Setting(
+        "Notification access", "Your notifications in the quick menu", "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
+        if (Notifs.hasAccess(a)) "On" else "Off", opens = true,
+    ) { a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     Group("Help")
     Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
