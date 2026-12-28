@@ -426,10 +426,12 @@ private fun ControlsPage(a: MainActivity) {
         "Start".takeIf { !fromHearth }, opens = !fromHearth, locked = lock, hearth = true,
     ) { a.dialog = Dlg.LearnConfirm }
     // what is printed on the button only the player can see: until somebody said so, there is no answer to show
-    val known = s.letterPrint.isNotEmpty() || (fromHearth && s.hearthLetter.isNotEmpty())
+    // Hearth's player may not have said it either: then it is asked here, also while Hearth sets the button
+    val hearthSays = fromHearth && s.hearthLetter.isNotEmpty()
+    val known = s.letterPrint.isNotEmpty() || hearthSays
     Setting(
-        "Letter on the button", "The one printed on the button that confirms", if (fromHearth) by else "The letter printed on the button that confirms. The hints show it.",
-        if (known) a.look.confirmLetter else "Not set", opens = !fromHearth, locked = lock, hearth = true,
+        "Letter on the button", "The one printed on the button that confirms", if (hearthSays) by else "The letter printed on the button that confirms. The hints show it.",
+        if (known) a.look.confirmLetter else "Not set", opens = !hearthSays, locked = if (hearthSays) lock else null, hearth = true,
     ) { a.askLetter() }
     Group("Pointer")
     Setting("D-pad cursor", "Hold L1 or R1", "Hold L1 or R1 and the D-pad moves the cursor. Auto turns it on without sticks.", cursorModeNames[s.cursorMode.coerceIn(0, 2)], opens = true) {

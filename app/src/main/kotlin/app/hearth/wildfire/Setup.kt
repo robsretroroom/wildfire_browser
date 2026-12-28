@@ -247,17 +247,22 @@ private fun Welcome(a: MainActivity) {
     val s = a.prefs
     val hearth = HearthTheme.installed
     val learn = canLearn() && !hearthButtons(s)
+    // Hearth sets the button but does not know its letter: only that is asked
+    val letter = canLearn() && hearthButtons(s) && s.hearthLetter.isEmpty()
     if (hearth) {
         val old = HearthTheme.status != HearthTheme.Status.FOUND
         Setting("Match Hearth", if (old) "Needs Hearth 0.2.0 or newer" else "Theme, accent colour and sound volume", on = s.matchHearth, first = true) {
             s.matchHearth = !s.matchHearth; a.updateLook()
         }
-        Setting("Use Hearth's button layout", "The same button confirms in both apps", on = s.hearthLayout, last = !learn) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
+        Setting("Use Hearth's button layout", "The same button confirms in both apps", on = s.hearthLayout, last = !learn && !letter) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
     }
     if (learn) Setting(
-        "Confirm button", "Press here, then press the button you use to confirm", value = if (s.letterPrint.isEmpty()) "Set" else a.look.letters.value, opens = true,
+        "Confirm button", "Press here, then press the button you use to confirm", value = if (s.letterPrint.isEmpty()) "Start" else a.look.letters.value, opens = true,
         first = !hearth, last = true,
     ) { a.dialog = Dlg.LearnConfirm }
+    if (letter) Setting(
+        "Letter on the button", "The one printed on the button that confirms", value = if (s.letterPrint.isEmpty()) "Not set" else a.look.confirmLetter, opens = true, last = true,
+    ) { a.askLetter() }
 }
 
 @Composable

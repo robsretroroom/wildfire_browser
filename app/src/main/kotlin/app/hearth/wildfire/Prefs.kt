@@ -263,5 +263,11 @@ fun Prefs.ownButtons() {
 /** "Button layout": from now on the button with [letter] printed on it confirms. */
 fun Prefs.confirmWith(letter: String) { ownButtons(); confirmRight = FireLetters(swapped = letterPrint == "swapped").printed(letter) == "B" }
 
-/** The answer to "Which letter is on that button?", about the button that confirms. */
-fun Prefs.letterIs(letter: String) { ownButtons(); letterPrint = if (FireLetters.from(confirmRight, letter).swapped) "swapped" else "same" }
+/**
+ * The answer to "Which letter is on that button?", about the button that confirms. Hearth's layout stays on: it says which button,
+ * and this what is printed on it. Asked only when Hearth sends no letter, so one it sent before it was removed is forgotten.
+ */
+fun Prefs.letterIs(letter: String) {
+    letterPrint = if (FireLetters.from(resolveLook(this).confirmRight, letter).swapped) "swapped" else "same"
+    if (hearthLayout) hearthLetter = ""
+}
