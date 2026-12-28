@@ -84,7 +84,7 @@ import kotlin.math.roundToInt
 
 /** The tabs of the quick menu, as in Hearth: the page, quick settings and notifications. */
 enum class QamTab(val label: String, val icon: List<String>) {
-    PAGE("Page", Icons.page), QUICK("Quick settings", Icons.quick), NOTIFICATIONS("Notifications", Icons.bell)
+    PAGE("This page", Icons.page), QUICK("Quick settings", Icons.quick), NOTIFICATIONS("Notifications", Icons.bell)
 }
 
 /**
@@ -103,9 +103,12 @@ fun QuickMenu(a: MainActivity) {
     a.qamRail = { rail[a.qamTab]?.tryFocus() }
     // as in Hearth's quick menu: pulls the controller in, keeps it inside, and takes it back when a row it was on disappears
     val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.MENU && a.qamSlide.fullyOpen }
-    val (title, sub) = qamHeader(a)
+    val battery = rememberBatteryLine()
+    val (title, sub) = qamHeader(a, battery)
+    // L1 and R1 switch the tabs, except while a slider is being changed
+    val hints = a.dialogHints ?: ((if (a.sliderCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + a.qamHints)
     QuickPanel(
-        a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), a.dialogHints ?: a.qamHints, rail, trap,
+        a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), hints, rail, trap,
         onTab = { Sounds.tab(); a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
         onLetGo = { open -> if (open) a.overlay = Overlay.MENU else if (a.overlay == Overlay.MENU) a.close() },
     ) {
@@ -172,17 +175,39 @@ fun QuickPanel(
     }
 }
 
-private fun qamHeader(a: MainActivity): Pair<String, String> {
+private fun qamHeader(a: MainActivity, battery: String): Pair<String, String> {
     val t = a.browser.tab
     return when (a.qamTab) {
-        QamTab.PAGE -> "Page" to if (t == null || t.isStart) "Start page" else listOf(host(t.url), "${t.blocked} blocked").joinToString(" · ")
-        QamTab.QUICK -> "Quick settings" to "Opened from Wildfire"
+        QamTab.PAGE -> a.qamTab.label to if (t == null || t.isStart) "Start page" else listOf(host(t.url), "${t.blocked} blocked").joinToString(" · ")
+        QamTab.QUICK -> "Quick settings" to battery
         QamTab.NOTIFICATIONS -> "Notifications" to when {
             !Notifs.connected -> "Needs notification access"
             Notifs.items.isEmpty() -> "Nothing new"
             else -> "${Notifs.items.size} waiting"
         }
     }
+}
+
+/** "On battery" or "Charging, full in 40 min", looked at every 10 seconds. */
+@Composable
+private fun rememberBatteryLine(): String {
+    val ctx = LocalContext.current
+    var line by remember { mutableStateOf(batteryLine(ctx)) }
+    LaunchedEffect(Unit) { while (true) { delay(10_000); line = batteryLine(ctx) } }
+    return line
+}
+
+private fun batteryLine(ctx: Context): String {
+    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    val charging = bm?.isCharging == true
+    return batteryLine(charging, if (charging) bm?.computeChargeTimeRemaining() ?: -1L else -1L)
+}
+
+/** [left]: how long until it is full, in milliseconds, or less than 1 when Android does not know. */
+fun batteryLine(charging: Boolean, left: Long): String = when {
+    !charging -> "On battery"
+    left > 0 -> "Charging, full in ${(left / 60000).coerceAtLeast(1)} min"
+    else -> "Charging"
 }
 
 /** The hints of the row that has the focus. X does something only in the notifications: elsewhere nothing is left for it to act on. */
@@ -225,25 +250,24 @@ fun QRow(
     }
 }
 
-// ---- Page ----
+// ---- This page ----
 
 @Composable
 private fun PageTab(a: MainActivity, first: FocusRequester) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val t = a.browser.tab
     val page = t != null && !t.isStart
-    QRow("Wildfire settings", icon = Icons.settings, chevron = true, focusRequester = first) { a.leaveMenu(); a.openSettings() }
-    t?.app?.let { (name, intent) ->
-        QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.leaveMenu(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it", ok = false) } }
-    }
     if (page) {
         val tab = t!!
-        if (tab.canBack) QRow("Back", icon = Icons.back) { tab.session.goBack(); a.close() }
-        if (tab.canForward) QRow("Forward", icon = Icons.forward) { tab.session.goForward(); a.close() }
-        if (tab.loading) QRow("Stop loading", icon = Icons.close) { tab.session.stop(); a.close() }
-        else QRow("Reload", icon = Icons.reload) { tab.session.reload(); a.close() }
         val saved = a.prefs.bookmarks.any { it.url == tab.url }
-        QRow(if (saved) "Remove from bookmarks" else "Save to bookmarks", icon = Icons.bookmark) { a.toggleBookmark() }
+        PageTiles(
+            tab.loading, saved, tab.canBack, tab.canForward, first,
+            onReload = { if (tab.loading) tab.session.stop() else tab.session.reload(); a.close() }, onBookmark = { a.toggleBookmark() },
+            onBack = { tab.session.goBack(); a.close() }, onForward = { tab.session.goForward(); a.close() },
+        )
+        tab.app?.let { (name, intent) ->
+            QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.leaveMenu(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it", ok = false) } }
+        }
         QRow("Find in page", if (!a.touched) "Or hold ${LocalLook.current.xLetter} on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
         ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
@@ -261,14 +285,59 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         QRow("Share", icon = Icons.share) { a.share() }
         QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
     }
-    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) { a.newTab(true) }
-    QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { a.leaveMenu(); a.dialog = Dlg.Bookmarks }
-    QRow("History", icon = Icons.history, chevron = true) { a.leaveMenu(); a.dialog = Dlg.History }
     val running = Downloads.items.count { it.state == DState.RUNNING }
-    QRow("Downloads", if (running > 0) "$running running" else null, icon = Icons.download, chevron = true) { a.leaveMenu(); a.dialog = Dlg.Downloads }
-    QRow("Text size", "Of every page", "${a.prefs.textSize}%", Icons.text) {
-        a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(a.prefs.textSize)) { i -> a.setTextSize(textSizes[i]) }
+    // on the start page there is nothing but this group, so the focus starts on it
+    WildfireRows(running, a.prefs.textSize, if (page) null else first) { row ->
+        when (row) {
+            WildfireRow.PRIVATE -> a.newTab(true)
+            WildfireRow.BOOKMARKS -> { a.leaveMenu(); a.dialog = Dlg.Bookmarks }
+            WildfireRow.HISTORY -> { a.leaveMenu(); a.dialog = Dlg.History }
+            WildfireRow.DOWNLOADS -> { a.leaveMenu(); a.dialog = Dlg.Downloads }
+            WildfireRow.TEXT -> a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(a.prefs.textSize)) { i -> a.setTextSize(textSizes[i]) }
+            WildfireRow.SETTINGS -> { a.leaveMenu(); a.openSettings() }
+        }
     }
+}
+
+/** What is used most: Reload (or Stop loading), Bookmark with its state, Back and Forward. One that can do nothing is greyed. */
+@Composable
+fun PageTiles(
+    loading: Boolean, saved: Boolean, back: Boolean, forward: Boolean, first: FocusRequester?,
+    onReload: () -> Unit, onBookmark: () -> Unit, onBack: () -> Unit, onForward: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActTile(if (loading) Icons.close else Icons.reload, if (loading) "Stop loading" else "Reload", true, Modifier.weight(1f), first, onReload)
+        Tile(Icons.bookmark, "Bookmark", if (saved) "Saved" else "Not saved", saved, Modifier.weight(1f), onBookmark)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActTile(Icons.back, "Back", back, Modifier.weight(1f), null, onBack)
+        ActTile(Icons.forward, "Forward", forward, Modifier.weight(1f), null, onForward)
+    }
+}
+
+/** A tile that does something and has no state: the kit's row, as high as [Tile]. Greyed it can have the focus, but A does nothing. */
+@Composable
+private fun ActTile(icon: List<String>, title: String, enabled: Boolean, modifier: Modifier, focusRequester: FocusRequester?, onClick: () -> Unit) {
+    FocusBox(
+        onClick, modifier.then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }), focusRequester = focusRequester, enabled = enabled, plain = true,
+        onFocus = { if (enabled) menuHints("A" to "Select", "B" to "Back") else menuHints("B" to "Back") },
+    ) {
+        FireQuickRow(title, LocalFire.current, LocalItemFocused.current, Modifier.height(74.dp), icon = icon, animate = LocalAnim.current, trailing = {})
+    }
+}
+
+enum class WildfireRow { PRIVATE, BOOKMARKS, HISTORY, DOWNLOADS, TEXT, SETTINGS }
+
+/** The group for all of Wildfire, not only this page; the way into its settings last. */
+@Composable
+fun WildfireRows(running: Int, textSize: Int, first: FocusRequester?, onRow: (WildfireRow) -> Unit) {
+    BasicText("WILDFIRE", Modifier.padding(start = 4.dp, top = 6.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
+    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask, focusRequester = first) { onRow(WildfireRow.PRIVATE) }
+    QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { onRow(WildfireRow.BOOKMARKS) }
+    QRow("History", icon = Icons.history, chevron = true) { onRow(WildfireRow.HISTORY) }
+    QRow("Downloads", if (running > 0) "$running running" else null, icon = Icons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
+    QRow("Text size", "Of every page", "$textSize%", Icons.text) { onRow(WildfireRow.TEXT) }
+    QRow("Wildfire settings", icon = Icons.settings, chevron = true) { onRow(WildfireRow.SETTINGS) }
 }
 
 /** The page's zoom: − and + beside the level, as L2 and R2 do on the controller. A greyed button does nothing, so it has no hint. */
@@ -330,7 +399,7 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
             }
         }
         val locked = a.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        Tile(Icons.rotate, "Rotation", if (locked) "Locked" else "Auto", locked, Modifier.weight(1f)) {
+        Tile(Icons.rotate, "Rotation lock", if (locked) "On" else "Off", locked, Modifier.weight(1f)) {
             a.requestedOrientation = if (locked) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_LOCKED
             tick++
         }
@@ -347,15 +416,6 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
             if (a.keepAwake) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    val level = batteryLevel(ctx)
-    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-    val charging = bm?.isCharging == true
-    val left = if (charging) bm?.computeChargeTimeRemaining() ?: -1L else -1L
-    BatteryCard(level, when {
-        !charging -> "On battery"
-        left > 0 -> "Charging · full in ${(left / 60000).coerceAtLeast(1)} min"
-        else -> "Charging"
-    })
     QRow("Android settings", icon = Icons.phone, chevron = true) { a.startSafe(Intent(Settings.ACTION_SETTINGS)) }
 }
 
@@ -440,20 +500,6 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
     }
 }
 
-/** How full the battery is; only to read. */
-@Composable
-fun BatteryCard(level: Int, text: String) {
-    val fire = LocalFire.current
-    Row(
-        Modifier.fillMaxWidth().fireGlass(fire, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FireIcon(Icons.battery, fire.text, size = 20.dp)
-        if (level >= 0) BasicText("$level%", style = fireText(18.sp, fire.text, FontWeight.SemiBold))
-        BasicText(text, Modifier.weight(1f), style = fireText(FireType.SMALL, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 // ---- Notifications ----
 
 @Composable
@@ -501,6 +547,11 @@ private fun appIcon(pkg: String): ImageBitmap? {
     }
 }
 
+/** "now" in the first minute, then "5 minutes ago", in the phone's language. */
+fun ago(whenMs: Long, now: Long = System.currentTimeMillis()): String =
+    if (now - whenMs < 60_000L) "now"
+    else android.text.format.DateUtils.getRelativeTimeSpanString(whenMs, now, android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
+
 /** A notification and the round X beside it. A opens it, X or a swipe dismisses it. */
 @Composable
 fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: () -> Unit) {
@@ -532,7 +583,7 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
                     Column(Modifier.weight(1f)) {
                         Row {
                             BasicText(n.app, Modifier.weight(1f), style = fireText(FireType.CAPS, p.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(android.text.format.DateUtils.getRelativeTimeSpanString(n.whenMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(), style = fireText(FireType.CAPS, p.sub), maxLines = 1)
+                            BasicText(ago(n.whenMs), style = fireText(FireType.CAPS, p.sub), maxLines = 1)
                         }
                         BasicText(if (n.hidden) "Contents hidden" else n.title, style = fireText(14.sp, p.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!n.hidden && n.text.isNotBlank()) BasicText(n.text, style = fireText(FireType.SMALL, p.sub), maxLines = 2, overflow = TextOverflow.Ellipsis)

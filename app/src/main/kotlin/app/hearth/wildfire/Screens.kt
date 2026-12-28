@@ -599,7 +599,7 @@ fun StartPageView(
                 BasicText("Bookmarks".uppercase(), Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp), style = fireCaps(fire.sub))
                 if (bookmarks.isEmpty()) {
                     BasicText(
-                        "Save a page in the quick menu: Save to bookmarks. It shows up here.",
+                        "Save a page with Bookmark in the quick menu. It shows up here.",
                         Modifier.padding(start = 6.dp, top = 6.dp), style = fireText(FireType.BODY, fire.sub),
                     )
                     Box(Modifier.size(1.dp).focusRequester(first).stop())

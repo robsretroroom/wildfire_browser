@@ -1,6 +1,5 @@
 package app.hearth.wildfire
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -264,7 +263,7 @@ fun BookmarksView(
     ListWindow(
         folder ?: "Bookmarks", bar, trap, spot, entries.size,
         empty = if (folder != null) "Nothing in this folder yet. Hold ${LocalLook.current.confirmLetter} on a bookmark, or touch and hold it, to move it here."
-        else "No bookmarks yet. Save a page in the quick menu: Save to bookmarks.",
+        else "No bookmarks yet. Save a page with Bookmark in the quick menu.",
         onClose = onClose,
         top = { first ->
             if (folder != null) {
@@ -389,7 +388,7 @@ fun DownloadsDialog(a: MainActivity, bar: Dp) {
 @Composable
 fun HistoryDialog(a: MainActivity, bar: Dp) {
     HistoryView(
-        History.items, { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }, bar, rememberTrap(a.dialog),
+        History.items, { ago(it) }, bar, rememberTrap(a.dialog),
         onOpen = { a.openUrl(it.url) }, onRemove = { History.remove(it) },
         onClear = {
             a.dialog = Dlg.Confirm("Clear history?", "Every visited page is removed from this list.", "Clear", danger = true, onNo = { a.dialog = Dlg.History }) {

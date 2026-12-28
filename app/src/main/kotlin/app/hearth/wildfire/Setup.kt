@@ -164,7 +164,8 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     fun go(to: SetupStep) { a.prefs.setupStep = to.ordinal; a.settingsVersion++ }
     a.setupBack = { if (i > 0) { Sounds.back(); go(steps[i - 1]) } }
     val rows = remember(step) { SettingRows(FocusRequester(), ScrollState(0)) }
-    LaunchedEffect(step) { rows.first.startHere() }
+    // Hearth may answer a moment after the first step is there: its rows come first then
+    LaunchedEffect(step, HearthTheme.installed) { rows.first.startHere() }
     // a phone without Hearth has nothing to set on the first step
     val bare = step == SetupStep.WELCOME && !HearthTheme.installed && !canLearn()
     val trap = rememberTrap(hold = true) { a.dialog == null && a.setup }

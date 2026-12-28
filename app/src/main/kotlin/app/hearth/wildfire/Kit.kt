@@ -147,7 +147,6 @@ object Icons {
     val theme = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 3v18")
     val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
     val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
-    val battery = listOf("M8.5 4h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M10 4V2.5h4V4")
     val reload = listOf("M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7")
     val desktop = listOf("M3 4h18v12H3z", "M8 20h8M12 16v4")
     val share = listOf("M12 15V3", "M7 8l5-5 5 5", "M5 13v6h14v-6")
@@ -395,7 +394,7 @@ fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
     return hints.map { (k, v) ->
         val keys = k.split("/")
         val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
-        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(keys[0], press))
+        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(if (k == "L1/R1") "R1" else keys[0], press))
     }
 }
 
