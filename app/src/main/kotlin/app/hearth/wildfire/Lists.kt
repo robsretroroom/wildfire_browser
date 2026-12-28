@@ -263,7 +263,7 @@ fun BookmarksView(
     }
     ListWindow(
         folder ?: "Bookmarks", bar, trap, spot, entries.size,
-        empty = if (folder != null) "Nothing in this folder yet. Hold A on a bookmark, or touch and hold it, to move it here."
+        empty = if (folder != null) "Nothing in this folder yet. Hold ${LocalLook.current.confirmLetter} on a bookmark, or touch and hold it, to move it here."
         else "No bookmarks yet. Save a page in the quick menu: Save to bookmarks.",
         onClose = onClose,
         top = { first ->
@@ -278,7 +278,7 @@ fun BookmarksView(
             }
         },
         foot = if (entries.none { it is Entry.Mark }) null
-        else if (LocalTouched.current) "Touch and hold a bookmark to move it to a folder" else "Hold A on a bookmark to move it to a folder",
+        else if (LocalTouched.current) "Touch and hold a bookmark to move it to a folder" else "Hold ${LocalLook.current.confirmLetter} on a bookmark to move it to a folder",
     ) {
         itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, e ->
             when (e) {

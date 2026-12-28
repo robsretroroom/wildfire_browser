@@ -99,9 +99,10 @@ object HearthTheme {
                 status = if (answer != null) Status.FOUND else Status.MISSING
                 installed = there
                 if (answer != null) {
-                    prefs.hearthLook = answer.first.save()
-                    prefs.hearthConfirm = answer.second
-                    prefs.hearthVolume = answer.third
+                    prefs.hearthLook = answer.look.save()
+                    prefs.hearthConfirm = answer.confirm
+                    prefs.hearthLetter = answer.letter
+                    prefs.hearthVolume = answer.volume
                     observe(app, prefs)
                 } else if (!there) prefs.hearthVolume = -1
                 listeners.toList().forEach { it() }
@@ -126,8 +127,11 @@ object HearthTheme {
         }
     }
 
-    /** Hearth's look, its confirm button and its sound volume (-1: an older Hearth), or null when there is no usable answer. */
-    private fun ask(app: Context, dark: Boolean): Triple<HearthLook, String, Int>? {
+    /** Hearth's look, its confirm button, the letter printed on it ("": nobody answered, or an older Hearth) and its sound volume (-1: an older Hearth). */
+    internal class Answer(val look: HearthLook, val confirm: String, val letter: String, val volume: Int)
+
+    /** What Hearth says, or null when there is no usable answer. */
+    private fun ask(app: Context, dark: Boolean): Answer? {
         val cancel = CancellationSignal()
         val stop = Runnable { cancel.cancel() }
         main.postDelayed(stop, 3000)
@@ -141,7 +145,7 @@ object HearthTheme {
         }
     }
 
-    private fun read(c: Cursor): Triple<HearthLook, String, Int>? {
+    internal fun read(c: Cursor): Answer? {
         fun text(name: String): String? = c.getColumnIndex(name).takeIf { it >= 0 }?.let { c.getString(it) }
         fun color(name: String): Color = readColor(requireNotNull(text(name)))
         if ((text("format")?.toIntOrNull() ?: 0) < 1) return null
@@ -151,7 +155,7 @@ object HearthTheme {
         )
         // the names go into one saved line, which is split at "|"
         val look = HearthLook(pal, text("mode").orEmpty().replace("|", ""), text("accentName").orEmpty().replace("|", ""))
-        return Triple(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1)
+        return Answer(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("confirmLetter").orEmpty().takeIf { it == "A" || it == "B" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1)
     }
 
     private fun isInstalled(app: Context): Boolean = try {

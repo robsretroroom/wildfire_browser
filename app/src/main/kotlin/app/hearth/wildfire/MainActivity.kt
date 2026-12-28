@@ -355,6 +355,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
         runCatching { splashScreen.setSplashScreenTheme(theme) }
     }
 
+    /** Asks what is printed on the button that confirms: only the player can see it. */
+    fun askLetter(then: () -> Unit = {}) {
+        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter)) { prefs.letterIs(letterNames[it]); updateLook(); then() }
+    }
+
     fun updateController() {
         FireController.start(this)
         settingsVersion++
@@ -1091,15 +1096,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     private fun handleKey(ev: KeyEvent): Boolean {
-        // while "Press the confirm button" is open, the next A or B press decides the layout, as in Hearth
+        // while "Press the button you use to confirm" is open, the next A or B press decides it, as in Hearth
         if (dialog is Dlg.LearnConfirm && (ev.keyCode == KeyEvent.KEYCODE_BUTTON_A || ev.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
-                val swapped = ev.keyCode == KeyEvent.KEYCODE_BUTTON_B
-                prefs.confirmRight = swapped
-                prefs.hearthLayout = false
-                dialog = null
+                Sounds.select()
+                prefs.ownButtons()
+                prefs.confirmRight = ev.keyCode == KeyEvent.KEYCODE_BUTTON_B
                 updateLook()
-                toast(if (swapped) "Confirm is now the right button (Nintendo)" else "Confirm is now the bottom button (Xbox)", ok = true)
+                askLetter { toast("Confirm button set", ok = true) }
             }
             return true
         }

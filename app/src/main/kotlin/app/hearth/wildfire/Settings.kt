@@ -415,13 +415,22 @@ private fun ControlsPage(a: MainActivity) {
         layoutNames[s.layoutMode.coerceIn(0, 2)], opens = true, first = true,
     ) { a.pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
     val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
+    val by = "Hearth sets the buttons. Turn off Use Hearth's button layout on the Hearth page to choose them here."
+    val lock = if (fromHearth) "Set in Hearth" else null
     Setting(
-        "Button layout", "Which button confirms",
-        if (fromHearth) "Hearth sets the button layout. Turn off Use Hearth's button layout on the Hearth page to choose it here."
-        else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
-        if (a.look.confirmRight) "B confirms" else "A confirms", opens = !fromHearth, locked = if (fromHearth) "Set in Hearth" else null, hearth = true,
-    ) { a.pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) { s.confirmRight = it == 1 } }
-    Setting("Learn the confirm button", "From a press on the controller", "Press the button that should confirm, and Wildfire sets the layout.", "Start", opens = true) { a.dialog = Dlg.LearnConfirm }
+        "Button layout", "Which button confirms", if (fromHearth) by else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
+        a.look.letters.value, opens = !fromHearth, locked = lock, hearth = true,
+    ) { a.pick("Button layout", buttonLayoutNames, letterNames.indexOf(a.look.confirmLetter)) { s.confirmWith(letterNames[it]) } }
+    Setting(
+        "Learn the confirm button", "From a press on the controller", if (fromHearth) by else "Press here, then press the button you use to confirm.",
+        "Start".takeIf { !fromHearth }, opens = !fromHearth, locked = lock, hearth = true,
+    ) { a.dialog = Dlg.LearnConfirm }
+    // what is printed on the button only the player can see: until somebody said so, there is no answer to show
+    val known = s.letterPrint.isNotEmpty() || (fromHearth && s.hearthLetter.isNotEmpty())
+    Setting(
+        "Letter on the button", "The one printed on the button that confirms", if (fromHearth) by else "The letter printed on the button that confirms. The hints show it.",
+        if (known) a.look.confirmLetter else "Not set", opens = !fromHearth, locked = lock, hearth = true,
+    ) { a.askLetter() }
     Group("Pointer")
     Setting("D-pad cursor", "Hold L1 or R1", "Hold L1 or R1 and the D-pad moves the cursor. Auto turns it on without sticks.", cursorModeNames[s.cursorMode.coerceIn(0, 2)], opens = true) {
         a.pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }

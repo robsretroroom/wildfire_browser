@@ -37,9 +37,9 @@ private class TourStep(val target: String?, val key: String?, val title: String,
 private const val MENU_BOOKMARKS = "The quick menu opens your bookmarks and their folders, and saves the page you are on."
 
 /** The setup already covered the settings: the tour only shows the buttons, five cards. */
-private fun tourSteps(ember: Boolean) = listOf(
+private fun tourSteps(ember: Boolean, look: Look) = listOf(
     TourStep("address", "X", "The address bar",
-        "X opens it from anywhere. Hold X to find something on the page." + if (ember) " For typing with the controller, try Ember, the keyboard in the same design." else "",
+        "${look.xLetter} opens it from anywhere. Hold ${look.xLetter} to find something on the page." + if (ember) " For typing with the controller, try Ember, the keyboard in the same design." else "",
         "Tap it to search or to type an address."),
     TourStep("page", null, "Moving around",
         "The D-pad jumps from link to link, the left stick moves a cursor and the right stick scrolls. Hold L1 or R1 to steer the cursor with the D-pad. L2 and R2 zoom.",
@@ -51,7 +51,7 @@ private fun tourSteps(ember: Boolean) = listOf(
         "Select opens it: this page, quick settings, notifications and Wildfire's settings.",
         "This button opens it: this page, quick settings, notifications and Wildfire's settings."),
     TourStep(null, "Y", "Bookmarks",
-        "Y opens your bookmarks and their folders. Save the page you are on from the quick menu.",
+        "${look.yLetter} opens your bookmarks and their folders. Save the page you are on from the quick menu.",
         "This button opens your bookmarks and their folders. Save the page you are on from the quick menu.", touchTarget = "bookmarks"),
 )
 
@@ -80,7 +80,8 @@ internal fun tourHoles(items: List<Rect>, air: Float, width: Float, height: Floa
 fun TourOverlay(a: MainActivity) {
     var i by remember { mutableIntStateOf(0) }
     val ember = remember { listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").none { runCatching { a.packageManager.getPackageInfo(it, 0) }.isSuccess } }
-    val steps = remember(ember) { tourSteps(ember) }
+    val look = LocalLook.current
+    val steps = remember(ember, look) { tourSteps(ember, look) }
     val step = steps[i]
     a.tourBack = { if (i > 0) { Sounds.back(); i-- } else a.skipTour() }
     // the targets are measured from the window's corner, the overlay may start lower (below the camera)

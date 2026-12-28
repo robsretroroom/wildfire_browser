@@ -3,6 +3,7 @@ package app.hearth.wildfire
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableIntStateOf
+import app.hearth.wildfire.firelight.FireLetters
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -39,8 +40,10 @@ val hintSubs = listOf(null, "Hidden on web pages until you move it", null)
 const val HINTS_CURSOR = 1
 const val HINTS_OFF = 2
 val protectionNames = listOf("Standard", "Strict")
-/** Which button confirms: the bottom one (Xbox layout) or the right one (Nintendo layout, swaps X and Y too). */
+/** The choices of "Button layout": the letter printed on the button that confirms. */
 val buttonLayoutNames = listOf("A confirms", "B confirms")
+/** The choices of "Letter on the button". */
+val letterNames = listOf("A", "B")
 
 /**
  * Wildfire's own settings. Whatever shows one is drawn again as soon as it changes: reading a setting also reads its [Tick], which
@@ -77,6 +80,11 @@ class Prefs(ctx: Context) {
     var hearthLayout by bool("hearthLayout", false)
     /** KEYCODE_BUTTON_B confirms and A goes back, instead of the other way round. */
     var confirmRight by bool("confirmRight", false)
+    /**
+     * Whether the controller's print is what Android reports: "same", "swapped" (A says B and X says Y), or "" while nobody answered
+     * "Which letter is on that button?". It is about the controller, so it stays when the other button confirms.
+     */
+    var letterPrint by str("letterPrint", "")
     var cursorMode by int("cursorMode", 0)
     var cursorSpeed by int("cursorSpeed", 1)
     var scrollSpeed by int("scrollSpeed", 1)
@@ -140,6 +148,8 @@ class Prefs(ctx: Context) {
     /** The last look Hearth sent (see HearthLook.save) and its confirm button: "bottom", "right" or "". */
     var hearthLook by str("hearthLook", "")
     var hearthConfirm by str("hearthConfirm", "")
+    /** The letter Hearth's player says is printed on that button: "A", "B", or "" (nobody answered, or an older Hearth). */
+    var hearthLetter by str("hearthLetter", "")
     /** Hearth's "Sound volume", 0 to 100; -1 without Hearth, or with one that does not send it. */
     var hearthVolume by int("hearthVolume", -1)
 
@@ -217,13 +227,15 @@ class Prefs(ctx: Context) {
     }
 }
 
-/** What the screens look like right now, and which button confirms. */
-data class Look(val pal: Pal, val confirmRight: Boolean) {
-    val confirmLetter get() = if (confirmRight) "B" else "A"
-    val backLetter get() = if (confirmRight) "A" else "B"
-    /** In the swapped layout X and Y swap too, as in Hearth. */
-    val xLetter get() = if (confirmRight) "Y" else "X"
-    val yLetter get() = if (confirmRight) "X" else "Y"
+/** What the screens look like right now, which button confirms, and whether the controller's print differs from what Android reports ([FireLetters]). */
+data class Look(val pal: Pal, val confirmRight: Boolean, val swapped: Boolean = false) {
+    val letters get() = FireLetters(confirmRight, swapped)
+    // every hint and every sentence that names a button takes its letter from here: the printed one
+    val confirmLetter get() = letters.confirm
+    val backLetter get() = letters.back
+    /** When the button Android calls B confirms, X and Y change places too, as in Hearth. */
+    val xLetter get() = letters.printed(if (confirmRight) "Y" else "X")
+    val yLetter get() = letters.printed(if (confirmRight) "X" else "Y")
 }
 
 /** From Wildfire's settings alone, so it is quick; HearthTheme keeps what Hearth sent there. */
@@ -234,5 +246,22 @@ fun resolveLook(prefs: Prefs): Look {
         "right" -> true
         else -> prefs.confirmRight
     }
-    return Look(pal, right)
+    // with Hearth's layout its letter counts too; an older Hearth has none, then it is Wildfire's own
+    val hearths = if (prefs.hearthLayout && prefs.hearthConfirm.isNotEmpty()) prefs.hearthLetter else ""
+    return Look(pal, right, if (hearths.isNotEmpty()) FireLetters.from(right, hearths).swapped else prefs.letterPrint == "swapped")
 }
+
+/** Before the player sets a button here: what Hearth said until now becomes Wildfire's own, and Hearth's layout is off. */
+fun Prefs.ownButtons() {
+    if (!hearthLayout) return
+    val now = resolveLook(this)
+    confirmRight = now.confirmRight
+    if (hearthConfirm.isNotEmpty() && hearthLetter.isNotEmpty()) letterPrint = if (now.swapped) "swapped" else "same"
+    hearthLayout = false
+}
+
+/** "Button layout": from now on the button with [letter] printed on it confirms. */
+fun Prefs.confirmWith(letter: String) { ownButtons(); confirmRight = FireLetters(swapped = letterPrint == "swapped").printed(letter) == "B" }
+
+/** The answer to "Which letter is on that button?", about the button that confirms. */
+fun Prefs.letterIs(letter: String) { ownButtons(); letterPrint = if (FireLetters.from(confirmRight, letter).swapped) "swapped" else "same" }

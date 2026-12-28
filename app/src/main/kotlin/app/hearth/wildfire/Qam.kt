@@ -244,7 +244,7 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         else QRow("Reload", icon = Icons.reload) { tab.session.reload(); a.close() }
         val saved = a.prefs.bookmarks.any { it.url == tab.url }
         QRow(if (saved) "Remove from bookmarks" else "Save to bookmarks", icon = Icons.bookmark) { a.toggleBookmark() }
-        QRow("Find in page", if (!a.touched) "Or hold X on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
+        QRow("Find in page", if (!a.touched) "Or hold ${LocalLook.current.xLetter} on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
         ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
         QRow(
@@ -422,7 +422,7 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row {
                     BasicText(title, Modifier.weight(1f), style = fireText(14.sp, p.text, FontWeight.SemiBold), maxLines = 1)
-                    BasicText(if (editing) "$value%  ·  A to confirm" else "$value%", style = fireText(14.sp, if (editing) p.accent else p.sub, FontWeight.SemiBold), maxLines = 1)
+                    BasicText(if (editing) "$value%  ·  ${LocalLook.current.confirmLetter} to confirm" else "$value%", style = fireText(14.sp, if (editing) p.accent else p.sub, FontWeight.SemiBold), maxLines = 1)
                 }
                 BoxWithConstraints(
                     Modifier.fillMaxWidth().height(22.dp)

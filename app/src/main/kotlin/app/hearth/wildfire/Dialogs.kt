@@ -442,13 +442,13 @@ fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pa
     ) { DialogButton("Close", main = true, focusRequester = close) { onClose() } }
 }
 
-/** The next A or B decides the layout here, so there is no hint for either. */
+/** The next A or B is the answer here, so there is no hint for either. */
 @Composable
 private fun LearnConfirmDialog(a: MainActivity, bar: Dp) {
     val cancel = remember { FocusRequester() }
     DialogFrame(
-        "Press the confirm button", bar, rememberTrap(a.dialog), cancel, emptyList(), rememberHintsOf(a), { a.closeDialog() },
-        text = "Press the button on your controller that should confirm, the one labeled A on the controller. Wildfire sets the layout from what the controller reports. Close this window to cancel.",
+        "Press the button you use to confirm", bar, rememberTrap(a.dialog), cancel, emptyList(), rememberHintsOf(a), { a.closeDialog() },
+        text = "It is one of the four on the right. Wildfire sets the rest from it. You can change it later in Settings, Controls.",
     ) { DialogButton("Cancel", focusRequester = cancel) { a.closeDialog() } }
 }
 
