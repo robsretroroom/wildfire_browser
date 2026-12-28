@@ -357,7 +357,6 @@ object Updater {
     var notes by mutableStateOf("")
     /** What the last look said, for the end of the row. */
     var answer by mutableStateOf<FireUpdateAnswer?>(null)
-    private var page = ""
     private var looking = false
     /** Someone waits for the answer of the running look. */
     private var asked = false
@@ -479,9 +478,6 @@ object Updater {
         if (progress < 0) null else FireDownload(if (sizeKnown) progress / 100f else null),
     )
 
-    /** Where GitHub says what changed: in the version that was found, else in the one that is installed. */
-    fun changes(): String = if (available != null && page.isNotEmpty()) page else "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
-
     /** Whether it is time for the look of the day: [last] is when GitHub was last asked. A clock that was set back does not stop it. */
     fun due(last: Long, now: Long): Boolean = now - last !in 0 until DAY
 
@@ -529,7 +525,7 @@ object Updater {
 
     /** What is kept of a release. */
     private fun found(r: JSONObject): JSONObject {
-        val o = JSONObject().put("tag", r.optString("tag_name")).put("pre", r.optBoolean("prerelease")).put("page", r.optString("html_url")).put("notes", r.optString("body"))
+        val o = JSONObject().put("tag", r.optString("tag_name")).put("pre", r.optBoolean("prerelease")).put("notes", r.optString("body"))
         val assets = r.optJSONArray("assets") ?: return o
         for (j in 0 until assets.length()) {
             val name = assets.getJSONObject(j).optString("name")
@@ -543,13 +539,11 @@ object Updater {
     private fun take(prefs: Prefs, o: JSONObject?) {
         prefs.updateFound = o?.toString() ?: ""
         available = o?.optString("tag")?.removePrefix("v")
-        page = o?.optString("page").orEmpty()
         notes = o?.optString("notes").orEmpty()
         apkUrl = o?.optString("apk")?.ifEmpty { null }
         shaUrl = o?.optString("sha")?.ifEmpty { null }
     }
 
-    private const val RELEASES = "https://github.com/robsretroroom/wildfire_browser/releases"
     private const val DAY = 24 * 3600_000L
 }
 

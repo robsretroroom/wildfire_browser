@@ -100,7 +100,7 @@ android {
     }
 }
 
-/** Copies LICENSE, NOTICE.md and the MPL into the app, so the Licences pop-up always shows the same texts as the repo. */
+/** Copies LICENSE, NOTICE.md, the MPL and the changelog into the app, so Licences and "What changed" always show the same texts as the repo. */
 abstract class LicenceTexts : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -114,6 +114,10 @@ abstract class LicenceTexts : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val mpl: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changes: RegularFileProperty
+
     @get:OutputDirectory
     abstract val out: DirectoryProperty
 
@@ -123,6 +127,7 @@ abstract class LicenceTexts : DefaultTask() {
         licence.get().asFile.copyTo(dir.resolve("LICENSE"), overwrite = true)
         notices.get().asFile.copyTo(dir.resolve("NOTICE.md"), overwrite = true)
         mpl.get().asFile.copyTo(dir.resolve("MPL-2.0.txt"), overwrite = true)
+        changes.get().asFile.copyTo(dir.resolve("CHANGELOG.md"), overwrite = true)
     }
 }
 
@@ -132,6 +137,7 @@ androidComponents {
             licence.set(rootProject.file("LICENSE"))
             notices.set(rootProject.file("NOTICE.md"))
             mpl.set(rootProject.file("MPL-2.0.txt"))
+            changes.set(rootProject.file("CHANGELOG.md"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenceTexts::out)
     }

@@ -449,16 +449,16 @@ private fun SystemPage(a: MainActivity, version: String) {
     val s = a.prefs
     Group("Updates")
     UpdateRow(a, version)
-    Setting("Check automatically", "At most once a day, on GitHub", "Looks for a newer version on GitHub when Wildfire opens or comes back, at most once a day. Nothing is installed without asking.", on = s.checkUpdates) {
+    Setting(FireUpdateWords.AUTOMATIC, FireUpdateWords.AUTOMATIC_SUB, "Looks for a newer version on GitHub when Wildfire opens or comes back, at most once a day. Nothing is installed without asking.", on = s.checkUpdates) {
         s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(s, pressed = true); a.changed()
     }
-    Setting("Include pre-releases", about = "Also offers versions that are still being tested.", on = s.preReleases) {
+    Setting(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, "Also offers versions that are still being tested.", on = s.preReleases) {
         s.preReleases = !s.preReleases
         // looks again at once; with the daily look off, what was found before is only forgotten
         if (s.checkUpdates) Updater.check(s, pressed = true) else Updater.forget(s)
         a.changed()
     }
-    Setting("What changed", "On GitHub", "Opens GitHub's page of the new version, or of the one you have.", opens = true) { a.openUrlInNewTab(Updater.changes()) }
+    Setting("What changed", "In the version you have", "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
     Setting("GitHub repository", "Wildfire's source code", "github.com/robsretroroom/wildfire_browser", opens = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }

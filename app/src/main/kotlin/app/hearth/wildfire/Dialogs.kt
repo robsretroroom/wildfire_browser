@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.KeyEvent
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,6 +100,8 @@ sealed class Dlg {
     class Slider(val title: String, val value: Int, val live: (Int?) -> Unit, val onSave: (Int) -> Unit) : Dlg()
     /** A new version: what changed, Later and Update. */
     object Update : Dlg()
+    /** What is new in the version that is installed. */
+    object Changes : Dlg()
     /** What went wrong the last time Wildfire closed by itself. */
     class Crash(val report: String) : Dlg()
 }
@@ -121,6 +124,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.Passwords -> PasswordsDialog(a, bar)
         is Dlg.Slider -> SliderDialog(a, d, bar)
         is Dlg.Update -> UpdateDialog(a, bar)
+        is Dlg.Changes -> ChangesDialog(a, bar)
         is Dlg.Crash -> CrashDialog(a, d, bar)
     }
 }
@@ -403,6 +407,47 @@ private fun UpdateDialog(a: MainActivity, bar: Dp) =
         Updater.install(a, a::toast)
     }
 
+// ---- what changed ----
+
+/** What the changelog says of [version], without its heading; "" when it is not in there. */
+fun changesOf(changelog: String, version: String): String =
+    changelog.replace("\r", "").split('\n').dropWhile { it.trim() != "## $version" }.drop(1).takeWhile { !it.startsWith("## ") }.joinToString("\n").trim()
+
+@Composable
+private fun ChangesDialog(a: MainActivity, bar: Dp) {
+    val notes = remember {
+        val all = runCatching { a.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+        fireUpdateNotes(changesOf(all, BuildConfig.VERSION_NAME), most = 20)
+    }
+    ChangesView(BuildConfig.VERSION_NAME, notes, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.dialogScroll = it }) { a.closeDialog() }
+}
+
+/** The kit's dialog of the installed version, without the internet. Close keeps the focus; up and down scroll ([onScroller] gets what does that). */
+@Composable
+fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onScroller: (((Int) -> Unit)?) -> Unit, onClose: () -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val first = remember { FocusRequester() }
+    val hints = listOf("A" to "Select", "B" to "Close")
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 80.dp.toPx() }
+    SideEffect { onHints(hints) }
+    DisposableEffect(step, anim) {
+        onScroller { dir -> scope.launch { if (anim) scroll.animateScrollBy(dir * step) else scroll.scrollBy(dir * step) } }
+        onDispose { onScroller(null) }
+    }
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        FireScrim(fire, Modifier.tap { onClose() })
+        val close = rememberFocusItem(onClose, first)
+        FireChangesDialog(
+            "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).solid(), name = BuildConfig.UPDATE_NAME,
+            closeFocused = close.focused, closeModifier = close.modifier, animate = anim, scroll = scroll,
+        )
+    }
+}
+
 // ---- licences ----
 
 /** The notices, then Wildfire's licence, then the MPL of Firefox's engine. The build copies all three from the repo into the app. */
@@ -426,8 +471,9 @@ fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pa
     val step = with(LocalDensity.current) { 120.dp.toPx() }
     val close = remember { FocusRequester() }
     val compact = LocalCompact.current
-    DisposableEffect(step) {
-        onScroller { dir -> scope.launch { list.animateScrollBy(dir * step) } }
+    val anim = LocalAnim.current
+    DisposableEffect(step, anim) {
+        onScroller { dir -> scope.launch { if (anim) list.animateScrollBy(dir * step) else list.scrollBy(dir * step) } }
         onDispose { onScroller(null) }
     }
     DialogFrame(

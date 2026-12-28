@@ -1297,7 +1297,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
-                if (d is Dlg.Licences && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
+                if ((d is Dlg.Licences || d is Dlg.Changes) && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
             }
             // Start goes to what was typed, only while typing an address; in every other dialog it does nothing
             KeyEvent.KEYCODE_BUTTON_START -> { if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }; return true }
