@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
@@ -162,6 +163,8 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     val fire = LocalFire.current
     val compact = LocalCompact.current
     val touch = compact && !LocalController.current
+    // 4:3: narrow and not high either. Look goes without its line there, so all accent colours are in view
+    val low = compact && LocalConfiguration.current.let { it.screenWidthDp >= it.screenHeightDp }
     val steps = SetupStep.entries.filter { it != SetupStep.LOOK || !hearthLook(a.prefs) }
     val step = steps.first { it.ordinal >= a.prefs.setupStep || it == SetupStep.DONE }
     val i = steps.indexOf(step)
@@ -182,7 +185,7 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
             CompositionLocalProvider(LocalFireBand provides false, LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) {
                 Box(Modifier.weight(1f)) {
                     FireSetupFrame(
-                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step), compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
+                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step).takeUnless { low && step == SetupStep.LOOK }, compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
                         content = {
                             key(step) {
                                 Choices(rows.list) {
@@ -276,7 +279,7 @@ private fun Search(a: MainActivity) {
     }
     val hasSuggest = suggestUrls.getOrNull(s.search) != null
     Setting(
-        "Search suggestions", "Sends what you type to $engine while you type. Never in private tabs",
+        "Search suggestions", "Sends what you type to $engine",
         on = s.suggestions && hasSuggest, locked = if (hasSuggest) null else "$engine has none",
     ) { s.suggestions = !s.suggestions; a.updateLook() }
     // never the text of the error itself
