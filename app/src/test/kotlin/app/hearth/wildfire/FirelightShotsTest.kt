@@ -599,7 +599,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = PHONE) fun realMessagesPhone() = realScreen("real_messages_phone", phone = true) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             listOf(
-                Message("Backup saved in Documents/Hearth/Wildfire", true), Message("Confirm is now the right button (Nintendo)", true), Message("Copied. Paste it into the issue", true),
+                Message("Backup saved in Documents/Hearth/Wildfire", true), Message("Confirm button set", true), Message("Copied. Paste it into the issue", true),
                 Message("The bookmarks could not be saved there", false), Message("The language of this page is not known yet", false),
                 Message("The update file was damaged. Try again", false), Message("This home screen does not take shortcuts", false),
                 Message("Hold Select to get the controller back", null), Message("Translating… the first time takes longer", null),
@@ -622,38 +622,38 @@ class FirelightShotsTest {
     }
 
     @Composable
-    private fun MenuPage(gone: Float = 0f) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("A" to "Select", "B" to "Back"), gone) {
-        QRow("Wildfire settings", icon = Icons.settings, chevron = true) {}
-        QRow("Back", icon = Icons.back) {}
-        QRow("Reload", icon = Icons.reload) {}
-        QRow("Save to bookmarks", icon = Icons.bookmark) {}
+    private fun MenuPage(gone: Float = 0f) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), gone) {
+        PageTiles(false, true, true, false, null, {}, {}, {}) {}
         QRow("Find in page", "Or hold X on the page", icon = Icons.find) {}
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) {}
         ZoomRow(1f, true) {}
         QRow("Translate page", "On this device, nothing is sent anywhere", "Portuguese", Icons.translate) {}
         QRow("Desktop site", "Remembered for en.wikipedia.org", "On", Icons.desktop, ember = true) {}
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
-        QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) {}
-        QRow("Bookmarks", icon = Icons.bookmark, chevron = true) {}
-        QRow("History", icon = Icons.history, chevron = true) {}
+        QRow("Share", icon = Icons.share) {}
+        QRow("Add to home screen", icon = Icons.home) {}
+        WildfireRows(1, 100, null) {}
     }
 
+    /** On the start page there is nothing but the group Wildfire. */
     @Composable
-    private fun MenuQuick(a: String = "Change") = Menu(QamTab.QUICK, "Opened from Wildfire", listOf("A" to a, "B" to "Back"), 0f) {
+    private fun MenuStart() = Menu(QamTab.PAGE, "Start page", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f) { WildfireRows(0, 100, null) {} }
+
+    @Composable
+    private fun MenuQuick(a: String = "Change") = Menu(QamTab.QUICK, "On battery", listOf("L1/R1" to "Tab", "A" to a, "B" to "Back"), 0f) {
         SliderRow(Icons.sun, "Brightness", 50, null, {}) {}
         SliderRow(Icons.volume, "Volume", 30, null, {}) {}
         val row = @Composable { a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { a(Modifier.weight(1f)); b(Modifier.weight(1f)) }
         }
         row({ Tile(Icons.wifi, "Wi-Fi", "Connected", true, it) {} }, { Tile(Icons.bluetooth, "Bluetooth", "Off", false, it) {} })
-        row({ Tile(Icons.moon, "Do not disturb", "Off", false, it) {} }, { Tile(Icons.rotate, "Rotation", "Auto", false, it) {} })
+        row({ Tile(Icons.moon, "Do not disturb", "Off", false, it) {} }, { Tile(Icons.rotate, "Rotation lock", "Off", false, it) {} })
         row({ Tile(Icons.theme, "Theme", "From Hearth", true, it) {} }, { Tile(Icons.eye, "Keep awake", "Off", false, it) {} })
-        BatteryCard(82, "On battery")
         QRow("Android settings", icon = Icons.phone, chevron = true) {}
     }
 
     @Composable
-    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", if (music) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
+    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("L1/R1" to "Tab") + if (music) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
         val now = remember { System.currentTimeMillis() }
         if (music) MediaView(MediaInfo("none.music", "Music", "Lo-fi beats to rest to", "Chill Hop", null, false, 65_000, 180_000, 0, 1f), 65_000, null, {}, {}) {}
         listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
@@ -663,7 +663,10 @@ class FirelightShotsTest {
     }
 
     /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
-    @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Wildfire settings") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Reload") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamBookmark() = realScreen("real_qam_bookmark", focus = { focusOn("Bookmark") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Wildfire settings") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("New private tab") }) { MenuStart() }
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
@@ -734,6 +737,7 @@ class FirelightShotsTest {
         val a = remember {
             org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
                 prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE }.also(set)
+                look = resolveLook(prefs)
                 settingsPage = page ?: last
                 settingsDetail = page != null
                 overlay = Overlay.SETTINGS
@@ -771,12 +775,93 @@ class FirelightShotsTest {
     private fun lookOfHearth(test: () -> Unit) {
         val real = HearthTheme.status
         HearthTheme.status = HearthTheme.Status.FOUND
-        try { test() } finally { HearthTheme.status = real }
+        HearthTheme.installed = true
+        try { test() } finally { HearthTheme.status = real; HearthTheme.installed = false }
     }
     /** Hearth sets the look: the rows and the heading of the accent colours have the lock. */
     @Test @Config(qualifiers = G2) fun realSetLookHearth() = lookOfHearth { realScreen("real_set_look_hearth", focus = { focusOn("AMOLED") }) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = PHONE) fun realSetLookHearthPhone() = lookOfHearth { realScreen("real_set_look_hearth_phone", phone = true) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = G2) fun realSetControls() = realScreen("real_set_controls") { AppSettings(SettingsPages.CONTROLS) }
+    /** The button Android calls B confirms and says A: the rows show the A. While Hearth sets them, all three are locked. */
+    @Test @Config(qualifiers = G2) fun realSetLetter() = realScreen("real_set_letter", focus = { focusOn("Letter on the button") }) { AppSettings(SettingsPages.CONTROLS) { it.confirmRight = true; it.letterIs("A") } }
+    @Test @Config(qualifiers = G2) fun realSetControlsHearth() = lookOfHearth {
+        realScreen("real_set_controls_hearth", focus = { focusOn("Learn the confirm button") }) { AppSettings(SettingsPages.CONTROLS) { it.hearthLayout = true; it.hearthConfirm = "right"; it.hearthLetter = "A" } }
+    }
+    @Test @Config(qualifiers = G2) fun realLearn() = realScreen("real_learn") { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } }
+    @Test @Config(qualifiers = G2) fun realLetter() = realScreen("real_letter") {
+        Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}) {} }
+    }
+
+    /** The printed letter, for every answer: which button confirms, and whether the print is what Android reports. */
+    @Test fun printedLetters() {
+        fun shows(right: Boolean, swapped: Boolean, letters: String) = Look(palette(ThemeMode.DARK, 0), right, swapped).let {
+            org.junit.Assert.assertEquals("$right $swapped", letters, it.confirmLetter + it.backLetter + it.xLetter + it.yLetter)
+        }
+        shows(false, false, "ABXY"); shows(true, false, "BAYX"); shows(false, true, "BAYX"); shows(true, true, "ABXY")
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val p = Prefs(app)
+        org.junit.Assert.assertEquals("nobody asked", "A confirms", resolveLook(p).letters.value)
+        // the button Android calls B confirms, and says A
+        p.confirmRight = true; p.letterIs("A")
+        org.junit.Assert.assertEquals("A confirms", resolveLook(p).letters.value)
+        // "B confirms": the other button, which Android calls A
+        p.confirmWith("B")
+        org.junit.Assert.assertFalse(p.confirmRight)
+        org.junit.Assert.assertEquals("B confirms", resolveLook(p).letters.value)
+        // Hearth's letter counts with its layout; an older Hearth has none, then the own one counts
+        p.hearthLayout = true; p.hearthConfirm = "right"; p.hearthLetter = "B"
+        org.junit.Assert.assertEquals("B confirms", resolveLook(p).letters.value)
+        p.hearthLetter = ""
+        org.junit.Assert.assertEquals("A confirms", resolveLook(p).letters.value)
+        // set here, Hearth's layout is off and what it said is kept
+        p.hearthLetter = "B"; p.ownButtons()
+        org.junit.Assert.assertTrue(p.confirmRight && !p.hearthLayout)
+        org.junit.Assert.assertEquals("B confirms", resolveLook(p).letters.value)
+    }
+
+    /** What Hearth's provider says, with and without the column of the letter. */
+    @Test fun hearthsAnswer() {
+        val names = listOf("format", "bg", "surface", "surface2", "text", "sub", "accent", "onAccent", "btn", "line", "isDark", "mode", "accentName", "confirm")
+        fun ask(more: Map<String, String>): HearthTheme.Answer {
+            val c = android.database.MatrixCursor((names + more.keys).toTypedArray())
+            c.addRow(listOf("1") + List(9) { "#FF102030" } + listOf("1", "dark", "Amber", "right") + more.values)
+            c.moveToFirst()
+            return HearthTheme.read(c)!!
+        }
+        org.junit.Assert.assertEquals("A", ask(mapOf("confirmLetter" to "A")).letter)
+        org.junit.Assert.assertEquals("", ask(mapOf("confirmLetter" to "")).letter)
+        org.junit.Assert.assertEquals("", ask(emptyMap()).letter)
+        org.junit.Assert.assertEquals("right", ask(emptyMap()).confirm)
+    }
+
+    /** "Confirm button": the press, then the question about its letter, then the message. */
+    @Test fun learnsTheButton() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        a.dialog = Dlg.LearnConfirm
+        val b = android.view.KeyEvent.KEYCODE_BUTTON_B
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, b))
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, b))
+        val ask = a.dialog as Dlg.Pick
+        org.junit.Assert.assertEquals("Which letter is on that button?", ask.title)
+        org.junit.Assert.assertEquals("B, until somebody says otherwise", 1, ask.selected)
+        a.dialog = null
+        ask.onPick(0)
+        org.junit.Assert.assertTrue(a.look.confirmRight)
+        org.junit.Assert.assertEquals("ABXY", a.look.confirmLetter + a.look.backLetter + a.look.xLetter + a.look.yLetter)
+        org.junit.Assert.assertEquals("Confirm button set", a.message?.text)
+    }
+
+    /** The sentences that count or say when. */
+    @Test fun smallWords() {
+        org.junit.Assert.assertNull(finishedText(0))
+        org.junit.Assert.assertEquals("Download finished", finishedText(1))
+        org.junit.Assert.assertEquals("3 downloads finished", finishedText(3))
+        org.junit.Assert.assertEquals("On battery", batteryLine(false, -1))
+        org.junit.Assert.assertEquals("Charging", batteryLine(true, -1))
+        org.junit.Assert.assertEquals("Charging, full in 40 min", batteryLine(true, 40 * 60_000L))
+        org.junit.Assert.assertEquals("now", ago(1_000L, 30_000L))
+        org.junit.Assert.assertNotEquals("now", ago(1_000L, 300_000L))
+    }
     /** An update that is there, and while it is downloaded. */
     @Test @Config(qualifiers = G2) fun realSetUpdate() = withUpdate(-1) {
         realScreen("real_set_update", focus = { focusOn("Version 0.3.1 is available") }) { AppSettings(SettingsPages.SYSTEM) }
@@ -809,6 +894,28 @@ class FirelightShotsTest {
     @Test fun realUpdateLight() = realScreen("real_update_light", ThemeMode.LIGHT) { NewVersion() }
     @Test @Config(qualifiers = PHONE) fun realUpdatePhone() = realScreen("real_update_phone", phone = true) { NewVersion() }
 
+    /** "What changed": the points of the installed version, more than the three of an update. */
+    @Composable
+    private fun Changes() = Window { bar, hints ->
+        ChangesView("0.3.0", fireUpdateNotes("What is new.\n\n- Updates in one row, with what changed\n- The button hints stay after a touch\n- A new app icon: the treeline on violet\n" +
+            "- Bookmarks, History and Downloads are windows over the page. A running download has Stop, which really ends it.\n- Typing an address happens in the address bar itself.\n" +
+            "- The quick menu slides in and can be pulled shut with a finger.\n- Homepage: choose what a new tab opens. Private tabs always open Wildfire's start page.\n- Download folder: save to the internal storage or to the SD card.", 20), bar, Modifier, hints, {}) {}
+    }
+    @Test @Config(qualifiers = G2) fun realChanges() = realScreen("real_changes") { Changes() }
+    @Test @Config(qualifiers = PHONE) fun realChangesPhone() = realScreen("real_changes_phone", phone = true) { Changes() }
+
+    /** The changelog has the version that is built, and its list starts with the three short points the update dialog shows. */
+    @Test fun changelogOfThisVersion() {
+        val all = java.io.File("../CHANGELOG.md").readText()
+        val version = Regex("versionName = System.getenv\\(\"VERSION_NAME\"\\) \\?: \"([^\"]+)\"").find(java.io.File("build.gradle.kts").readText())!!.groupValues[1]
+        val text = changesOf(all, version)
+        val lines = fireUpdateNotes(text, 20).lines
+        org.junit.Assert.assertTrue("only $lines", lines.size >= 3)
+        for (l in lines.take(3)) org.junit.Assert.assertTrue("too long: $l", l.length <= 48)
+        org.junit.Assert.assertFalse("the next version is not in it", text.contains("\n## "))
+        org.junit.Assert.assertEquals("", changesOf(all, "9.9.9"))
+    }
+
     /** Once a day, once for each version, and what was found is still there after a restart. */
     @Test fun updatesOnceADay() {
         val day = 24 * 3600_000L
@@ -817,7 +924,7 @@ class FirelightShotsTest {
         org.junit.Assert.assertTrue("a clock that was set back", Updater.due(day, 5L))
         val prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication())
         try {
-            prefs.updateFound = """{"tag":"v99.0.0","pre":false,"page":"https://example.org/","notes":"- One"}"""
+            prefs.updateFound = """{"tag":"v99.0.0","pre":false,"notes":"- One"}"""
             prefs.updateTold = ""
             Updater.load(prefs)
             org.junit.Assert.assertEquals("99.0.0", Updater.untold())
@@ -875,12 +982,13 @@ class FirelightShotsTest {
         org.junit.Assert.assertFalse(a.settingsDetail)
     }
 
-    /** The setup, drawn by Wildfire's own screen on a new install at [step] (0 to 4). [set] changes the settings first. */
+    /** The setup, drawn by Wildfire's own screen on a new install at [step] (the place in [SetupStep]). [set] changes the settings first. */
     @Composable
     private fun AppSetup(step: Int, set: (Prefs) -> Unit = {}) {
         val a = remember {
             org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply {
                 prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE; it.setupStep = step }.also(set)
+                look = resolveLook(prefs)
                 setup = true
             }
         }
@@ -888,12 +996,17 @@ class FirelightShotsTest {
     }
     @Test @Config(qualifiers = G2) fun realSetupWelcome() = realScreen("real_setup_welcome") { AppSetup(0) }
     @Test @Config(qualifiers = G2) fun realSetupSearch() = realScreen("real_setup_search") { AppSetup(1) }
-    @Test @Config(qualifiers = G2) fun realSetupLook() = realScreen("real_setup_look") { AppSetup(2) }
-    @Test @Config(qualifiers = G2) fun realSetupLinks() = realScreen("real_setup_links") { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun realSetupLook() = realScreen("real_setup_look") { AppSetup(3) }
+    @Test @Config(qualifiers = PHONE) fun realSetupLookPhone() = realScreen("real_setup_look_phone", phone = true) { AppSetup(3) }
+    @Test @Config(qualifiers = SQUARE) fun realSetupLookSquare() = realScreen("real_setup_look_43", square = true) { AppSetup(3) }
+    /** With Hearth on the device: its two switches, and the confirm button only while Hearth does not set it. */
+    @Test @Config(qualifiers = G2) fun realSetupHearth() = lookOfHearth { realScreen("real_setup_hearth") { AppSetup(0) } }
+    @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom" } } }
+    @Test @Config(qualifiers = G2) fun realSetupExtras() = realScreen("real_setup_extras") { AppSetup(2) }
     @Test @Config(qualifiers = G2) fun realSetupDone() = realScreen("real_setup_done") { AppSetup(4) }
-    @Test fun realSetupLight() = realScreen("real_setup_light", ThemeMode.LIGHT) { AppSetup(3) { it.themeIndex = 0 } }
+    @Test fun realSetupLight() = realScreen("real_setup_light", ThemeMode.LIGHT) { AppSetup(2) { it.themeIndex = 0 } }
     @Test @Config(qualifiers = PHONE) fun realSetupPhone() = realScreen("real_setup_phone", phone = true) { AppSetup(0) }
-    @Test @Config(qualifiers = PHONE) fun realSetupLinksPhone() = realScreen("real_setup_links_phone", phone = true) { AppSetup(3) }
+    @Test @Config(qualifiers = PHONE) fun realSetupExtrasPhone() = realScreen("real_setup_extras_phone", phone = true) { AppSetup(2) }
 
     /** Every step starts on its first item, the last on its button; B goes back; the button says "Skip" where tasks are left. */
     @Test @Config(qualifiers = G2) fun setupSteps() {
@@ -909,13 +1022,30 @@ class FirelightShotsTest {
         }
         fun starts(item: String) { rule.waitForIdle(); rule.onNode(hasText(item) and hasClickAction()).assertIsFocused() }
         fun press(word: String) { rule.onNode(hasText(word) and hasClickAction()).performClick() }
-        starts("Button layout"); press("Next")
+        starts("Confirm button"); press("Next")
         starts("Search engine"); press("Next")
-        starts("Light"); press("Next")
         starts("Default browser"); press("Skip")
+        starts("Dark"); press("Next")
         starts("Start browsing")
+        rule.runOnIdle { a.setupBack?.invoke() }; starts("Dark")
         rule.runOnIdle { a.setupBack?.invoke() }; starts("Default browser")
-        rule.runOnIdle { a.setupBack?.invoke() }; starts("Light")
+    }
+
+    /** Match Hearth on the first step: Look goes from the steps at once, and comes back. */
+    @Test @Config(qualifiers = G2) fun setupWithoutLook() = lookOfHearth {
+        withSettings({ SetupScreen(it, {}) }) { a ->
+            fun step(words: String) { rule.waitForIdle(); rule.onNode(hasText(words)).assertExists() }
+            step("STEP 1 OF 5")
+            rule.onNode(hasText("Match Hearth") and hasClickAction()).performClick(); step("STEP 1 OF 4")
+            rule.runOnIdle { a.prefs.setupStep = SetupStep.LOOK.ordinal }; step("STEP 4 OF 4")
+            rule.onNode(hasText("Start browsing")).assertExists()
+            rule.runOnIdle { a.prefs.setupStep = 0 }; step("STEP 1 OF 4")
+            rule.onNode(hasText("Match Hearth") and hasClickAction()).performClick(); step("STEP 1 OF 5")
+            rule.onNode(hasText("Confirm button") and hasClickAction()).assertExists()
+            rule.onNode(hasText("Use Hearth's button layout") and hasClickAction()).performClick()
+            rule.waitForIdle()
+            rule.onNode(hasText("Confirm button") and hasClickAction()).assertDoesNotExist()
+        }
     }
 
     /** The splash: the peaks and the spark, the flame opening, and its end. */
@@ -1062,10 +1192,13 @@ class FirelightShotsTest {
             rule.waitForIdle()
             rule.onNode(hasText(shown) and hasText(row) and hasClickAction()).assertExists("$row does not show $shown")
         }
-        step(0); pick("Button layout", 1, "B confirms")
+        step(0); focusOn("Confirm button")
+        rule.runOnIdle { a.prefs.confirmRight = true; a.prefs.letterIs("A"); a.updateLook() }
+        rule.waitForIdle()
+        rule.onNode(hasText("A confirms") and hasText("Confirm button") and hasClickAction()).assertExists()
         step(1); pick("Search engine", 4, "Google"); pressShows("Ad blocker"); pick("Tracking protection", 0, "Standard")
-        step(2); pressShows("AMOLED")
-        step(3); pressShows("Get Ember")
+        step(2); pressShows("Get Ember")
+        step(3); pressShows("AMOLED")
         step(4)
         rule.waitForIdle()
         val before = picture()
@@ -1161,9 +1294,9 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun flareLookDark() = flare("look", ThemeMode.DARK) { FlareLook(1) }
     @Test @Config(qualifiers = G2) fun flareLookLight() = flare("look", ThemeMode.LIGHT) { FlareLook(0) }
     @Test @Config(qualifiers = G2) fun flareLookAmoled() = flare("look", ThemeMode.AMOLED) { FlareLook(2) }
-    @Test @Config(qualifiers = G2) fun flareSetupDark() = flare("setup", ThemeMode.DARK) { AppSetup(3) }
-    @Test @Config(qualifiers = G2) fun flareSetupLight() = flare("setup", ThemeMode.LIGHT) { AppSetup(3) }
-    @Test @Config(qualifiers = G2) fun flareSetupAmoled() = flare("setup", ThemeMode.AMOLED) { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun flareSetupDark() = flare("setup", ThemeMode.DARK) { AppSetup(2) }
+    @Test @Config(qualifiers = G2) fun flareSetupLight() = flare("setup", ThemeMode.LIGHT) { AppSetup(2) }
+    @Test @Config(qualifiers = G2) fun flareSetupAmoled() = flare("setup", ThemeMode.AMOLED) { AppSetup(2) }
     /** Twelve accents on a narrow upright screen, the last one chosen. */
     @Test @Config(qualifiers = PHONE) fun flareLookPhone() = realScreen("real_flare_look_phone", phone = true, accent = FLARE) { FlareLook(1) }
 
@@ -1196,8 +1329,8 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SQUARE) fun realLicencesSquare() = realScreen("real_licences_43", square = true) { Licences() }
     @Test @Config(qualifiers = G2) fun realCrashAmoled() = realScreen("real_crash_amoled", ThemeMode.AMOLED) { CrashView(true, Modifier, {}, {}) {} }
     @Test @Config(qualifiers = SQUARE) fun realCrashSquare() = realScreen("real_crash_43", square = true) { CrashView(true, Modifier, {}, {}) {} }
-    @Test @Config(qualifiers = G2) fun realSetupAmoled() = realScreen("real_setup_amoled", ThemeMode.AMOLED) { AppSetup(3) }
-    @Test @Config(qualifiers = SQUARE) fun realSetupSquare() = realScreen("real_setup_43", square = true) { AppSetup(3) }
+    @Test @Config(qualifiers = G2) fun realSetupAmoled() = realScreen("real_setup_amoled", ThemeMode.AMOLED) { AppSetup(2) }
+    @Test @Config(qualifiers = SQUARE) fun realSetupSquare() = realScreen("real_setup_43", square = true) { AppSetup(2) }
     @Test @Config(qualifiers = G2) fun realSplashAmoled() = realScreen("real_splash_amoled", ThemeMode.AMOLED) { SplashView(75f) }
     @Test @Config(qualifiers = SQUARE) fun realSplashSquare() = realScreen("real_splash_43", square = true) { SplashView(75f) }
     @Test @Config(qualifiers = G2) fun realTourAmoled() = realScreen("real_tour_amoled", ThemeMode.AMOLED, focus = { next(2) }) { Touring() }

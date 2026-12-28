@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0-rc5
+
+The fifth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- A shorter setup, with the confirm button first
+- Hints show the letter printed on the button
+- The quick menu starts with the open page
+- Setup: everything about Hearth is on the first step, all extras are together, and the logo grows with every step. The themes stand in one row above the accent colours.
+- The confirm button is learned by pressing it, then you say which letter is on it. Settings, Controls has "Letter on the button" for that too. With "Use Hearth's button layout" both come from Hearth.
+- Quick menu: Reload, Bookmark, Back and Forward are tiles at the top of "This page". Everything about Wildfire itself is in a group below. "Quick settings" says when the battery is full, and "Rotation" is now "Rotation lock".
+- "What changed" opens inside Wildfire and shows the points of the version you have, also without the internet.
+- Downloads that finish while you are away, or while a video plays, are announced afterwards in one message.
+- With animations off, lists jump to their new place instead of gliding.
+- The accent colour Flare is now a fire orange, and the app icon has one plain colour.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/2ec6caa
+
 ## 0.3.0-rc4
 
 The fourth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
