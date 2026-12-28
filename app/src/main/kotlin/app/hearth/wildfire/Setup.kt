@@ -10,15 +10,19 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,9 +30,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -36,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
@@ -108,7 +115,17 @@ fun SplashView(t: Float, modifier: Modifier = Modifier) {
 
 // ---- the setup ----
 
-private enum class SetupStep(val label: String) { WELCOME("Welcome"), SEARCH("Search"), HEARTH("Hearth"), LINKS("Links"), DONE("Done") }
+/** The setup's steps in their order. Where it is, is saved by the step, as "Look" comes and goes with Match Hearth. */
+enum class SetupStep(val label: String) { WELCOME("Welcome"), SEARCH("Search"), EXTRAS("Extras"), LOOK("Look"), DONE("Done") }
+
+/** Hearth sets the theme and the accent: it is there, and Match Hearth is on. */
+private fun hearthLook(s: Prefs) = s.matchHearth && HearthTheme.status == HearthTheme.Status.FOUND
+
+private fun hearthButtons(s: Prefs) = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
+
+/** Without a controller, on a narrow screen, there is no button to press. */
+@Composable
+private fun canLearn() = LocalController.current || !LocalCompact.current
 
 /** Ember, the controller keyboard, or another keyboard of the family, is installed. */
 private fun MainActivity.hasEmber(): Boolean = listOf("app.hearth.ember", "app.hearth.ember.debug", "app.hearth.ember.firelight").any {
@@ -141,13 +158,15 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     val fire = LocalFire.current
     val compact = LocalCompact.current
     val touch = compact && !LocalController.current
-    val steps = SetupStep.entries
-    val i = a.prefs.setupStep.coerceIn(0, steps.lastIndex)
-    val step = steps[i]
-    fun go(n: Int) { a.prefs.setupStep = n.coerceIn(0, steps.lastIndex); a.settingsVersion++ }
-    a.setupBack = { if (i > 0) { Sounds.back(); go(i - 1) } }
-    val rows = remember(i) { SettingRows(FocusRequester(), ScrollState(0)) }
-    LaunchedEffect(i) { rows.first.startHere() }
+    val steps = SetupStep.entries.filter { it != SetupStep.LOOK || !hearthLook(a.prefs) }
+    val step = steps.first { it.ordinal >= a.prefs.setupStep || it == SetupStep.DONE }
+    val i = steps.indexOf(step)
+    fun go(to: SetupStep) { a.prefs.setupStep = to.ordinal; a.settingsVersion++ }
+    a.setupBack = { if (i > 0) { Sounds.back(); go(steps[i - 1]) } }
+    val rows = remember(step) { SettingRows(FocusRequester(), ScrollState(0)) }
+    LaunchedEffect(step) { rows.first.startHere() }
+    // a phone without Hearth has nothing to set on the first step
+    val bare = step == SetupStep.WELCOME && !HearthTheme.installed && !canLearn()
     val trap = rememberTrap(hold = true) { a.dialog == null && a.setup }
     val hints = if (touch) emptyList() else fireHints(
         a.dialogHints ?: ((if (rows.works) listOf("A" to "Select") else emptyList()) + (if (i > 0) listOf("B" to "Back") else emptyList())),
@@ -158,16 +177,16 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
             CompositionLocalProvider(LocalFireBand provides false, LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) {
                 Box(Modifier.weight(1f)) {
                     FireSetupFrame(
-                        FireApp.Wildfire, fire, steps.map { if (it == SetupStep.HEARTH && !HearthTheme.installed) "Look" else it.label }, i, title(step), text = text(step), compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
+                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step), compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
                         content = {
-                            key(i) {
+                            key(step) {
                                 Choices(rows.list) {
                                     when (step) {
                                         SetupStep.WELCOME -> Welcome(a)
                                         SetupStep.SEARCH -> Search(a)
-                                        SetupStep.HEARTH -> if (HearthTheme.installed) HearthStep(a) else LookPicker(a, true)
-                                        SetupStep.LINKS -> Links(a)
-                                        SetupStep.DONE -> Done(a) { n -> go(n) }
+                                        SetupStep.EXTRAS -> Extras(a)
+                                        SetupStep.LOOK -> LookPicker(a)
+                                        SetupStep.DONE -> Done(a, SetupStep.LOOK in steps) { go(it) }
                                     }
                                 }
                             }
@@ -181,15 +200,15 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
                             // one button that stays and only changes its words; a step that can be left out says "Skip" until its tasks are done
                             val word = when (step) {
                                 SetupStep.DONE -> "Start browsing"
-                                SetupStep.LINKS -> fireSetupNext(true, a.isDefaultBrowser() && Notifs.hasAccess(a))
+                                SetupStep.EXTRAS -> fireSetupNext(true, a.isDefaultBrowser() && Notifs.hasAccess(a))
                                 else -> "Next"
                             }
                             val next = rememberFocusItem(
                                 {
                                     if (step == SetupStep.SEARCH) a.askNotificationsOnce()
-                                    if (step == SetupStep.DONE) a.finishSetup() else go(i + 1)
+                                    if (step == SetupStep.DONE) a.finishSetup() else go(steps[i + 1])
                                 },
-                                if (step == SetupStep.DONE) rows.first else null, onFocus = { rows.works = true },
+                                if (step == SetupStep.DONE || bare) rows.first else null, onFocus = { rows.works = true },
                             )
                             FireButton(
                                 word, fire, next.focused, next.modifier, style = if (word == "Skip") FireButtonStyle.Glass else FireButtonStyle.Primary,
@@ -206,34 +225,36 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
 private fun title(step: SetupStep) = when (step) {
     SetupStep.WELCOME -> "Welcome to Wildfire"
     SetupStep.SEARCH -> "Search and privacy"
-    SetupStep.HEARTH -> if (HearthTheme.installed) "Hearth is on this device" else "Make it yours"
-    SetupStep.LINKS -> "Open links in Wildfire?"
+    SetupStep.EXTRAS -> "A few extras"
+    SetupStep.LOOK -> "Make it yours"
     SetupStep.DONE -> "Ready to browse"
 }
 
 private fun text(step: SetupStep) = when (step) {
     SetupStep.WELCOME -> "A browser for your controller, on Firefox's engine. A few short steps, all changeable later in Settings."
     SetupStep.SEARCH -> "Where searches go, and what Wildfire blocks. Ads and trackers are blocked from the start."
-    SetupStep.HEARTH -> if (HearthTheme.installed) "Wildfire can look and work like Hearth. All of this is optional, and can be changed later in Settings."
-    else "Pick a theme and an accent colour. Everything else is in Settings, whenever you want it."
-    SetupStep.LINKS -> "Optional. Each of these can wait: they are in Settings too."
+    SetupStep.EXTRAS -> "All optional. You find them in Settings too."
+    SetupStep.LOOK -> "Pick a theme and an accent colour. Everything else is in Settings, whenever you want it."
     SetupStep.DONE -> "Anything marked Later is in Settings whenever you want it. Press a row to change it now."
 }
 
+/** Everything about Hearth, when it is on this device, and the button that confirms, unless Hearth sets it. */
 @Composable
 private fun Welcome(a: MainActivity) {
     val s = a.prefs
-    Setting(
-        "Button layout", "B is the Nintendo layout: X and Y swap too",
-        value = buttonLayoutNames[if (a.look.confirmRight) 1 else 0], opens = true, first = true,
-    ) {
-        a.dialog = Dlg.Pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) {
-            s.confirmRight = it == 1; s.hearthLayout = false; a.updateLook()
-        }
-    }
     val hearth = HearthTheme.installed
-    Setting("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", opens = true, last = !hearth) { a.dialog = Dlg.LearnConfirm }
-    if (hearth) Setting("Hearth is on this device", "Wildfire can look and work like it, in step 3", value = "Found", ember = true, acts = false, last = true)
+    val learn = canLearn() && !hearthButtons(s)
+    if (hearth) {
+        val old = HearthTheme.status != HearthTheme.Status.FOUND
+        Setting("Match Hearth", if (old) "Needs Hearth 0.2.0 or newer" else "Theme, accent colour and sound volume", on = s.matchHearth, first = true) {
+            s.matchHearth = !s.matchHearth; a.updateLook()
+        }
+        Setting("Use Hearth's button layout", "The same button confirms in both apps", on = s.hearthLayout, last = !learn) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
+    }
+    if (learn) Setting(
+        "Confirm button", "Press here, then press the button you use to confirm", value = if (s.letterPrint.isEmpty()) "Set" else a.look.letters.value, opens = true,
+        first = !hearth, last = true,
+    ) { a.dialog = Dlg.LearnConfirm }
 }
 
 @Composable
@@ -259,31 +280,45 @@ private fun Search(a: MainActivity) {
     SettingNote("Android asks once about notifications: downloads use them.")
 }
 
-/** [first]: its first theme is where the step starts. */
+/** The theme in one row, so the accent colours are in view without scrolling. The step starts on the current theme. */
 @Composable
-private fun LookPicker(a: MainActivity, first: Boolean) {
+private fun LookPicker(a: MainActivity) {
     val s = a.prefs
     Group("Theme")
-    themeNames.forEachIndexed { n, t -> Setting(t, themeSubs[n], ember = s.themeIndex == n, first = first && n == 0) { s.themeIndex = n; a.updateLook() } }
+    BoxWithConstraints {
+        if (maxWidth >= THEME_ROW_FROM) ThemeRow(s.themeIndex) { s.themeIndex = it; a.updateLook() }
+        else Setting("Theme", value = themeNames[s.themeIndex.coerceIn(0, themeNames.lastIndex)], opens = true, first = true) {
+            a.dialog = Dlg.Pick("Theme", themeNames, s.themeIndex, themeSubs) { s.themeIndex = it; a.updateLook() }
+        }
+    }
     Group("Accent colour" + (accentNames.getOrNull(s.accent)?.let { "  \u00B7  $it" } ?: ""))
     Swatches(s.accent, false) { s.accent = it; a.updateLook() }
 }
 
+/** The four themes fit side by side from this width on. */
+private val THEME_ROW_FROM = 400.dp
+
+/** All themes side by side, as in Hearth's setup. */
 @Composable
-private fun HearthStep(a: MainActivity) {
-    val s = a.prefs
-    val found = HearthTheme.status == HearthTheme.Status.FOUND
-    Setting("Match Hearth", if (found) "Hearth's theme and accent colour" else "Needs Hearth 0.2.0 or newer", on = s.matchHearth, first = true) {
-        s.matchHearth = !s.matchHearth; a.updateLook()
+private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
+    val fire = LocalFire.current
+    val rows = LocalSettingRows.current
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fireGlass(fire, RoundedCornerShape(50)).padding(3.dp)) {
+        themeNames.forEachIndexed { i, name ->
+            FocusBox(
+                { onChoose(i) }, Modifier.height(40.dp), RoundedCornerShape(50), Color.Transparent, if (i == chosen) rows.first else null,
+                onFocus = { rows.works = true }, contentAlignment = Alignment.Center,
+                restLook = if (i == chosen) Modifier.background(fire.text.copy(alpha = 0.14f), RoundedCornerShape(50)) else Modifier,
+            ) {
+                T(name, Modifier.padding(horizontal = 16.dp), 15, LocalPal.current.text, if (i == chosen) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
-    val own = !(s.matchHearth && found)
-    Setting("Use Hearth's button layout", "The same button confirms as in Hearth", on = s.hearthLayout, last = !own) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
-    if (own) LookPicker(a, false)
 }
 
 /** The step's two tasks, a coal until they are done, and Ember beside them. Two cards in a row, one on an upright phone. */
 @Composable
-private fun Links(a: MainActivity) {
+private fun Extras(a: MainActivity) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val rows = LocalSettingRows.current
     val browser = a.isDefaultBrowser()
@@ -320,16 +355,16 @@ private fun Option(title: String, sub: String, modifier: Modifier, focusRequeste
 }
 
 @Composable
-private fun Done(a: MainActivity, go: (Int) -> Unit) {
+private fun Done(a: MainActivity, look: Boolean, go: (SetupStep) -> Unit) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
     val s = a.prefs
     @Composable fun task(title: String, sub: String, done: Boolean, last: Boolean = false) =
-        Setting(title, sub, value = if (done) "Done" else "Later", ember = done, last = last) { go(3) }
-    Setting("Buttons", if (s.hearthLayout) "From Hearth" else "Learn the confirm button is in Settings, Controls", value = buttonLayoutNames[if (a.look.confirmRight) 1 else 0]) { go(0) }
-    Setting("Search", if (s.suggestions) "With suggestions" else "Without suggestions", value = searchNames[s.search.coerceIn(0, searchNames.lastIndex)]) { go(1) }
-    Setting("Ad blocker", "uBlock Origin", value = if (s.adBlock) "On" else "Off") { go(1) }
-    if (HearthTheme.installed) Setting("Hearth", "Look and buttons", value = if (s.matchHearth || s.hearthLayout) "Linked" else "Not linked") { go(2) }
-    else Setting("Look", accentNames[s.accent.coerceIn(0, accentNames.lastIndex)], value = themeNames[s.themeIndex.coerceIn(0, themeNames.lastIndex)]) { go(2) }
+        Setting(title, sub, value = if (done) "Done" else "Later", ember = done, last = last) { go(SetupStep.EXTRAS) }
+    if (canLearn() || hearthButtons(s)) Setting("Buttons", if (hearthButtons(s)) "From Hearth" else "Which button confirms", value = a.look.letters.value) { go(SetupStep.WELCOME) }
+    Setting("Search", if (s.suggestions) "With suggestions" else "Without suggestions", value = searchNames[s.search.coerceIn(0, searchNames.lastIndex)]) { go(SetupStep.SEARCH) }
+    Setting("Ad blocker", "uBlock Origin", value = if (s.adBlock) "On" else "Off") { go(SetupStep.SEARCH) }
+    if (HearthTheme.installed) Setting("Hearth", "Look and buttons", value = if (s.matchHearth || s.hearthLayout) "Linked" else "Not linked") { go(SetupStep.WELCOME) }
+    if (look) Setting("Look", accentNames[s.accent.coerceIn(0, accentNames.lastIndex)], value = themeNames[s.themeIndex.coerceIn(0, themeNames.lastIndex)]) { go(SetupStep.LOOK) }
     task("Default browser", "Links from other apps open here", a.isDefaultBrowser())
     task("Notification access", "Your notifications in the quick menu", Notifs.hasAccess(a), last = true)
 }

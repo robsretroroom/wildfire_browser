@@ -61,7 +61,7 @@ object HearthTheme {
         internal set // the pictures of the locked rows
     /** Hearth is there, but too old to answer. */
     var installed by mutableStateOf(false)
-        private set
+        internal set
     private val listeners = mutableSetOf<() -> Unit>()
     private val visible = mutableSetOf<Any>()
     private var observing = false
