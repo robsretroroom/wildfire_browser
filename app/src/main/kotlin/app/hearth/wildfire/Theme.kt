@@ -23,7 +23,7 @@ val themeSubs = listOf("Light background", "The default", "True black", "Switche
 val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey", "Flare")
 val accentColors = listOf(
     Color(0xFFFFB454), Color(0xFF7CE0C3), Color(0xFF6AA9FF), Color(0xFFA58BFF), Color(0xFFFF7EB6), Color(0xFFFF6B6B),
-    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF4D1C),
+    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF7A1F),
 )
 
 fun palette(mode: ThemeMode, accent: Int): Pal {
@@ -45,11 +45,6 @@ fun palette(mode: ThemeMode, accent: Int): Pal {
 }
 
 val LocalPal = staticCompositionLocalOf { palette(ThemeMode.DARK, 0) }
-
-/** Hearth's coral, used by the logo. */
-val Coral = Color(0xFFFF7A45)
-/** The green of the shield badge. */
-val ShieldGreen = Color(0xFF6FD08C)
 
 /** The style of Android's start screen that goes with [pal]: the same three as Firelight's (Pal.fire). */
 fun startTheme(pal: Pal): Int = when {

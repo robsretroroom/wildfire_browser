@@ -37,7 +37,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
@@ -81,9 +80,8 @@ fun SettingsScreen(
         Box(Modifier.size(1.dp).focusRequester(a.settingsPark).focusProperties { canFocus = a.settingsParked }.focusable())
         Column(Modifier.fillMaxSize()) {
             if (compact) phoneStatus()
-            // a phone used by touch has no hints: the kit's empty bar lies below the screen's edge
             CompositionLocalProvider(LocalFireBand provides false) {
-                Box(Modifier.weight(1f).then(if (touch) Modifier.reachBelow() else Modifier)) {
+                Box(Modifier.weight(1f)) {
                     if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
                 }
             }
@@ -91,14 +89,7 @@ fun SettingsScreen(
     }
 }
 
-/** Makes room for the hint bar's height below the edge. */
-internal fun Modifier.reachBelow(): Modifier = layout { m, c ->
-    val more = FireSpec.BAR.roundToPx()
-    val p = m.measure(c.copy(minHeight = c.maxHeight + more, maxHeight = c.maxHeight + more))
-    layout(p.width, c.maxHeight) { p.place(0, 0) }
-}
-
-/** The hints as the kit's bar takes them. Those of an open dialog come first. A tap on L1/R1 goes to the next page. */
+/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Those of an open dialog come first. A tap on L1/R1 goes to the next page. */
 @Composable
 private fun settingsHints(a: MainActivity, touch: Boolean, vararg own: Pair<String, String>): List<FireHint> {
     if (touch) return emptyList()
@@ -117,6 +108,7 @@ private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Co
         FireApp.Wildfire, "Wildfire", WildfireSettingsCards, LocalFire.current, cards.indexOfFirst { it.focused }, animate = LocalAnim.current,
         headerRight = status, hints = settingsHints(a, touch, "A" to "Open", "B" to "Back"), cardModifier = { cards[it].modifier },
         onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier,
+        bar = !touch,
         shared = FireSettingsBottomRow.mapIndexed { i, c -> if (i == FireSettingsBottomRow.lastIndex) c.copy(badge = badge) else c },
     )
 }
@@ -153,7 +145,7 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
                 }
             },
             onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier, listState = list,
-            keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
+            bar = !touch, keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
             about = if (wide) ({ FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH)) }) else null,
         ) {
             CompositionLocalProvider(LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) { SettingsPage(a, page, version) }

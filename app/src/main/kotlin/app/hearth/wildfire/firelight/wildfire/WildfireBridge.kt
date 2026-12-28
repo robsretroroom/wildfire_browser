@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.FireFlare
+import app.hearth.wildfire.firelight.FireFlareLight
 import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireMode
 import app.hearth.wildfire.firelight.FirePal
@@ -180,10 +182,10 @@ fun readable(color: Color, on: Color, text: Color): Color {
 
 /**
  * The tile and the letter in place of a missing icon, on the card whose colours [pal] has (Pal.onFocus on a focused one). In the
- * accent's tone; only with Flare, whose tone would be red-brown, a grey tile with a red letter: light on a dark card, dark on a light one.
+ * accent's tone; only with Flare, whose tone would be brown, a grey tile with an orange letter: light on a dark card, dark on a light one.
  */
 fun letterTile(pal: Pal, fire: FirePal): Pair<Color, Color> = when {
     !fire.neutral -> pal.accent.copy(alpha = 0.22f) to pal.text
-    pal.text.luminance() > 0.2f -> Color(0xFFDEDDDA) to Color(0xFFC73C16)
-    else -> Color(0xFF2C2C2C) to Color(0xFFFF4D1C)
+    pal.text.luminance() > 0.2f -> Color(0xFFDEDDDA) to FireFlareLight
+    else -> Color(0xFF2C2C2C) to FireFlare
 }

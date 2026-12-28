@@ -7,7 +7,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -149,7 +148,6 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     a.setupBack = { if (i > 0) { Sounds.back(); go(i - 1) } }
     val rows = remember(i) { SettingRows(FocusRequester(), ScrollState(0)) }
     LaunchedEffect(i) { rows.first.startHere() }
-    val flame by animateFloatAsState(fireSetupFlame(i, steps.size), tween(if (LocalAnim.current) 500 else 0), label = "setupFlame")
     val trap = rememberTrap(hold = true) { a.dialog == null && a.setup }
     val hints = if (touch) emptyList() else fireHints(
         a.dialogHints ?: ((if (rows.works) listOf("A" to "Select") else emptyList()) + (if (i > 0) listOf("B" to "Back") else emptyList())),
@@ -158,10 +156,9 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
         Column(Modifier.fillMaxSize()) {
             if (compact) phoneStatus()
             CompositionLocalProvider(LocalFireBand provides false, LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) {
-                // a phone used by touch has no hints: the kit's empty bar lies below the screen's edge
-                Box(Modifier.weight(1f).then(if (touch) Modifier.reachBelow() else Modifier)) {
+                Box(Modifier.weight(1f)) {
                     FireSetupFrame(
-                        FireApp.Wildfire, fire, steps.map { if (it == SetupStep.HEARTH && !HearthTheme.installed) "Look" else it.label }, i, title(step), text = text(step), compact = compact, flame = flame, hints = hints,
+                        FireApp.Wildfire, fire, steps.map { if (it == SetupStep.HEARTH && !HearthTheme.installed) "Look" else it.label }, i, title(step), text = text(step), compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
                         content = {
                             key(i) {
                                 Choices(rows.list) {
