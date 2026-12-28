@@ -1297,6 +1297,26 @@ class FirelightShotsTest {
         Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}) {} }
     }
 
+    /** Fast scrolling: only a stick held all the way, and only after a moment. */
+    @Test fun scrollsFasterWhileHeld() {
+        fun near(want: Float, got: Float) = org.junit.Assert.assertEquals(want, got, 0.05f)
+        /** Holds the stick at [ry] from [from] to [to], a frame every 16 ms, and says the last answer. */
+        fun ScrollPace.hold(ry: Float, from: Long, to: Long): Float { var last = 0f; for (t in from..to step 16) last = times(0f, ry, t); return last }
+        val p = ScrollPace()
+        near(1f, p.hold(0.6f, 1000, 9000))
+        near(1f, p.hold(1f, 9016, 9500))
+        near(3f, p.hold(1f, 9516, 9016 + 1750))
+        near(5f, p.hold(1f, 10782, 14000))
+        // not quite all the way for a moment: it goes on
+        near(5f, p.hold(0.8f, 14016, 14100))
+        // the other way, a smaller tilt, or let go: from the start
+        near(1f, p.hold(-1f, 14116, 14300))
+        near(1f, p.hold(0.5f, 14316, 14400))
+        near(1f, p.hold(1f, 14416, 14800))
+        near(5f, p.hold(1f, 14816, 19000))
+        near(1f, p.hold(1f, 19300, 19600))
+    }
+
     /** The bars never start a loop with the page: hiding them moves it, and that movement must not bring them back. */
     @Test fun barsDontLoop() {
         fun rule() = BarsRule(12f, 120f)

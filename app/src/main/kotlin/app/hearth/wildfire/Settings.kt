@@ -441,7 +441,7 @@ private fun ControlsPage(a: MainActivity) {
     Setting("Cursor speed", "Left stick", "Left stick. How far you tilt it sets the pace.", speedNames[s.cursorSpeed.coerceIn(0, 2)], opens = true) {
         a.pick("Cursor speed", speedNames, s.cursorSpeed) { s.cursorSpeed = it }
     }
-    Setting("Scroll speed", "Right stick", "Right stick. How far you tilt it sets the pace.", speedNames[s.scrollSpeed.coerceIn(0, 2)], opens = true, last = ember) {
+    Setting("Scroll speed", "Right stick", "Right stick. How far you tilt it sets the pace. Held all the way, it gets faster and faster.", speedNames[s.scrollSpeed.coerceIn(0, 2)], opens = true, last = ember) {
         a.pick("Scroll speed", speedNames, s.scrollSpeed) { s.scrollSpeed = it }
     }
     if (!ember) {

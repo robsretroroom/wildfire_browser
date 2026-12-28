@@ -16,7 +16,7 @@ Wildfire is in beta. Please report what works and what does not.
 | Y | Bookmarks | New tab (Tabs) |
 | D-pad | Jump from link to link | Move |
 | Left stick | Cursor (tilt further to move faster) | Move, like the D-pad |
-| Right stick | Scroll (tilt further to scroll faster) | |
+| Right stick | Scroll (tilt further to scroll faster; held all the way, it gets faster and faster) | |
 | L3 | Click at the cursor | |
 | R3 | Back to the top of the page | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |

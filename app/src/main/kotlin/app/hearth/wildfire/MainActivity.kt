@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
     private var barsTab: Tab? = null
     private var lastScroll = 0L
+    private val scrollPace = ScrollPace()
     var compact = false
 
     // the tour
@@ -1620,9 +1621,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
         hintsUp = cursorVisible && (now - cursorIdleSince < HINTS_STAY || onHints(v))
 
-        // scrolling: right stick, further tilt scrolls faster
+        // scrolling: right stick, further tilt scrolls faster, and held all the way it gets faster and faster
         if (rx != 0f || ry != 0f) {
-            val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f
+            val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f * scrollPace.times(rx, ry, now)
             wheel(v, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
         }
     }
