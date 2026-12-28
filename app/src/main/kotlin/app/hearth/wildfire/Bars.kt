@@ -1,6 +1,13 @@
 package app.hearth.wildfire
 
 /**
+ * Whether the bars are away: hidden by scrolling ([scrolled]), or by holding R3 ([byHand]). By hand they stay away over every page until
+ * R3 is held again, but come back while something is [open] over the page (its hints are in the bar), and without a [controller],
+ * as nobody could hold R3 then.
+ */
+fun areBarsAway(scrolled: Boolean, byHand: Boolean, open: Boolean, controller: Boolean) = scrolled || (byHand && !open && controller)
+
+/**
  * When the bars hide and come back while a page is scrolled. Hiding them makes the page larger and moves it, which looks like scrolling
  * to the page itself; without care that brings them back at once, and so on, round and round:
  *

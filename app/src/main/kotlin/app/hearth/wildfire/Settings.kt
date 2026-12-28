@@ -382,7 +382,7 @@ private fun LookPage(a: MainActivity) {
     Group("Accent colour" + (accentNames.getOrNull(accent)?.let { "  \u00B7  $it" } ?: ""), lock = locked)
     Swatches(accent, locked) { s.accent = it; a.changed() }
     Group("Screen")
-    Setting("Hide bars while scrolling", "The page gets the whole screen", "Scrolling down gives the page the whole screen, scrolling up brings the bars back.", on = s.hideBars) {
+    Setting("Hide bars while scrolling", "The page gets the whole screen", "Scrolling down gives the page the whole screen, scrolling up brings the bars back. Holding R3 on a page hides them until you hold it again.", on = s.hideBars) {
         s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
     }
     Setting(

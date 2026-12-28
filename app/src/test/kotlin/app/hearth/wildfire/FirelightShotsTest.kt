@@ -1297,6 +1297,15 @@ class FirelightShotsTest {
         Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}) {} }
     }
 
+    /** Bars hidden with R3: over every page, but not while something is open over it, nor without a controller to bring them back. */
+    @Test fun barsByHand() {
+        org.junit.Assert.assertFalse(areBarsAway(scrolled = false, byHand = false, open = false, controller = true))
+        org.junit.Assert.assertTrue(areBarsAway(scrolled = false, byHand = true, open = false, controller = true))
+        org.junit.Assert.assertFalse(areBarsAway(scrolled = false, byHand = true, open = true, controller = true))
+        org.junit.Assert.assertFalse(areBarsAway(scrolled = false, byHand = true, open = false, controller = false))
+        org.junit.Assert.assertTrue("scrolling hides them as before", areBarsAway(scrolled = true, byHand = false, open = false, controller = false))
+    }
+
     /** Fast scrolling: only a stick held all the way, and only after a moment. */
     @Test fun scrollsFasterWhileHeld() {
         fun near(want: Float, got: Float) = org.junit.Assert.assertEquals(want, got, 0.05f)

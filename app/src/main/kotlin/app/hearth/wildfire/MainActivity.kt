@@ -159,6 +159,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         get() = barsAway
         set(v) { if (v != barsAway) { barsRule.changed(SystemClock.uptimeMillis()); barsAway = v } }
     private var barsAway by mutableStateOf(false)
+    /** The player hid the bars by holding R3. Until Wildfire closes, or R3 is held again. */
+    private var barsOff by mutableStateOf(false)
+    /** The bars are not on the screen, for whatever reason. */
+    val barsGone: Boolean get() = areBarsAway(barsAway, barsOff, overlay != Overlay.NONE || dialog != null || findOpen || touring || setup, FireController.inUse)
     private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
     private var barsTab: Tab? = null
     private var lastScroll = 0L
@@ -989,6 +993,16 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Another tab: how far that one was scrolled is where [BarsRule] starts. */
     private fun followBars(tab: Tab) { if (tab !== barsTab) { barsTab = tab; barsRule.start(tab.scrollY) } }
 
+    /** R3 held: hides the bars, or brings them back. */
+    private fun turnBarsByHand() {
+        if (!onPage || findOpen || browser.tab?.fullscreen == true) return
+        if (barsOff) Sounds.back() else Sounds.select()
+        barsOff = !barsOff
+        // what scrolling did before counts no more, and the page's jump is not taken for scrolling
+        barsHidden = false
+        barsRule.changed(SystemClock.uptimeMillis())
+    }
+
     /** What [BarsRule] says: true hides the bars, false brings them back, null leaves them. */
     private fun turnBars(hide: Boolean?) {
         if (hide == null || !prefs.hideBars || overlay != Overlay.NONE || findOpen) return
@@ -1179,7 +1193,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // the logo animation: any button skips it
         if (splash) { if (first) skipSplash(); return true }
         if (!pressing && ev.device != null) touched = false
-        if (first && !isDpad) barsHidden = false
+        // R3 waits: held it hides them, and they would flash up before
+        if (first && !isDpad && code != KeyEvent.KEYCODE_BUTTON_THUMBR) barsHidden = false
 
         if (menuMoving && dialog == null && !touring && !setup) {
             if (first && (code == KeyEvent.KEYCODE_BUTTON_SELECT || code == back)) turnMenu()
@@ -1437,7 +1452,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 }
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_THUMBR -> { if (first) t.session.panZoomController.scrollToTop(); return true }
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> return held(code, down, first, 550, { turnBarsByHand() }) { t.session.panZoomController.scrollToTop() }
         }
         return true
     }
@@ -1604,7 +1619,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             cursorX += mx * abs(mx) * speed * dt
             cursorY += my * abs(my) * speed * dt
             var edgeScroll = 0f
-            if (!barsHidden && screenH > 0f) {
+            if (!barsGone && screenH > 0f) {
                 // the bars are showing: the cursor moves over them too, to press their buttons
                 cursorY = cursorY.coerceIn(-pageTop, screenH - pageTop - 1f)
                 cursorX = cursorX.coerceIn(-pageLeft, screenW - pageLeft - 1f)

@@ -18,7 +18,7 @@ Wildfire is in beta. Please report what works and what does not.
 | Left stick | Cursor (tilt further to move faster) | Move, like the D-pad |
 | Right stick | Scroll (tilt further to scroll faster; held all the way, it gets faster and faster) | |
 | L3 | Click at the cursor | |
-| R3 | Back to the top of the page | |
+| R3 | Back to the top of the page; held: hide the bars, or bring them back | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
 | L1 / R1 | | Normal or private tabs (Tabs), the quick menu's tabs, the pages of Settings |
 | L2 / R2 | Zoom the page out / in, both together back to 100% | |

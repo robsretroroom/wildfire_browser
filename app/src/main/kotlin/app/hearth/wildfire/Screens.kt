@@ -188,7 +188,7 @@ fun BrowserScreen(a: MainActivity) {
         // the keyboard only takes room away: everything ends above it
         Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
         val touchPhone = !fireShowsHints((widthPx / pxPerUnit).dp, a.controller)
-        val hidden = a.barsHidden && !full && !addressing && tab != null && !tab.isStart
+        val hidden = a.barsGone && !full && !addressing && tab != null && !tab.isStart
         // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
         val barAway = full || hidden || (keyboardOpen && (addressing || !touchPhone))
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
