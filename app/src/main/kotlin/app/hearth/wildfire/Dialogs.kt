@@ -488,14 +488,17 @@ fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pa
     ) { DialogButton("Close", main = true, focusRequester = close) { onClose() } }
 }
 
+@Composable
+private fun LearnConfirmDialog(a: MainActivity, bar: Dp) = LearnConfirmView(bar, rememberTrap(a.dialog), rememberHintsOf(a)) { a.closeDialog() }
+
 /** The next A or B is the answer here, so there is no hint for either. */
 @Composable
-private fun LearnConfirmDialog(a: MainActivity, bar: Dp) {
+fun LearnConfirmView(bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit) {
     val cancel = remember { FocusRequester() }
     DialogFrame(
-        "Press the button you use to confirm", bar, rememberTrap(a.dialog), cancel, emptyList(), rememberHintsOf(a), { a.closeDialog() },
+        "Press the button you use to confirm", bar, trap, cancel, emptyList(), onHints, onClose,
         text = "It is one of the four on the right. Wildfire sets the rest from it. You can change it later in Settings, Controls.",
-    ) { DialogButton("Cancel", focusRequester = cancel) { a.closeDialog() } }
+    ) { DialogButton("Cancel", focusRequester = cancel) { onClose() } }
 }
 
 /** The saved sign-ins: the row copies the password, X or the round X removes it. */

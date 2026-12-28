@@ -28,9 +28,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -237,6 +239,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (add.isEmpty()) toast("All of them were already there") else toast("${add.size} bookmarks imported", ok = true)
     }
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Crash.install(this)
@@ -259,7 +262,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
         HearthTheme.addListener(themeListener)
         if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
         Updater.load(prefs)
-        setContent {
+        // With the animations off everything Compose moves by itself (a list that scrolls to the focused row) is there at once, as with
+        // Android's own "Remove animations". What follows a finger still moves.
+        val speed = object : MotionDurationScale {
+            override val scaleFactor: Float get() = if (!prefs.animations) 0f
+            else android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+        setContent(window.decorView.createLifecycleAwareWindowRecomposer(speed, lifecycle)) {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
                 // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen
                 app.hearth.wildfire.firelight.wildfire.ProvideFire { BrowserScreen(this) }
@@ -373,8 +382,34 @@ class MainActivity : ComponentActivity(), Browser.Events {
      * before another app takes the screen: nobody could read it.
      */
     fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false) {
+        // away from Wildfire nobody reads it, and its chime would ring in another app: it comes on the way back
+        if (away || pip) { waiting = { toast(text, ok, toDo) }; return }
         Sounds.notice()
         show(text, ok, toDo)
+    }
+
+    /** Wildfire is not on the screen. */
+    private var away = false
+    /** The last message that came while Wildfire was away. */
+    private var waiting: (() -> Unit)? = null
+    /** Downloads that finished and were not announced yet: one message for all of them. */
+    private var finished = 0
+    /** Until then the message that waited can be read. */
+    private var quietUntil = 0L
+
+    override fun onStart() { super.onStart(); away = false }
+
+    override fun onStop() { super.onStop(); away = true }
+
+    /** Called once a frame, so only on the screen. A video, or a page that fills the screen, is never talked over: it comes afterwards. */
+    private fun tellWaiting() {
+        if (pip) return
+        waiting?.let { waiting = null; it(); quietUntil = messageUntil; return }
+        val t = browser.tab
+        val text = finishedText(finished)
+        if (text == null || SystemClock.uptimeMillis() < quietUntil || setup || splash || touring || t?.fullscreen == true || t?.playing == true) return
+        finished = 0
+        toast(text, ok = true)
     }
 
     /** A value that just changed (zoom, text size): the same pill, without the sound of a message at every step. */
@@ -829,7 +864,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         ) {
             val card = if (prefs.downloadsOnCard) Downloads.sdCard(this) else null
             toast(if (prefs.downloadsOnCard && card == null) "No SD card found, saving to internal storage" else "Download started")
-            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total, card) { toast("Download finished", ok = true) }
+            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total, card) { finished++ }
         }
     }
 
@@ -1512,6 +1547,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun frame(dt: Float) {
         val now = SystemClock.uptimeMillis()
         if (message != null && now > messageUntil) message = null
+        tellWaiting()
         // a new version: said once, and never over a video, the setup or the tour
         if (message == null && !setup && !splash && !touring && !pip && browser.tab?.fullscreen != true) Updater.untold()?.let {
             Updater.tell(prefs)

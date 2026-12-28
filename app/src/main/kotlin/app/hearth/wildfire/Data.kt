@@ -266,6 +266,13 @@ object Downloads {
     }
 }
 
+/** One message for all downloads that finished, or null when none did. */
+fun finishedText(count: Int): String? = when (count) {
+    0 -> null
+    1 -> "Download finished"
+    else -> "$count downloads finished"
+}
+
 fun sizeText(bytes: Long): String = when {
     bytes < 0 -> ""
     bytes < 1024 -> "$bytes B"
