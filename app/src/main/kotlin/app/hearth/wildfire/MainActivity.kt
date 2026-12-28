@@ -67,6 +67,8 @@ private const val HINTS_STAY = 2000L
  */
 class MainActivity : ComponentActivity(), Browser.Events {
     companion object {
+        /** Off only in the tests, which bring their own clock: Compose's real one would outlive a test and disturb the next ones. */
+        internal var ownClock = true
         var instance: MainActivity? = null
         /** What X removes: the focused bookmark, visit, download, tab or notification. */
         var removeFocused: (() -> Unit)? = null
@@ -268,7 +270,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             override val scaleFactor: Float get() = if (!prefs.animations) 0f
             else android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }
-        setContent(window.decorView.createLifecycleAwareWindowRecomposer(speed, lifecycle)) {
+        setContent(if (ownClock) window.decorView.createLifecycleAwareWindowRecomposer(speed, lifecycle) else null) {
             CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
                 // Firelight: the palette, the type and Wildfire's colours in Firelight's, for every screen
                 app.hearth.wildfire.firelight.wildfire.ProvideFire { BrowserScreen(this) }

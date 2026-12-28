@@ -191,10 +191,9 @@ class FirelightShotsTest {
 
     /** Starts the real [activity] for [test] and ends it again: left alone, it would go on drawing frames into the tests after this one. */
     private fun <A : android.app.Activity> started(activity: Class<A>, test: (A) -> Unit) {
-        // ten frames a second are enough here: Robolectric's own pace is a frame every millisecond, thousands of drawings for a few seconds
-        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(100))
+        MainActivity.ownClock = false
         val c = org.robolectric.Robolectric.buildActivity(activity).setup()
-        try { test(c.get()) } finally { c.pause().stop().destroy() }
+        try { test(c.get()) } finally { c.pause().stop().destroy(); MainActivity.ownClock = true }
     }
 
     @Test fun realStart() = real("real_start", app.hearth.wildfire.MainActivity::class.java)
