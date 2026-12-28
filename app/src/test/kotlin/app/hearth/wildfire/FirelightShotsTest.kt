@@ -183,9 +183,16 @@ class FirelightShotsTest {
      */
     private fun real(name: String, activity: Class<out android.app.Activity>) {
         Prefs(org.robolectric.RuntimeEnvironment.getApplication()).accent = ORANGE
-        val a = org.robolectric.Robolectric.buildActivity(activity).setup().get()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
-        a.window.decorView.captureRoboImage("build/screens/$name.png")
+        started(activity) { a ->
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+            a.window.decorView.captureRoboImage("build/screens/$name.png")
+        }
+    }
+
+    /** Starts the real [activity] for [test] and ends it again: left alone, it would go on drawing frames into the tests after this one. */
+    private fun <A : android.app.Activity> started(activity: Class<A>, test: (A) -> Unit) {
+        val c = org.robolectric.Robolectric.buildActivity(activity).setup()
+        try { test(c.get()) } finally { c.pause().stop().destroy() }
     }
 
     @Test fun realStart() = real("real_start", app.hearth.wildfire.MainActivity::class.java)
@@ -835,8 +842,7 @@ class FirelightShotsTest {
     }
 
     /** "Confirm button": the press, then the question about its letter, then the message. */
-    @Test fun learnsTheButton() {
-        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    @Test fun learnsTheButton() = started(MainActivity::class.java) { a ->
         a.dialog = Dlg.LearnConfirm
         val b = android.view.KeyEvent.KEYCODE_BUTTON_B
         a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, b))

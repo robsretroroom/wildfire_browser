@@ -235,7 +235,7 @@ private fun text(step: SetupStep) = when (step) {
     SetupStep.WELCOME -> "A browser for your controller, on Firefox's engine. A few short steps, all changeable later in Settings."
     SetupStep.SEARCH -> "Where searches go, and what Wildfire blocks. Ads and trackers are blocked from the start."
     SetupStep.EXTRAS -> "All optional. You find them in Settings too."
-    SetupStep.LOOK -> "Pick a theme and an accent colour. Everything else is in Settings, whenever you want it."
+    SetupStep.LOOK -> "A theme and an accent colour. Both are in Settings too."
     SetupStep.DONE -> "Anything marked Later is in Settings whenever you want it. Press a row to change it now."
 }
 
@@ -281,11 +281,10 @@ private fun Search(a: MainActivity) {
     SettingNote("Android asks once about notifications: downloads use them.")
 }
 
-/** The theme in one row, so the accent colours are in view without scrolling. The step starts on the current theme. */
+/** The theme in one row and without a heading (the line above names it), so all accent colours are in view without scrolling. The step starts on the current theme. */
 @Composable
 private fun LookPicker(a: MainActivity) {
     val s = a.prefs
-    Group("Theme")
     BoxWithConstraints {
         if (maxWidth >= THEME_ROW_FROM) ThemeRow(s.themeIndex) { s.themeIndex = it; a.updateLook() }
         else Setting("Theme", value = themeNames[s.themeIndex.coerceIn(0, themeNames.lastIndex)], opens = true, first = true) {
