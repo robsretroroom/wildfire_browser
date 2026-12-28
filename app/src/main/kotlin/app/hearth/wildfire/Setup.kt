@@ -15,10 +15,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -339,8 +341,8 @@ private fun Extras(a: MainActivity) {
     val each = if (LocalCompact.current) 1 else 2
     Column(Modifier.padding(vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
         cards.chunked(each).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-                line.forEach { it(Modifier.weight(1f)) }
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                line.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
                 if (line.size < each) Spacer(Modifier.weight(1f))
             }
         }
