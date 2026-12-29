@@ -197,6 +197,12 @@ class FirelightShotsTest {
         try { test(c.get()) } finally { c.pause().stop().destroy(); MainActivity.ownClock = true }
     }
 
+    /** Lets the real app go on for so long: the frames come from the test's clock, and the app never stands still by itself. */
+    private fun letRun(ms: Long) {
+        rule.mainClock.autoAdvance = false
+        repeat((ms / 16).toInt() + 1) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); rule.mainClock.advanceTimeBy(16) }
+    }
+
     @Test fun realStart() = real("real_start", app.hearth.wildfire.MainActivity::class.java)
 
     /** A controller is in use: in touch mode, the tests' default, nothing but a text field takes the focus. */
@@ -554,7 +560,7 @@ class FirelightShotsTest {
         Downloads.items.addAll(files().filter { it.state != DState.RUNNING && it.state != DState.WAITING })
         try {
             a.dialog = Dlg.Downloads
-            fun settle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+            fun settle() = letRun(500)
             fun x(name: String) { settle(); rule.onNode(hasText(name) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus); settle(); MainActivity.removeFocused!!.invoke(); settle() }
             x("bios_pack.zip")
             val ask = a.dialog as Dlg.Confirm
@@ -893,7 +899,9 @@ class FirelightShotsTest {
                 n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
                 val said = r[0].layoutInput.text.text
                 seen += said
-                org.junit.Assert.assertFalse("$where: does not fit: $said", r[0].hasVisualOverflow)
+                // (hasVisualOverflow says yes to every text shorter than its line here)
+                val wide = (0 until r[0].lineCount).maxOf { r[0].getLineRight(it) }
+                org.junit.Assert.assertFalse("$where: does not fit: $said", r[0].didOverflowHeight || r[0].isLineEllipsized(r[0].lineCount - 1) || wide > r[0].size.width + 1)
             }
         }
         fun pages(state: String) = SettingsPages.cards.indices.forEach { page ->
@@ -1695,9 +1703,8 @@ class FirelightShotsTest {
     private fun cursorHits(upright: Boolean) = started(MainActivity::class.java) { a ->
         a.setup = false; a.splash = false; a.touring = false; a.dialog = null
         a.browser.tab!!.url = "https://example.org/"
-        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
         val confirm = if (a.look.confirmRight) android.view.KeyEvent.KEYCODE_BUTTON_B else android.view.KeyEvent.KEYCODE_BUTTON_A
-        fun settle() = main.idleFor(java.time.Duration.ofMillis(400))
+        fun settle() = letRun(400)
         val got = mutableListOf<Pair<Float, Float>>()
         val sizes = mutableListOf<Int>()
         for (hidden in listOf(false, true, false)) {
