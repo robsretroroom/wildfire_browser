@@ -259,7 +259,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         Sounds.init(this)
         Sounds.apply(prefs)
         History.load(this)
-        Downloads.load(prefs)
+        Downloads.load(this, prefs)
+        Downloads.onDone = { finished++ }
         look = resolveLook(prefs)
         startScreen()
         updateController()
@@ -400,6 +401,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var away = false
     /** The last message that came while Wildfire was away. */
     private var waiting: (() -> Unit)? = null
+    /** The row of the downloads window the focus starts on: the one a question was about. */
+    var downloadsAt = 0
     /** Downloads that finished and were not announced yet: one message for all of them. */
     private var finished = 0
     /** Until then the message that waited can be read. */
@@ -441,6 +444,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun openMenu() {
+        downloadsAt = 0
         Sounds.select()
         captureThumb()
         overlay = Overlay.MENU
@@ -866,15 +870,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
         fun header(name: String) = response.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val mime = header("Content-Type")?.substringBefore(';')?.trim().orEmpty()
         val name = URLUtil.guessFileName(response.uri, header("Content-Disposition"), mime.ifEmpty { null })
-        val total = header("Content-Length")?.toLongOrNull() ?: -1L
+        val reply = Reply(response)
         if (!canAsk(tab)) { runCatching { response.body?.close() }; return }
         dialog = Dlg.Confirm(
-            "Download this file?", listOf(name, sizeText(total)).filter { it.isNotEmpty() }.joinToString(" · "), "Download",
+            "Download this file?", listOf(name, sizeText(reply.length)).filter { it.isNotEmpty() }.joinToString(" · "), "Download",
             onNo = { runCatching { response.body?.close() } },
         ) {
             val card = if (prefs.downloadsOnCard) Downloads.sdCard(this) else null
             toast(if (prefs.downloadsOnCard && card == null) "No SD card found, saving to internal storage" else "Download started")
-            Downloads.start(this, prefs, response.body, name, mime.ifEmpty { "application/octet-stream" }, total, card) { finished++ }
+            Downloads.start(this, prefs, reply, name, mime.ifEmpty { "application/octet-stream" }, card, response.uri, tab.url, tab.private)
         }
     }
 

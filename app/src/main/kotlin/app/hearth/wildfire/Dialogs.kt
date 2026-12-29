@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
 import app.hearth.wildfire.firelight.wildfire.letterTile
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.text.BasicText
@@ -136,25 +135,24 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
 
 /**
  * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar), the focus
- * inside. It comes from its data alone, so the pictures can draw it too. [typing]: it has a text field; where the room above the
- * keyboard is too low for the card, the card scrolls. [content] gets the height there is. The focus starts on [first].
+ * inside. It comes from its data alone, so the pictures can draw it too. What stands
+ * above the buttons gives way to them, so a long text or a list in [content] takes `weight(1f, fill = false)` and scrolls. The focus starts on [first].
  */
 @Composable
 fun DialogFrame(
     title: String, bar: Dp, trap: Modifier, first: FocusRequester, hints: List<Pair<String, String>>, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
-    text: String? = null, typing: Boolean = false, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, content: (@Composable ColumnScope.(Dp) -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
+    text: String? = null, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, content: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
 ) {
     val fire = LocalFire.current
     SideEffect { onHints(hints) }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
-        val room = maxHeight
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         // in here, where the card is: from outside it would ask before the card is there
         LaunchedEffect(title) { first.tryFocus() }
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).solid().then(if (typing) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = if (content == null) null else ({ content(this, room) }), buttons = buttons,
+            title, fire, Modifier.align(Alignment.Center).solid(),
+            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons,
         )
     }
 }
@@ -170,7 +168,7 @@ private fun DialogButton(label: String, main: Boolean = false, focusRequester: F
 @Composable
 private fun ColumnScope.LongText(text: String, modifier: Modifier = Modifier.weight(1f, fill = false)) {
     val scroll = rememberScrollState()
-    BasicText(text, modifier.fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll), style = fireText(FireType.BODY, LocalFire.current.sub))
+    BasicText(text, modifier.fireListFade(scroll).verticalScroll(scroll), style = fireText(FireType.BODY, LocalFire.current.sub))
 }
 
 /** A text up to this length stands under the title, as in the kit; a longer one, as a web page may send, scrolls. */
@@ -232,6 +230,11 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
     val top = with(density) { 8.dp.roundToPx() }
     // how high the list may be, so that its lower edge cuts through a row: only that shows that more follow. New when the screen is turned
     val turned = LocalConfiguration.current.screenHeightDp
+    var at by remember { mutableIntStateOf(start) }
+    RestingEdge(scroll) {
+        val here = spots.filterNotNull().map { RowSpot(it.top - scroll.value, it.end - scroll.value, it.heading) }
+        if (here.size < spots.size) 0 else edgeShift(here, scroll.viewportSize, here.getOrNull(at), scroll.value, scroll.maxValue - scroll.value, density)
+    }
     var most by remember(turned) { mutableStateOf(Dp.Unspecified) }
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(turned) {
@@ -251,7 +254,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
     }
     CompositionLocalProvider(LocalFocusAir provides NEXT_ROW) { Column(
         // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
-        Modifier.weight(1f, fill = false).heightIn(max = most).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
+        Modifier.weight(1f, fill = false).heightIn(max = most).fillMaxWidth().edgeAir(horizontal = true).fireListFade(scroll)
             .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -263,7 +266,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
             }
             if (o.heading) BasicText(o.label.uppercase(), spot.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
             else {
-                val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { onFocus(i) }, enabled = o.enabled)
+                val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { at = i; onFocus(i) }, enabled = o.enabled)
                 val says = if (several) Modifier.semantics { toggleableState = ToggleableState(o.chosen) } else Modifier
                 FireRow(
                     o.label, fire, item.focused, spot.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
@@ -275,7 +278,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
 }
 
 /** The room above and below the row with the focus: the next one shows in it, and fades out at the edge of the list. */
-private val NEXT_ROW = 36.dp
+internal val NEXT_ROW = 36.dp
 
 /** Where a row or a [heading] of a list starts and ends, in pixels from the top of the list. */
 class RowSpot(val top: Int, val end: Int, val heading: Boolean)
@@ -284,16 +287,56 @@ class RowSpot(val top: Int, val end: Int, val heading: Boolean)
  * How high a list of [spots] may be in a window with room for [room] pixels, so that the lower edge goes through the words of a row and
  * never through the empty room between two: there nothing would show that more follow. All of [room] when the last row fits.
  */
-fun listCut(room: Int, spots: List<RowSpot>, density: androidx.compose.ui.unit.Density): Int = with(density) {
+fun listCut(room: Int, spots: List<RowSpot>, density: androidx.compose.ui.unit.Density): Int {
     if (spots.isEmpty() || spots.last().end <= room) return room
     var best = 0
-    spots.forEachIndexed { i, s ->
-        fun from(x: RowSpot) = if (x.heading) x.top + 20.dp.roundToPx() else (x.top + x.end) / 2 + 1.dp.roundToPx()
-        // a heading says it by itself, up to the words of the row under it
-        val to = if (s.heading && i < spots.lastIndex) from(spots[i + 1]) else s.end - 11.dp.roundToPx()
-        if (from(s) <= room) best = maxOf(best, minOf(room, to))
+    spots.indices.forEach { i ->
+        val cut = cutOf(spots, i, density)
+        if (cut.first <= room) best = maxOf(best, minOf(room, cut.last))
     }
-    if (best > 0) best else room
+    return if (best > 0) best else room
+}
+
+/** Where the lower edge may cut through row [i]: through its words, or anywhere from a heading to the words of the row under it. */
+private fun cutOf(spots: List<RowSpot>, i: Int, density: androidx.compose.ui.unit.Density): IntRange = with(density) {
+    fun from(x: RowSpot) = if (x.heading) x.top + 20.dp.roundToPx() else (x.top + x.end) / 2 + 1.dp.roundToPx()
+    val s = spots[i]
+    from(s)..(if (s.heading && i < spots.lastIndex) from(spots[i + 1]) else s.end - 11.dp.roundToPx())
+}
+
+/**
+ * How far a list that stands still has to move (below 0: back) so that its lower edge goes through the words of a row while more follow, or
+ * 0. [spots] are its rows from the upper edge of the list, [room] is its height, [above] and [below] are what lies beyond it. The row
+ * with the [focus] stays clear of the soft edge; where that can't be, nothing moves. A row that is out of sight does not count.
+ */
+fun edgeShift(spots: List<RowSpot>, room: Int, focus: RowSpot?, above: Int, below: Int, density: androidx.compose.ui.unit.Density): Int {
+    if (below <= 0 || spots.isEmpty()) return 0
+    val cuts = spots.indices.map { cutOf(spots, it, density) }
+    if (cuts.any { room in it }) return 0
+    val air = with(density) { FireSpec.LIST_AIR.roundToPx() }
+    val seen = focus?.takeIf { it.top >= 0 && it.end <= room }
+    fun clear(by: Int) = seen == null || ((seen.top - by >= air || above + by <= 0) && (seen.end - by <= room - air || below - by <= 0))
+    val on = cuts.filter { it.first > room }.minOfOrNull { it.first - room }?.coerceAtMost(below)
+    val back = cuts.filter { it.last < room }.maxOfOrNull { it.last - room }?.coerceAtLeast(-above)
+    return listOfNotNull(on, back).filter(::clear).minByOrNull { kotlin.math.abs(it) } ?: 0
+}
+
+/** Moves [list] by [shift] each time it comes to rest: after a step of the D-pad, and when a finger lets go. */
+@Composable
+internal fun RestingEdge(list: androidx.compose.foundation.gestures.ScrollableState, shift: () -> Int) {
+    val anim = LocalAnim.current
+    val now by androidx.compose.runtime.rememberUpdatedState(shift)
+    LaunchedEffect(list) {
+        var moved = false
+        snapshotFlow { list.isScrollInProgress }.collect { moving ->
+            if (moving) { moved = true; return@collect }
+            if (!moved) return@collect
+            moved = false
+            val by = now().toFloat()
+            // [moved] stays as it is: its own movement is not looked at again
+            if (by != 0f) { if (anim) list.animateScrollBy(by) else list.scrollBy(by) }
+        }
+    }
 }
 
 /**
@@ -354,10 +397,10 @@ fun TypeView(
     val first = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
     DialogFrame(
-        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose, typing = true,
-        content = { room ->
+        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose,
+        content = {
             // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard
-            if (question.isNotBlank()) LongText(question, Modifier.padding(bottom = 12.dp).heightIn(max = (room - 230.dp).coerceAtLeast(40.dp)))
+            if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 12.dp))
             DialogField(value, { value = it }, first) { onDone(value.text) }
         },
     ) {
@@ -568,7 +611,7 @@ fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pa
         "Licences", bar, trap, close, listOf("A" to "Select", "B" to "Close"), onHints, onClose, buttonsTop = 16.dp, maxWidth = FireDialogSpec.WIDE,
         content = {
             LazyColumn(
-                Modifier.weight(1f, fill = false).fillMaxWidth().fireEdgeFade({ list.above() }, { list.below() }), list, verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.weight(1f, fill = false).fillMaxWidth().fireListFade(list), list, verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(texts) { BasicText(it, Modifier.fillMaxWidth(), style = fireText(if (compact) FireType.CAPS else FireType.SMALL, fire.sub).copy(lineHeight = if (compact) 16.sp else 17.sp)) }
             }

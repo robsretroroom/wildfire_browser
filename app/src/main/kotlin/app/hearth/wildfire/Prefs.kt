@@ -139,7 +139,7 @@ class Prefs(ctx: Context) {
     var diag by bool("diagLine", false)
     /** Downloads go to the SD card's Download folder, while there is a card. */
     var downloadsOnCard by bool("downloadsOnCard", false)
-    /** The finished downloads: name, address of the file and its type, tab-separated, newest first. */
+    /** The list of downloads, newest first ([Downloads]). */
     var downloads by str("downloads", "")
 
     /** Text size of pages, in percent (the quick menu and Settings). */

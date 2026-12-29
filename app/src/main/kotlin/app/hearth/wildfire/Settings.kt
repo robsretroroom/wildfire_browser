@@ -59,9 +59,6 @@ object SettingsPages {
 private val ABOUT_FROM = 800.dp
 private val ABOUT_WIDTH = 244.dp
 
-/** The soft end of the kit's settings list is 24 high: a focused row keeps a little more than that from the edge, as in Hearth. */
-internal val LIST_AIR = 26.dp
-
 /**
  * Settings, as in Hearth: the cards first; A opens one, B goes back to them. L1 and R1 switch between the pages and go round.
  * [status] and [phoneStatus] are the clock and battery, [version] is Wildfire's: the pictures pass fixed ones.
@@ -81,10 +78,8 @@ fun SettingsScreen(
         Box(Modifier.size(1.dp).focusRequester(a.settingsPark).focusProperties { canFocus = a.settingsParked }.focusable())
         Column(Modifier.fillMaxSize()) {
             if (compact) phoneStatus()
-            CompositionLocalProvider(LocalFireBand provides false) {
-                Box(Modifier.weight(1f)) {
-                    if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
-                }
+            Box(Modifier.weight(1f)) {
+                if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
             }
         }
     }
@@ -149,7 +144,7 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
             bar = !touch, keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
             about = if (wide) ({ FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH)) }) else null,
         ) {
-            CompositionLocalProvider(LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) { SettingsPage(a, page, version) }
+            CompositionLocalProvider(LocalSettingRows provides rows) { SettingsPage(a, page, version) }
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +36,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireButton
 import app.hearth.wildfire.firelight.FireButtonStyle
 import app.hearth.wildfire.firelight.FireDialogCard
@@ -46,7 +46,7 @@ import app.hearth.wildfire.firelight.FireIconButton
 import app.hearth.wildfire.firelight.FireIcons
 import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireType
-import app.hearth.wildfire.firelight.fireEdgeFade
+import app.hearth.wildfire.firelight.fireListFade
 import app.hearth.wildfire.firelight.fireInk
 import app.hearth.wildfire.firelight.fireSideFade
 import app.hearth.wildfire.firelight.fireText
@@ -55,20 +55,21 @@ import app.hearth.wildfire.firelight.wildfire.LocalFire
 import app.hearth.wildfire.firelight.wildfire.itemShare
 import app.hearth.wildfire.firelight.wildfire.onFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 // ---- Bookmarks, History and Downloads: a window with a list, over the dimmed page ----
 
-/** What of a list window has the focus: a row, the round button beside it, one of the window's own buttons, or nothing that A does something on. */
-enum class ListPart { ROW, SIDE, BUTTON, NOTHING }
+/** What of a list window has the focus: a row, the button beside it (Pause), the round X, one of the window's own buttons, or nothing that A does something on. */
+enum class ListPart { ROW, WORK, SIDE, BUTTON, NOTHING }
 
-/** Where the focus is in a list window, for its hints, and which row it goes to: the first at the start, the next one after a row is gone. */
-class ListSpot {
+/** Where the focus is in a list window, for its hints, and which row it goes to: [first] at the start, the next one after a row is gone. */
+class ListSpot(first: Int = 0) {
     var part by mutableStateOf(ListPart.ROW)
         private set
     var row by mutableIntStateOf(-1)
         private set
     /** The row that still has to get the focus, or -1. */
-    var goTo by mutableIntStateOf(0)
+    var goTo by mutableIntStateOf(first)
 
     /** The row the hints are about: the one with the focus, or the one about to get it. */
     val shown get() = if (row >= 0) row else goTo.coerceAtLeast(0)
@@ -81,12 +82,22 @@ class ListSpot {
 
 private const val FAR = 10_000
 
-/** How many pixels of the list lie above and below what shows (at least; [FAR] when whole rows do), for the soft fade. */
-internal fun LazyListState.above() = if (firstVisibleItemIndex > 0) FAR else firstVisibleItemScrollOffset
-internal fun LazyListState.below(): Int {
+/** How many pixels of the list lie above and below what shows; at least, [FAR] when whole rows do. */
+private fun LazyListState.above() = if (firstVisibleItemIndex > 0) FAR else firstVisibleItemScrollOffset
+private fun LazyListState.below(): Int {
     val info = layoutInfo
     val last = info.visibleItemsInfo.lastOrNull() ?: return 0
     return if (last.index < info.totalItemsCount - 1) FAR else (last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).coerceAtLeast(0)
+}
+
+/** The rows in view, from the upper edge of the list, and the next one below them, which is taken to be as high as the last. */
+private fun LazyListState.spots(): List<RowSpot> {
+    val info = layoutInfo
+    val seen = info.visibleItemsInfo.map { RowSpot(it.offset - info.viewportStartOffset, it.offset - info.viewportStartOffset + it.size, false) }
+    val last = seen.lastOrNull() ?: return seen
+    if (info.visibleItemsInfo.last().index == info.totalItemsCount - 1) return seen
+    val top = last.end + info.mainAxisItemSpacing
+    return seen + RowSpot(top, top + last.end - last.top, false)
 }
 
 /**
@@ -115,6 +126,21 @@ fun ListWindow(
     val list = rememberLazyListState()
     val start = remember { FocusRequester() }
     LaunchedEffect(count == 0) { if (count == 0) { spot.off(if (top == null) ListPart.NOTHING else ListPart.BUTTON); start.tryFocus() } }
+    // the lower edge of the list goes through the words of a row while more follow: at the opening by its height, later by a little scrolling
+    val density = LocalDensity.current
+    val turned = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    var most by remember(turned) { mutableStateOf(Dp.Unspecified) }
+    LaunchedEffect(turned) {
+        androidx.compose.runtime.snapshotFlow { list.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        val room = list.layoutInfo.viewportSize.height
+        val high = listCut(room, list.spots(), density)
+        if (high < room) most = with(density) { high.toDp() }
+    }
+    RestingEdge(list) {
+        val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == spot.row && spot.part != ListPart.BUTTON }
+        val top = at?.let { it.offset - list.layoutInfo.viewportStartOffset }
+        edgeShift(list.spots(), list.layoutInfo.viewportSize.height, if (at != null && top != null) RowSpot(top, top + at.size, false) else null, list.above(), list.below(), density)
+    }
     // the row that should get the focus went too (the same page saved twice): the last one gets it
     LaunchedEffect(count, spot.goTo) { if (count > 0 && spot.goTo >= count) spot.goTo = count - 1 }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
@@ -125,13 +151,13 @@ fun ListWindow(
             content = {
                 if (top != null) {
                     val across = rememberScrollState()
-                    val reach = with(LocalDensity.current) { 34.dp.toPx() }
-                    Row(
+                    val reach = with(LocalDensity.current) { SIDE_FADE.toPx() }
+                    CompositionLocalProvider(LocalFocusAir provides SIDE_AIR) { Row(
                         Modifier.fillMaxWidth().edgeAir(horizontal = true)
                             .fireSideFade({ (across.value / reach).coerceIn(0f, 1f) }, { ((across.maxValue - across.value) / reach).coerceIn(0f, 1f) })
                             .horizontalScroll(across).edgeAirInside(horizontal = true).padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) { top(start) }
+                    ) { top(start) } }
                 }
                 if (note != null && count > 0) BasicText(note, Modifier.padding(bottom = 8.dp), style = fireText(FireType.SMALL, fire.sub))
                 if (count == 0) BasicText(
@@ -140,16 +166,22 @@ fun ListWindow(
                     style = fireText(FireType.BODY, fire.sub),
                 )
                 // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
-                else LazyColumn(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ list.above() }, { list.below() }, FireSpec.EDGE),
-                    list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                    content = rows,
-                )
+                else CompositionLocalProvider(LocalFocusAir provides NEXT_ROW) {
+                    LazyColumn(
+                        Modifier.weight(1f, fill = false).heightIn(max = most).fillMaxWidth().edgeAir(horizontal = true).fireListFade(list),
+                        list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                        content = rows,
+                    )
+                }
                 if (foot != null) BasicText(foot, Modifier.padding(top = 8.dp), style = fireText(FireType.SMALL, fire.sub))
             },
         ) { if (clear != null) WindowButton(clearLabel, spot, onClick = clear) }
     }
 }
+
+/** How far a row that scrolls sideways fades at its ends, and the room the focused item keeps from them. */
+internal val SIDE_FADE = 34.dp
+internal val SIDE_AIR = 36.dp
 
 /** Whether the row an icon stands in has the focus. */
 private val LocalRowFocused = compositionLocalOf { false }
@@ -176,13 +208,13 @@ private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = nu
 
 /**
  * A row of a list window and, with [onRemove], the round X beside it, a focus stop of its own. X on the controller removes from
- * both. [onHold] is what holding A does: moving a bookmark, or removing. With [stop] the button says "Stop" (a download that
- * runs); it stays the same focus stop when the download ends and it turns into the X. [opens]: A does something on the row.
+ * both. [onHold] is what holding A does: moving a bookmark, or removing. [work] is the word of a button between the two, which does the
+ * same as A on the row (a download: Pause, Continue, Start again); when it goes while it has the focus, the row gets it. [opens]: A does something on the row.
  */
 @Composable
 private fun WindowRow(
     i: Int, spot: ListSpot, title: String, sub: String, onOpen: () -> Unit, onRemove: (() -> Unit)?, onHold: (() -> Unit)? = onRemove,
-    chevron: Boolean = false, opens: Boolean = true, stop: Boolean = false, ember: Boolean? = null, download: FireDownload? = null, lead: @Composable () -> Unit,
+    chevron: Boolean = false, opens: Boolean = true, work: String? = null, ember: Boolean? = null, download: FireDownload? = null, lead: @Composable () -> Unit,
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -201,12 +233,14 @@ private fun WindowRow(
                 CompositionLocalProvider(LocalRowFocused provides row.focused) { lead() }
             }
         }
+        if (work != null) {
+            val button = rememberFocusItem(onOpen, onFocus = { spot.on(i, ListPart.WORK); MainActivity.removeFocused = onRemove })
+            FireButton(work, fire, button.focused, button.modifier, style = FireButtonStyle.Quiet, animate = anim)
+        }
+        LaunchedEffect(work == null) { if (work == null && spot.row == i && spot.part == ListPart.WORK) spot.goTo = i }
         if (onRemove != null) {
             val side = rememberFocusItem({ Sounds.back(); onRemove() }, onFocus = { spot.on(i, ListPart.SIDE); MainActivity.removeFocused = onRemove })
-            Box(side.modifier) {
-                if (stop) FireButton("Stop", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
-                else FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim)
-            }
+            Box(side.modifier) { FireIconButton(FireIcons.close, "Remove", fire, side.focused, style = FireButtonStyle.Quiet, animate = anim) }
             SideEffect { if (row.focused || side.focused) MainActivity.removeFocused = onRemove }
         }
     }
@@ -214,7 +248,7 @@ private fun WindowRow(
 
 /** The hints of a list window: only what a button does where the focus is. On the round button A and X do the same: one hint, as in Tabs. */
 private fun listHints(spot: ListSpot, open: Boolean, remove: String?, back: String = "Close", openLabel: String = "Open"): List<Pair<String, String>> = when (spot.part) {
-    ListPart.ROW -> listOfNotNull(if (open) "A" to openLabel else null, remove?.let { "X" to it })
+    ListPart.ROW, ListPart.WORK -> listOfNotNull(if (open) "A" to openLabel else null, remove?.let { "X" to it })
     ListPart.SIDE -> listOfNotNull(remove?.let { "A/X" to it })
     ListPart.BUTTON -> listOf("A" to "Select")
     ListPart.NOTHING -> emptyList()
@@ -337,50 +371,62 @@ fun PasswordsView(
     }
 }
 
-/** The downloads window from its data alone: what is done opens, what runs can be stopped, "Clear all" takes the rest off the list. */
+/**
+ * The downloads window from its data alone: A opens what is done and pauses or goes on with what is not; X removes. "Clear finished"
+ * takes what is done off the list. [onRemove] gets the row too: what is not complete asks first. The focus starts on row [start].
+ */
 @Composable
 fun DownloadsView(
-    list: List<Download>, bar: Dp, trap: Modifier, onOpen: (Download) -> Unit, onRemove: (Download) -> Unit, onClear: () -> Unit,
-    onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
+    list: List<Download>, bar: Dp, trap: Modifier, onOpen: (Download) -> Unit, onRemove: (Int, Download) -> Unit, onClear: () -> Unit,
+    onHints: (List<Pair<String, String>>) -> Unit, start: Int = 0, onClose: () -> Unit,
 ) {
-    val spot = remember { ListSpot() }
+    val spot = remember { ListSpot(start) }
     val at = list.getOrNull(spot.shown)
-    val hints = listHints(spot, open = at?.state == DState.DONE, remove = when (at?.state) { null -> null; DState.RUNNING -> "Stop"; else -> "Remove" })
+    val hints = listHints(spot, open = at != null && (at.complete || at.word != null), remove = if (at == null) null else "Remove", openLabel = at?.word ?: "Open")
     SideEffect { onHints(hints) }
     ListWindow(
         "Downloads", bar, trap, spot, list.size, "Files you download show up here, and in Android's Download folder.", onClose,
-        clear = if (list.none { it.state != DState.RUNNING }) null else ({
-            // the button goes with what it clears: the focus goes to the first download that still runs, if there is one
-            spot.gone(0, list.count { it.state == DState.RUNNING })
+        clear = if (list.none { it.complete }) null else ({
+            // the button goes with what it clears: the focus goes to the first download that is not complete, if there is one
+            spot.gone(0, list.count { !it.complete })
             onClear()
-        }),
+        }), clearLabel = "Clear finished",
     ) {
         itemsIndexed(list, key = { _, d -> d.id }) { i, d ->
-            val running = d.state == DState.RUNNING
-            val sub = when (d.state) {
-                DState.RUNNING -> if (d.total > 0) "${sizeText(d.done)} of ${sizeText(d.total)}" else "${sizeText(d.done)} so far"
-                DState.DONE -> listOf(sizeText(d.total), "Tap to open").filter { it.isNotEmpty() }.joinToString(" · ")
-                DState.FAILED -> "Failed"
-            }
+            // while it stands still only a bar that shows how far it is: one of an unknown size would move
+            val bar = d.state == DState.RUNNING || (d.total > 0 && (d.state == DState.PAUSED || d.state == DState.WAITING))
             WindowRow(
-                i, spot, d.name, sub, { onOpen(d) }, { spot.gone(i, list.size - 1); onRemove(d) }, opens = d.state == DState.DONE, stop = running,
-                ember = when (d.state) { DState.RUNNING -> null; DState.DONE -> true; DState.FAILED -> false },
-                download = if (running) FireDownload(if (d.total > 0) d.done.toFloat() / d.total else null) else null,
+                i, spot, d.name, d.line, { onOpen(d) }, { if (d.complete) spot.gone(i, list.size - 1); onRemove(i, d) }, opens = d.complete || d.word != null, work = d.word,
+                ember = when (d.state) { DState.DONE -> true; DState.FAILED -> false; else -> null },
+                download = if (bar) FireDownload(if (d.total > 0) d.done.toFloat() / d.total else null) else null,
             ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { RowIcon(FireIcons.page) } }
         }
     }
 }
 
 /**
- * Downloads (quick menu): A opens a finished file. "Stop", or X, really ends a running download and deletes what there is of its
- * file; on a finished or failed one the X only takes it off the list.
+ * Downloads (quick menu): A opens a finished file, pauses one that runs and goes on with one that stopped. X takes a finished one off the
+ * list; its file stays. One that is not complete is asked about first, as what is loaded so far goes with it.
  */
 @Composable
 fun DownloadsDialog(a: MainActivity, bar: Dp) {
     DownloadsView(
         Downloads.items, bar, rememberTrap(a.dialog),
-        onOpen = { if (!Downloads.open(a, it)) a.toast("No app can open this file", ok = false) }, onRemove = { Downloads.remove(a, a.prefs, it) },
-        onClear = { Sounds.back(); Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), onClose = { a.closeDialog() },
+        onOpen = {
+            if (it.complete) { if (!Downloads.open(a, it)) a.toast("No app can open this file", ok = false) }
+            else if (!Downloads.press(a, a.prefs, it)) a.toast("The SD card of this download is not in the device", ok = false)
+        },
+        onRemove = { i, d ->
+            if (d.complete) Downloads.remove(a, a.prefs, d) else {
+                a.downloadsAt = i
+                a.dialog = Dlg.Confirm("Remove ${d.name}?", "What is loaded so far is deleted.", "Remove", danger = true, onNo = { a.dialog = Dlg.Downloads }) {
+                    Downloads.remove(a, a.prefs, d)
+                    a.downloadsAt = i.coerceAtMost(Downloads.items.lastIndex).coerceAtLeast(0)
+                    a.dialog = Dlg.Downloads
+                }
+            }
+        },
+        onClear = { Sounds.back(); Downloads.clear(a.prefs) }, onHints = rememberHintsOf(a), start = a.downloadsAt, onClose = { a.closeDialog() },
     )
 }
 

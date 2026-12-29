@@ -147,7 +147,7 @@ fun QuickPanel(
                 }
                 val scroll = key(tab) { rememberScrollState() }
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE).verticalScroll(scroll)
+                    Modifier.weight(1f).fillMaxWidth().fireListFade(scroll).verticalScroll(scroll)
                         .padding(start = start, end = end, top = 12.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), content = rows,
                 )
@@ -282,7 +282,7 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
                 a.setPad(tab, !a.prefs.isPad(host(tab.url))); a.close()
             }
         }
-        QRow("Share", icon = Icons.share) { a.share() }
+        QRow("Share", icon = FireIcons.share) { a.share() }
         QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
     }
     val running = Downloads.items.count { it.state == DState.RUNNING }
@@ -311,7 +311,7 @@ fun PageTiles(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ActTile(Icons.back, "Back", back, Modifier.weight(1f), null, onBack)
-        ActTile(Icons.forward, "Forward", forward, Modifier.weight(1f), null, onForward)
+        ActTile(FireIcons.forward, "Forward", forward, Modifier.weight(1f), null, onForward)
     }
 }
 
@@ -614,7 +614,7 @@ fun MediaView(m: MediaInfo, pos: Long, focus: FocusRequester?, onPrevious: () ->
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(fire.bg), contentAlignment = Alignment.Center) {
                 val art = m.art
                 if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                else FireIcon(noteIcon, fire.sub, size = 24.dp)
+                else FireIcon(FireIcons.music, fire.sub, size = 24.dp)
             }
             Column(Modifier.weight(1f)) {
                 Row {
@@ -631,9 +631,9 @@ fun MediaView(m: MediaInfo, pos: Long, focus: FocusRequester?, onPrevious: () ->
             BasicText(clock(m.dur), style = small, maxLines = 1)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            MediaKey(previousIcon, "Back", onClick = onPrevious)
-            MediaKey(if (m.playing) pauseIcon else playIcon, if (m.playing) "Pause" else "Play", main = true, focus = focus, onClick = onPlay)
-            MediaKey(nextIcon, "Next", onClick = onNext)
+            MediaKey(FireIcons.previous, "Back", onClick = onPrevious)
+            MediaKey(if (m.playing) FireIcons.pause else playIcon, if (m.playing) "Pause" else "Play", main = true, focus = focus, onClick = onPlay)
+            MediaKey(FireIcons.next, "Next", onClick = onNext)
         }
     }
 }
@@ -650,12 +650,8 @@ private fun MediaKey(icon: List<String>, label: String, main: Boolean = false, f
     }
 }
 
-// Hearth's icons of the music card
-private val previousIcon = listOf("M7 5v14", "M19 5l-9 7 9 7z")
-private val nextIcon = listOf("M17 5v14", "M5 5l9 7-9 7z")
+// Hearth's play icon of the music card, slimmer than the kit's
 private val playIcon = listOf("M8 5l11 7-11 7z")
-private val pauseIcon = listOf("M8 5v14M16 5v14")
-private val noteIcon = listOf("M9 18V6l10-2v12", "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M13 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
 
 /** 65000 → "1:05". */
 private fun clock(ms: Long): String = (ms / 1000).coerceAtLeast(0).let { s -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }

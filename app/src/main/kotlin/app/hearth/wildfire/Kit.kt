@@ -5,6 +5,7 @@ import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireHint
 import app.hearth.wildfire.firelight.FireHintItem
 import app.hearth.wildfire.firelight.FireHintRow
+import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireStatus
 import app.hearth.wildfire.firelight.FireSwitch
 import app.hearth.wildfire.firelight.fireInk
@@ -120,12 +121,10 @@ object Icons {
     val star = listOf("M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z")
     val close = listOf("M6 6l12 12M18 6L6 18")
     val back = listOf("M15 5l-7 7 7 7")
-    val forward = listOf("M9 5l7 7-7 7")
     val arrowLeft = listOf("M19 12H5", "M11 6l-6 6 6 6")
     val arrowRight = listOf("M5 12h14", "M13 6l6 6-6 6")
     val bookmark = listOf("M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z")
     val folder = listOf("M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z")
-    val key = listOf("M4 15.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0", "M10 13l9-9", "M16 7l2 2", "M14 9l2 2")
     val translate = listOf("M4 5h8", "M8 3v2", "M5.5 5c.8 3 3 5.5 6 7", "M10.5 5c-.8 3-3 5.5-6 7", "M12 20l4-9 4 9", "M13.5 17h5")
     val zoom = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6M11 8v6")
     val chevron = listOf("M9 5l7 7-7 7")
@@ -149,7 +148,6 @@ object Icons {
     val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
     val reload = listOf("M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7")
     val desktop = listOf("M3 4h18v12H3z", "M8 20h8M12 16v4")
-    val share = listOf("M12 15V3", "M7 8l5-5 5 5", "M5 13v6h14v-6")
     val mask = listOf("M2.5 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M13.9 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M10.1 11.2c1.2-.8 2.6-.8 3.8 0", "M2.5 11l1.5-4.5M21.5 11L20 6.5")
     val text = listOf("M4 19l5-14 5 14", "M6 14h6", "M16 19l2.5-7 2.5 7")
     val history = listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2")
@@ -160,13 +158,9 @@ object Icons {
     val pad = listOf("M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z", "M7 11v3M5.5 12.5h3", "M16 12h.01M18 13.5h.01")
     val app = listOf("M4 4h16v16H4z", "M9 15l6-6M10 9h5v5")
     val play = listOf("M8 5l11 7-11 7z")
-    val pause = listOf("M8 5v14M16 5v14")
-    val prev = listOf("M7 5v14", "M19 5l-9 7 9 7z")
-    val next = listOf("M17 5v14", "M5 5l9 7-9 7z")
     val hearth = listOf("M5 21V11a7 7 0 0 1 14 0v10", "M12 8c.8 2.4 3 3.4 3 6.2a3 3 0 0 1-6 0c0-1.6.8-2.5 1.3-3.4.4.6.7.9.7 1.6.6-1.3.8-2.6 1-4.4z")
     val flame = listOf("M12 3c1.5 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 1.5 3 3 4 0-3-1-5 0-8z")
     val globe = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M3 12h18", "M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z")
-    val trash = listOf("M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13")
     val minus = listOf("M5 12h14")
     /** The cursor of the left stick, drawn filled. */
     val cursor = listOf("M5 3l14 9-6 1.5 3.5 6.5-3 1.5-3.5-6.5L5 19z")
@@ -209,7 +203,7 @@ fun T(
 class FocusItem(val modifier: Modifier, val focused: Boolean)
 
 /** How far from the edge of its list a focused item is scrolled: more than the list fades there. */
-val LocalFocusAir = staticCompositionLocalOf { 14.dp }
+val LocalFocusAir = staticCompositionLocalOf { FireSpec.LIST_AIR }
 
 /**
  * The focus and click handling of FocusBox, without any drawing: focus requesters, bringing the item into view with air,

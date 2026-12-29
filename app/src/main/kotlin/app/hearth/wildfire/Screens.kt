@@ -31,12 +31,18 @@ import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireFocusFill
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.fireInk
+import app.hearth.wildfire.firelight.fireListFade
+import app.hearth.wildfire.firelight.fireSideFade
+import app.hearth.wildfire.firelight.FireWork
+import app.hearth.wildfire.firelight.FireWorkEmber
+import app.hearth.wildfire.firelight.rememberFireWork
 import app.hearth.wildfire.firelight.markOnFocus
 import app.hearth.wildfire.firelight.fireShowsHints
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
 import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
 import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.WILDFIRE_EDGE
 import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
 import app.hearth.wildfire.firelight.wildfire.readable
 import androidx.compose.foundation.Image
@@ -158,9 +164,13 @@ fun BrowserScreen(a: MainActivity) {
     val fire = LocalFire.current
     // where the page sits inside the screen box below, for the cursor: measured from both, as the page is inset in its sheet
     val spots = remember { PageSpots() }
+    // over a web page the bars, the sides and the edge below are one frame in the plain background colour, without the warm light
+    val framed = !full && tab != null && !tab.isStart
+    // one for each tab, whether its bars show or not
+    val work = androidx.compose.runtime.key(tab) { rememberFireWork(tab?.loading == true, tab?.failed == true) }
     FireBackdrop(fire) {
     Box(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().then(if (framed) Modifier.background(fire.bg) else Modifier)
             // keep clear of the camera: upright the bars start below it, sideways they start beside it
             .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout)),
     ) {
@@ -194,7 +204,7 @@ fun BrowserScreen(a: MainActivity) {
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
         // "With the cursor": on a web page the hints lie over its lower edge, so nothing moves when they come and go
         val hintsOver = hintBar && a.prefs.hintMode == HINTS_CURSOR && tab != null && !tab.isStart
-        val hints = @Composable {
+        val hints = @Composable { band: Boolean ->
             val loading = tab?.loading == true
             val own = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
             // a dialog ends above the bar and has its own hints
@@ -205,18 +215,18 @@ fun BrowserScreen(a: MainActivity) {
                 "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                 "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
             )
-            BrowseBar(own, private = tab?.private == true)
+            BrowseBar(own, private = tab?.private == true, band = band)
         }
         Column(Modifier.fillMaxSize()) {
             if (!full) {
                 if (compact) PhoneStatus()
-                if (!hidden) TopBar(a, tab, addressing) { spots.address = it; spots.place(a) } else if (!compact) SlimStrip(tab)
+                if (!hidden) TopBar(a, tab, work, addressing) { spots.address = it; spots.place(a) } else if (!compact) SlimStrip(tab, work)
                 // the find bar stands under the header, the page below it (board "Find bar")
                 if (a.findOpen) FindBar(a)
             }
-            // the page: Firelight's sheet, 12 from the sides with rounded top corners; a video in full screen fills it all,
+            // the page: Firelight's sheet, 12 from the sides with rounded corners, and 12 from below where no bar stands; a video in full screen fills it all,
             // and the start page stands on the room itself, as on the New tab board
-            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), full = full || tab == null || tab.isStart) {
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), full = !framed, edge = barAway || !(touchPhone || (hintBar && !hintsOver))) {
             Box(Modifier.fillMaxSize().tourTarget("page").onGloballyPositioned { spots.page = it; spots.place(a) }) {
                 AndroidView(
                     factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
@@ -243,12 +253,12 @@ fun BrowserScreen(a: MainActivity) {
             }
             if (!barAway) {
                 if (touchPhone) TouchBar(a, tab)
-                else if (hintBar && !hintsOver) hints()
+                else if (hintBar && !hintsOver) hints(false)
             }
         }
 
         // a dialog, the find bar, typing an address and the tour need their hints: there they are up without the cursor
-        if (hintsOver) HintsOver(a, a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter), hints)
+        if (hintsOver) HintsOver(a, a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter)) { hints(true) }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
         if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
@@ -321,21 +331,26 @@ fun PhoneStatus() {
 
 /** While the bars are hidden on a handheld: the site and the clock in a slim strip. */
 @Composable
-private fun SlimStrip(tab: Tab?) = SlimStripView(tab?.url ?: "", tab?.private == true, rememberClock().first)
+private fun SlimStrip(tab: Tab?, work: FireWork?) = SlimStripView(tab?.url ?: "", tab?.private == true, rememberClock().first, work)
 
 @Composable
-internal fun SlimStripView(url: String, private: Boolean, time: String) {
+internal fun SlimStripView(url: String, private: Boolean, time: String, work: FireWork? = null) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
         if (private) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
-        if (url.startsWith("https://")) { SvgIcon(Icons.lock, size = 13.dp, color = p.accent); Spacer(Modifier.width(6.dp)) }
+        // the lock's place is always kept: the ember takes it while a page loads, and the site never moves
+        Box(Modifier.size(13.dp), contentAlignment = Alignment.Center) {
+            if (work != null) FireWorkEmber(work, LocalFire.current, animate = LocalAnim.current)
+            else if (url.startsWith("https://")) SvgIcon(Icons.lock, size = 13.dp, color = p.accent)
+        }
+        Spacer(Modifier.width(6.dp))
         T(host(url), Modifier.weight(1f), 13, p.sub, maxLines = 1)
         T(time, size = 13, color = p.sub, maxLines = 1)
     }
 }
 
 @Composable
-private fun TopBar(a: MainActivity, tab: Tab?, addressing: Boolean, onAddressAt: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
+private fun TopBar(a: MainActivity, tab: Tab?, work: FireWork?, addressing: Boolean, onAddressAt: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
     BrowseTop(
         tabs = a.browser.tabs.size,
         url = tab?.url,
@@ -343,7 +358,7 @@ private fun TopBar(a: MainActivity, tab: Tab?, addressing: Boolean, onAddressAt:
         private = tab?.private == true,
         blocked = tab?.blocked,
         loading = tab?.loading == true,
-        progress = tab?.progress ?: 0,
+        work = work,
         onTabs = { a.openTabs() },
         onAddress = { a.dialog = Dlg.Address },
         onMenu = { a.openMenu() },
@@ -368,7 +383,7 @@ fun BrowseTop(
     private: Boolean,
     blocked: Int?,
     loading: Boolean,
-    progress: Int,
+    work: FireWork?,
     onTabs: () -> Unit,
     onAddress: () -> Unit,
     onMenu: () -> Unit,
@@ -401,7 +416,8 @@ fun BrowseTop(
         path = if (isStart) "" else rest,
         // an upright phone has no room for the blocked count beside "Private": it stays in the quick menu
         blocked = if (isStart || (private && compact && upright)) null else blocked,
-        progress = if (loading) (progress / 100f).coerceIn(0f, 1f) else null,
+        loading = loading,
+        work = work,
         time = time ?: clock.first,
         battery = if (time != null) battery else clock.second,
         focus = focus,
@@ -435,14 +451,14 @@ fun startHints(bookmarks: Boolean): List<Pair<String, String>> =
     (if (bookmarks) listOf("A" to "Open") else emptyList()) + listOf("X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
 
 /**
- * The hint bar over web pages: Firelight's bar with the band, the hints at the right. In a [private] tab the line
+ * The hint bar of web pages, a part of the frame round them: the hints at the right. Only where it lies over a page it has the [band]. In a [private] tab the line
  * "Private: nothing is kept when you close it" stands at its left (board "Wildfire — Private tab").
  */
 @Composable
-fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
+fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false, band: Boolean = false) {
     val fire = LocalFire.current
     // each hint drawn Wildfire's way, with its tour target and its word to tap; the bar places and drops them
-    FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = true, item = { HintOf(it) }) {
+    FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = band, item = { HintOf(it) }) {
         if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -452,7 +468,9 @@ fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
 internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: @Composable () -> Unit) {
     val away by animateFloatAsState(if (up) 0f else 1f, tween(if (LocalAnim.current) 180 else 0), label = "hints")
     val height = with(LocalDensity.current) { FireSpec.BAR.toPx() }
-    SideEffect { a.hintsOver = if (up) height else 0f }
+    // the page ends above the lower edge of the screen, so less of it lies under the hints
+    val onPage = height - with(LocalDensity.current) { WILDFIRE_EDGE.toPx() }
+    SideEffect { a.hintsOver = if (up) onPage else 0f }
     DisposableEffect(Unit) { onDispose { a.hintsOver = 0f } }
     if (away < 1f) Box(modifier.offset { IntOffset(0, (height * away).roundToInt()) }.background(LocalFire.current.bg)) { hints() }
 }
@@ -461,7 +479,7 @@ internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: 
 private val BAR_TAIL = 20.dp
 
 /**
- * The bottom bar on a phone used by touch: Back, Forward, Reload and Bookmarks on Firelight's band. Only the item being
+ * The bottom bar on a phone used by touch: Back, Forward, Reload and Bookmarks, a part of the frame round the page. Only the item being
  * pressed (or reached with the D-pad) gets a pill, so a dimmed Back or Forward reads as an unused spot, not a broken button.
  */
 @Composable
@@ -482,7 +500,7 @@ fun TouchBarView(
     loading: Boolean, canBack: Boolean, canForward: Boolean, page: Boolean,
     onBack: () -> Unit, onForward: () -> Unit, onReload: () -> Unit, onBookmarks: () -> Unit,
 ) {
-    FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = true) {
+    FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = false) {
         // the items share the width, up to the bar's side (over the bar's own spacer and empty hints after them, BAR_TAIL)
         Row(
             Modifier.weight(1000f).layout { m, c ->
@@ -584,8 +602,9 @@ fun StartPageView(
                 layout(c.maxWidth, c.maxHeight) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
             },
         )
+        val list = rememberScrollState()
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().fireListFade(list).verticalScroll(list)
                 .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = FireSpec.EDGE),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -678,7 +697,8 @@ private fun TabsPanel(a: MainActivity) {
         if (compact) {
             // a phone: two columns that scroll down, the X in each card's corner; a card swiped sideways closes
             val all: List<Tab?> = listOf<Tab?>(null) + list
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+            val down = rememberScrollState()
+            Column(Modifier.weight(1f, fill = false).fireListFade(down).verticalScroll(down).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 all.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                         row.forEach { t ->
@@ -694,7 +714,14 @@ private fun TabsPanel(a: MainActivity) {
             }
         } else {
             // a handheld: one row; left and right go card to card, down reaches the X under a card
-            Row(Modifier.fillMaxWidth().edgeAir(horizontal = true).horizontalScroll(rememberScrollState()).edgeAirInside(horizontal = true).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+            val across = rememberScrollState()
+            val reach = with(LocalDensity.current) { SIDE_FADE.toPx() }
+            CompositionLocalProvider(LocalFocusAir provides SIDE_AIR) { Row(
+                Modifier.fillMaxWidth().edgeAir(horizontal = true)
+                    .fireSideFade({ (across.value / reach).coerceIn(0f, 1f) }, { ((across.maxValue - across.value) / reach).coerceIn(0f, 1f) })
+                    .horizontalScroll(across).edgeAirInside(horizontal = true).padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP),
+            ) {
                 newCard(Modifier.width(TAB_NEW_W))
                 list.forEachIndexed { i, t ->
                     val prev = if (i == 0) newFocus else req(list[i - 1])
@@ -704,7 +731,7 @@ private fun TabsPanel(a: MainActivity) {
                         onCardFocus = { a.focusedTab = t }, onSwitch = { a.switchTo(t) },
                     ) { closeAt(t) }
                 }
-            }
+            } }
         }
         // only the shoulder button that leads to the other list: R1 to private tabs, L1 back to normal ones
         val other = if (a.tabsPrivate) ("L1" to "Normal tabs") else ("R1" to "Private tabs")
@@ -741,7 +768,8 @@ fun TabsFrame(
     Box(Modifier.fillMaxSize().then(trap)) {
         FireScrim(fire, Modifier.tap { close() })
         Column(
-            Modifier.fillMaxWidth().fireSolid(fire, shape).solid()
+            // on a phone the page always shows below it, however many tabs there are: a tap there closes it
+            Modifier.padding(bottom = if (compact && !LocalController.current) 64.dp else 0.dp).fillMaxWidth().fireSolid(fire, shape).solid()
                 .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp, top = if (compact) 40.dp else 20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

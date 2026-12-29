@@ -182,7 +182,7 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     FireBackdrop(fire, Modifier.then(trap).solid()) {
         Column(Modifier.fillMaxSize()) {
             if (compact) phoneStatus()
-            CompositionLocalProvider(LocalFireBand provides false, LocalSettingRows provides rows, LocalFocusAir provides LIST_AIR) {
+            CompositionLocalProvider(LocalSettingRows provides rows) {
                 Box(Modifier.weight(1f)) {
                     FireSetupFrame(
                         FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step).takeUnless { low && step == SetupStep.LOOK }, compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,

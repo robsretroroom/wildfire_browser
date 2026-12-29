@@ -16,6 +16,7 @@ import app.hearth.wildfire.firelight.FireFlareLight
 import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireMode
 import app.hearth.wildfire.firelight.FirePal
+import app.hearth.wildfire.firelight.LocalFireBand
 import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.firePal
@@ -94,7 +95,7 @@ fun Pal.onFocus(fire: FirePal, share: Float): Pal = if (share <= 0f) this else c
 @Composable
 fun ProvideFire(pal: Pal = LocalPal.current, content: @Composable () -> Unit) {
     val fire = pal.fire()
-    CompositionLocalProvider(LocalFire provides fire, LocalPal provides pal.lit(fire)) { WildfireFireType(content) }
+    CompositionLocalProvider(LocalFire provides fire, LocalPal provides pal.lit(fire), LocalFireBand provides false) { WildfireFireType(content) }
 }
 
 /**

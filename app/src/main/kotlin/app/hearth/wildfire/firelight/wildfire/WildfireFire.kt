@@ -39,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.RowScope
 import app.hearth.wildfire.firelight.FireApp
-import app.hearth.wildfire.firelight.FireBarTrack
 import app.hearth.wildfire.firelight.FireButton
 import app.hearth.wildfire.firelight.FireCardSpec
 import app.hearth.wildfire.firelight.FireFocusKind
@@ -83,8 +82,8 @@ val WildfireSettingsCards = listOf(
 
 /**
  * The browser's header: the tabs button with the number of tabs, the address bar (Wildfire's logo, the site in the
- * quieter colour and the rest of the address, the blocked count, Stop), the quick menu button, the clock and battery,
- * and the loading line along the bottom edge while a page loads. [focus]: "tabs", "address" or "menu", or null.
+ * quieter colour and the rest of the address, the blocked count, Stop), the quick menu button, the clock and battery.
+ * While a page loads the ember stands in the logo's place ([work]), as wide as it, so the address never moves. [focus]: "tabs", "address" or "menu", or null.
  * With [editing] the address bar is the focused field; [selected] is the selected end of the address.
  */
 @Composable
@@ -94,10 +93,11 @@ fun FireWildfireHeader(
     host: String,
     path: String,
     blocked: Int?,
-    progress: Float?,
+    loading: Boolean,
     time: String,
     battery: Int?,
     modifier: Modifier = Modifier,
+    work: FireWork? = null,
     focus: String? = null,
     editing: Boolean = false,
     selected: String = "",
@@ -111,8 +111,8 @@ fun FireWildfireHeader(
     /** A private tab: a "Private" pill at the end of the address bar. */
     isPrivate: Boolean = false,
     /**
-     * Wildfire's own round button at the end of the address bar, a focus stop ("reload"): Reload, or Stop while [progress]
-     * is shown. Null: none, and while loading only the plain Stop the board shows. Held upright there is none.
+     * Wildfire's own round button at the end of the address bar, a focus stop ("reload"): Reload, or Stop while
+     * [loading]. Null: none, and while loading only the plain Stop the board shows. Held upright there is none.
      */
     reload: Boolean? = null,
     /** The board's plain Stop while loading, when there is no [reload]: only a drawing, so Wildfire itself turns it off. */
@@ -144,7 +144,9 @@ fun FireWildfireHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!editing && placeholder != null) FireIcon(FireIcons.search, if (on) pal.onFocusAccent else pal.accent, size = 18.dp, stroke = 2.2f)
-                else if (!editing) FireMark(FireApp.Wildfire, pal, 22.dp, label = null)
+                else if (!editing) Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    if (work != null) FireWorkEmber(work, pal, animate = animate) else FireMark(FireApp.Wildfire, pal, 22.dp, label = null)
+                }
                 val text = if (!editing && placeholder != null) buildAnnotatedString {
                     withStyle(SpanStyle(color = if (on) pal.onFocusSub else pal.sub)) { append(placeholder) }
                 } else buildAnnotatedString {
@@ -192,27 +194,30 @@ fun FireWildfireHeader(
                         contentAlignment = Alignment.Center,
                     ) {
                         val ink = fireInk(f, pal.onFocus, if (on) pal.onFocus else pal.text, animate)
-                        if (progress != null) FireIcon(FireIcons.close, ink, size = 14.dp, stroke = 2.4f, label = "Stop")
+                        if (loading) FireIcon(FireIcons.close, ink, size = 14.dp, stroke = 2.4f, label = "Stop")
                         else FireIcon(FireIcons.restart, ink, size = 15.dp, stroke = 2.2f, label = "Reload")
                     }
-                } else if (!editing && progress != null && plainStop) {
+                } else if (!editing && loading && plainStop) {
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(pal.text.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                         FireIcon(FireIcons.close, pal.text, size = 14.dp, stroke = 2.4f, label = "Stop")
                     }
                 }
             }
         }
-        if (progress != null) FireBarTrack(progress, pal, pal.accent.copy(alpha = 0.12f), Modifier.align(Alignment.BottomStart), height = 3.dp)
     }
 }
 
+/** How wide the frame round the page is where no bar stands. */
+val WILDFIRE_EDGE = 12.dp
+
 /**
- * The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded top corners. [full]: a video in full
+ * The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded corners. [edge]: nothing stands under it, so
+ * it ends 12 above the lower edge too, and the frame goes all the way round. [full]: a video in full
  * screen, edge to edge (the same sheet, so the web view inside is never made anew).
  */
 @Composable
-fun FireWildfireSheet(modifier: Modifier = Modifier, full: Boolean = false, page: @Composable BoxScope.() -> Unit) {
-    Box(if (full) modifier else modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)), content = page)
+fun FireWildfireSheet(modifier: Modifier = Modifier, full: Boolean = false, edge: Boolean = false, page: @Composable BoxScope.() -> Unit) {
+    Box(if (full) modifier else modifier.padding(start = WILDFIRE_EDGE, end = WILDFIRE_EDGE, bottom = if (edge) WILDFIRE_EDGE else 0.dp).clip(RoundedCornerShape(20.dp)), content = page)
 }
 
 /**
@@ -305,7 +310,7 @@ fun FireWildfireSuggestions(
     val scroll = rememberScrollState()
     Column(
         modifier.fireSolid(pal, RoundedCornerShape(20.dp)).padding(8.dp)
-            .fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }).verticalScroll(scroll),
+            .fireListFade(scroll).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items.forEachIndexed { i, it ->

@@ -3,22 +3,17 @@ package app.hearth.wildfire
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.os.storage.StorageManager
-import android.provider.MediaStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +34,7 @@ import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebRequest
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 
 private val main = Handler(Looper.getMainLooper())
 private val io = Executors.newFixedThreadPool(3)
@@ -137,135 +130,6 @@ object History {
     }
 }
 
-// ---- downloads ----
-
-enum class DState { RUNNING, DONE, FAILED }
-
-class Download(val name: String, val mime: String, total: Long) {
-    var total by mutableLongStateOf(total)
-    var done by mutableLongStateOf(0L)
-    var state by mutableStateOf(DState.RUNNING)
-    @Volatile var uri: Uri? = null
-    /** Tells this download apart from every other one while Wildfire runs. */
-    val id = count.incrementAndGet()
-    /** How it ended: 0 while it runs, 1 when the file is complete, 2 when it was stopped. The first to say so wins, on whichever thread. */
-    private val end = AtomicInteger(0)
-    val stopped get() = end.get() == 2
-    fun complete() = end.compareAndSet(0, 1)
-    fun stop() = end.compareAndSet(0, 2)
-    /** What is still being read, so stopping does not wait for the next piece. */
-    @Volatile var body: InputStream? = null
-
-    private companion object { val count = AtomicInteger() }
-}
-
-/** Files saved from pages, to the Download folder of the internal storage or of the SD card ([Prefs.downloadsOnCard]). */
-object Downloads {
-    val items = mutableStateListOf<Download>()
-
-    /** Android's name for the SD card that is in the device now, null without one. The tests put their own here. */
-    var sdCard: (Context) -> String? = { ctx ->
-        runCatching {
-            ctx.getSystemService(StorageManager::class.java).storageVolumes
-                .firstOrNull { !it.isPrimary && it.isRemovable && it.state == Environment.MEDIA_MOUNTED && it.mediaStoreVolumeName != null }?.mediaStoreVolumeName
-        }.getOrNull()
-    }
-
-    fun load(prefs: Prefs) {
-        items.clear()
-        prefs.downloads.lines().forEach { line ->
-            val p = line.split('\t')
-            if (p.size == 3) items.add(Download(p[0], p[2], -1).apply { state = DState.DONE; uri = Uri.parse(p[1]) })
-        }
-    }
-
-    private fun save(prefs: Prefs) {
-        prefs.downloads = items.filter { it.state == DState.DONE && it.uri != null }.take(100).joinToString("\n") { "${it.name.replace('\t', ' ')}\t${it.uri}\t${it.mime}" }
-    }
-
-    /** Takes [d] off the list; its file stays. One that still runs is stopped first, and its unfinished file is deleted. */
-    fun remove(ctx: Context, prefs: Prefs, d: Download) {
-        if (d.state == DState.RUNNING && d.stop()) {
-            val app = ctx.applicationContext
-            // ends a read that waits for the page's server; not on this thread, as closing may wait for it
-            kotlin.concurrent.thread(name = "stop download") {
-                runCatching { d.body?.close() }
-                drop(app, d)
-            }
-        }
-        items.remove(d)
-        save(prefs)
-    }
-
-    /** Takes every finished and failed download off the list. The files stay, and what still runs goes on. */
-    fun clear(prefs: Prefs) { items.removeAll { it.state != DState.RUNNING }; save(prefs) }
-
-    /** Deletes the unfinished file of [d]. */
-    private fun drop(app: Context, d: Download) { d.uri?.let { u -> runCatching { app.contentResolver.delete(u, null, null) } } }
-
-    /** Saves [body] as [name]: on [card], the SD card's name from [sdCard], or on the internal storage without one. */
-    fun start(ctx: Context, prefs: Prefs, body: InputStream?, name: String, mime: String, total: Long, card: String?, onDone: (Download) -> Unit) {
-        val d = Download(name, mime, total)
-        items.add(0, d)
-        if (body == null) { d.state = DState.FAILED; return }
-        d.body = body
-        val app = ctx.applicationContext
-        io.execute {
-            try {
-                if (d.stopped) throw java.io.IOException("stopped")
-                val cv = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val folder = MediaStore.Downloads.getContentUri(card ?: MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val target = app.contentResolver.insert(folder, cv) ?: throw java.io.IOException("no place to save")
-                d.uri = target
-                val out: java.io.OutputStream = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
-                var count = 0L
-                var last = 0L
-                body.use { input ->
-                    out.use { o ->
-                        val buf = ByteArray(64 * 1024)
-                        while (!d.stopped) {
-                            val r = input.read(buf)
-                            if (r < 0) break
-                            o.write(buf, 0, r)
-                            count += r
-                            val now = System.currentTimeMillis()
-                            if (now - last > 250) { last = now; val c = count; main.post { d.done = c } }
-                        }
-                    }
-                }
-                // a stopped one ends its stream like a finished one does: it must never count as complete
-                if (!d.complete()) throw java.io.IOException("stopped")
-                app.contentResolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                val c = count
-                main.post {
-                    d.done = c; if (d.total <= 0) d.total = c
-                    d.state = DState.DONE
-                    save(prefs)
-                    onDone(d)
-                }
-            } catch (e: Exception) {
-                runCatching { body.close() }
-                drop(app, d)
-                main.post { d.state = DState.FAILED }
-            } finally {
-                d.body = null
-            }
-        }
-    }
-
-    /** Opens a finished file in the app that handles its type. False when no app can. */
-    fun open(ctx: Context, d: Download): Boolean {
-        val u = d.uri ?: return false
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, d.mime.ifBlank { "*/*" })
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { ctx.startActivity(i) }.isSuccess
-    }
-}
-
 /** One message for all downloads that finished, or null when none did. */
 fun finishedText(count: Int): String? = when (count) {
     0 -> null
@@ -277,7 +141,7 @@ fun sizeText(bytes: Long): String = when {
     bytes < 0 -> ""
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+    bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0).removeSuffix(".0") + " MB"
     else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
 }
 

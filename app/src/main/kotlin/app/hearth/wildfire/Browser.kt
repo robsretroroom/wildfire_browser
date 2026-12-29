@@ -191,6 +191,8 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
     var progress by mutableIntStateOf(100)
+    /** The last page did not load to its end: the ember goes out instead of lighting up. */
+    var failed by mutableStateOf(false)
     /** Trackers blocked on this page. */
     var blocked by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
@@ -416,8 +418,8 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             }
         }
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { t.progress = 5; t.blocked = 0; t.zoom = 1f; t.translated = false; t.pageLang = null }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { t.progress = 100 }
+            override fun onPageStart(session: GeckoSession, url: String) { t.failed = false; t.progress = 5; t.blocked = 0; t.zoom = 1f; t.translated = false; t.pageLang = null }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { t.failed = !success; t.progress = 100 }
             override fun onProgressChange(session: GeckoSession, progress: Int) { t.progress = progress }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
