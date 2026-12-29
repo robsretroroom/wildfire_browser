@@ -476,7 +476,7 @@ internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: 
     val onPage = height - with(LocalDensity.current) { WILDFIRE_EDGE.toPx() }
     SideEffect { a.hintsOver = if (up) onPage else 0f }
     DisposableEffect(Unit) { onDispose { a.hintsOver = 0f } }
-    if (away < 1f) Box(modifier.offset { IntOffset(0, (height * away).roundToInt()) }.fireWildfireEnd(LocalFire.current)) { hints() }
+    if (away < 1f) Box(modifier.offset { IntOffset(0, (height * away).roundToInt()) }.fireWildfireEnd(LocalFire.current).solid()) { hints() }
 }
 
 /** What FireBottomBar leaves at its end when it has no hints, as on a phone: two gaps of 10 round its spacer. */
