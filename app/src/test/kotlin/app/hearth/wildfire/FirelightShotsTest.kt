@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Rect
@@ -754,11 +755,13 @@ class FirelightShotsTest {
         rule.waitForIdle()
         row("Dreamcast").assertIsFocused()
         rule.onNode(hasText("3 selected")).assertExists()
-        row("Dreamcast").performClick()
-        row("Super Nintendo").performClick()
-        row("Game Gear").performClick()
-        row("Mega Drive").performClick()
-        row("PlayStation").performClick()
+        // the list is longer than the window: an entry has to be in view before a finger can press it
+        fun press(text: String) { row(text).performScrollTo().performClick() }
+        press("Dreamcast")
+        press("Super Nintendo")
+        press("Game Gear")
+        press("Mega Drive")
+        press("PlayStation")
         rule.onNode(hasText("CONSOLES") and hasClickAction()).assertDoesNotExist()
         rule.onNode(hasText("4 selected")).assertExists()
         org.junit.Assert.assertEquals(listOf("Super Nintendo", "PlayStation", "Game Boy", "Game Gear"), p.selected().map { it.label })
@@ -1407,7 +1410,7 @@ class FirelightShotsTest {
             if (LocalCompact.current) FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) else SlimStripView("https://en.wikipedia.org/wiki/Super_Metroid", false, "16:48")
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
         }
-        FireMessage(BARS_HIDDEN, LocalFire.current, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp))
+        FireMessage(BARS_HIDDEN, LocalFire.current, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = null)
     }
     @Test @Config(qualifiers = G2) fun realBarsHidden() = realScreen("real_bars_hidden") { BarsHidden() }
     @Test @Config(qualifiers = PHONE) fun realBarsHiddenPhone() = realScreen("real_bars_hidden_phone", phone = true) { BarsHidden() }
