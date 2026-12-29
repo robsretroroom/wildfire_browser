@@ -739,6 +739,24 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSeveralLight() = realScreen("real_several_light", ThemeMode.LIGHT, focus = { focusOn("Done") }) { Several(several(long = false)) }
     @Test @Config(qualifiers = G2) fun realSeveralGreyed() = realScreen("real_several_greyed", focus = { focusOn("Mega Drive") }) { Several(several()) }
 
+    /** Going down leaves the same room under the focus as at the opening; and a list that opens at its top shows that more follow. */
+    @Test @Config(qualifiers = G2) fun realSeveralDown() = realScreen("real_several_down", focus = { focusOn("Lynx") }) { Several(several()) }
+    @Test @Config(qualifiers = G2) fun realPickFirst() = realScreen("real_pick_first") { Choices(0) }
+
+    /** The lower edge of a list goes through the words of a row, never between two rows, unless the last one fits. */
+    @Test fun listEdge() {
+        val d = androidx.compose.ui.unit.Density(1f)
+        val rows = List(6) { ListSpot(8 + it * 52, 56 + it * 52, false) }
+        // the fourth row stands from 164 to 212, its words in the middle
+        org.junit.Assert.assertEquals("between the words", 195, listCut(195, rows, d))
+        org.junit.Assert.assertEquals("after them", 201, listCut(214, rows, d))
+        org.junit.Assert.assertEquals("before the next one's", 201, listCut(230, rows, d))
+        org.junit.Assert.assertEquals("the last one fits", 316, listCut(316, rows, d))
+        val named = listOf(ListSpot(8, 37, true), ListSpot(41, 89, false), ListSpot(93, 122, true), ListSpot(126, 174, false))
+        org.junit.Assert.assertEquals("a heading is enough", 130, listCut(130, named, d))
+        org.junit.Assert.assertEquals("but not its empty top", 78, listCut(100, named, d))
+    }
+
     private fun row(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     /** Presses select and take back, the window stays, headings and greyed entries don't change, and "Done" says what is selected. */

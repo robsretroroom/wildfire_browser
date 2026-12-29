@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.KeyEvent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -223,31 +225,75 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
     val fire = LocalFire.current
     val anim = LocalAnim.current
     val scroll = rememberScrollState()
-    // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
-    val air = with(LocalDensity.current) { 14.dp.roundToPx() }
-    val top = with(LocalDensity.current) { 8.dp.roundToPx() }
-    var end by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(Unit) { snapshotFlow { end }.first { it >= 0 }; (end + air - scroll.viewportSize).let { if (it > scroll.value) scroll.scrollTo(it) } }
-    Column(
+    val density = LocalDensity.current
+    // where every row and heading stands in the list, with the 8 above the first one; known once they are placed
+    val spots = remember { arrayOfNulls<ListSpot>(options.size) }
+    var placed by remember { mutableStateOf(false) }
+    val top = with(density) { 8.dp.roundToPx() }
+    // how high the list may be, so that its lower edge cuts through a row: only that shows that more follow. New when the screen is turned
+    val turned = LocalConfiguration.current.screenHeightDp
+    var most by remember(turned) { mutableStateOf(Dp.Unspecified) }
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(turned) {
+        snapshotFlow { placed }.first { it }
+        if (opened) withFrameNanos {}
+        val high = listCut(scroll.viewportSize, spots.filterNotNull(), density)
+        if (high < scroll.viewportSize) most = with(density) { high.toDp() }
+        // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
+        val end = if (opened) null else spots.getOrNull(start)?.end
+        opened = true
+        if (end != null) (end + with(density) { NEXT_ROW.roundToPx() } - high).let {
+            if (it > scroll.value) {
+                if (high < scroll.viewportSize) snapshotFlow { scroll.viewportSize }.first { v -> v <= high }
+                scroll.scrollTo(it)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalFocusAir provides NEXT_ROW) { Column(
         // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
-        Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
+        Modifier.weight(1f, fill = false).heightIn(max = most).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
             .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, o ->
-            if (o.heading) BasicText(o.label.uppercase(), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
+            val spot = Modifier.onPlaced {
+                val y = it.positionInParent().y.roundToInt() + top
+                spots[i] = ListSpot(y, y + it.size.height, o.heading)
+                if (i == options.lastIndex) placed = true
+            }
+            if (o.heading) BasicText(o.label.uppercase(), spot.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
             else {
                 val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { onFocus(i) }, enabled = o.enabled)
-                // where the first focus ends in the list, with the 8 above the first row
-                val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
                 val says = if (several) Modifier.semantics { toggleableState = ToggleableState(o.chosen) } else Modifier
                 FireRow(
-                    o.label, fire, item.focused, placed.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
+                    o.label, fire, item.focused, spot.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
                     sub = o.sub, ember = if (o.chosen) true else if (several) false else null, animate = anim,
                 )
             }
         }
+    } }
+}
+
+/** The room above and below the row with the focus: the next one shows in it, and fades out at the edge of the list. */
+private val NEXT_ROW = 36.dp
+
+/** Where a row or a [heading] of a list starts and ends, in pixels from the top of the list. */
+class ListSpot(val top: Int, val end: Int, val heading: Boolean)
+
+/**
+ * How high a list of [spots] may be in a window with room for [room] pixels, so that the lower edge goes through the words of a row and
+ * never through the empty room between two: there nothing would show that more follow. All of [room] when the last row fits.
+ */
+fun listCut(room: Int, spots: List<ListSpot>, density: androidx.compose.ui.unit.Density): Int = with(density) {
+    if (spots.isEmpty() || spots.last().end <= room) return room
+    var best = 0
+    spots.forEachIndexed { i, s ->
+        fun from(x: ListSpot) = if (x.heading) x.top + 20.dp.roundToPx() else (x.top + x.end) / 2 + 1.dp.roundToPx()
+        // a heading says it by itself, up to the words of the row under it
+        val to = if (s.heading && i < spots.lastIndex) from(spots[i + 1]) else s.end - 11.dp.roundToPx()
+        if (from(s) <= room) best = maxOf(best, minOf(room, to))
     }
+    if (best > 0) best else room
 }
 
 /**
