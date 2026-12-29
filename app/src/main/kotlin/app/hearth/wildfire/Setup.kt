@@ -242,7 +242,7 @@ private fun text(step: SetupStep) = when (step) {
     SetupStep.WELCOME -> "A browser for your controller, on Firefox's engine. A few short steps, all changeable later in Settings."
     SetupStep.SEARCH -> "Where searches go, and what Wildfire blocks. Ads and trackers are blocked from the start."
     SetupStep.EXTRAS -> "All optional. You find them in Settings too."
-    SetupStep.LOOK -> "A theme and an accent colour. Both are in Settings too."
+    SetupStep.LOOK -> "You find both in Settings too."
     SetupStep.DONE -> "Anything marked Later is in Settings whenever you want it. Press a row to change it now."
 }
 
