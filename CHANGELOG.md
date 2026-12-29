@@ -5,8 +5,8 @@
 The seventh test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
 
 - Lists with several choices work on web pages
-- Scrolling gets faster, and holding R3 hides the bars
-- The heading names the accent colour with the focus
+- Faster scrolling, and hold R3 to hide the bars
+- Accent colours: the heading names each one
 - Lists with several choices: A or a tap selects an entry or takes that back, "Done" or Start sends all of them to the page, and "Cancel" or B leaves it as it was.
 - Fast scrolling: with the right stick held all the way, the page scrolls faster and faster, up to 5 times after 3 seconds. A smaller tilt is as precise as before.
 - Holding R3 on a page hides the top and bottom bar until you hold it again. They still show while something is open over the page. A short press goes to the top of the page, now when you let go.
