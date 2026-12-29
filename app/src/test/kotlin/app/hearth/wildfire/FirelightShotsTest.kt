@@ -746,13 +746,13 @@ class FirelightShotsTest {
     /** The lower edge of a list goes through the words of a row, never between two rows, unless the last one fits. */
     @Test fun listEdge() {
         val d = androidx.compose.ui.unit.Density(1f)
-        val rows = List(6) { ListSpot(8 + it * 52, 56 + it * 52, false) }
+        val rows = List(6) { RowSpot(8 + it * 52, 56 + it * 52, false) }
         // the fourth row stands from 164 to 212, its words in the middle
         org.junit.Assert.assertEquals("between the words", 195, listCut(195, rows, d))
         org.junit.Assert.assertEquals("after them", 201, listCut(214, rows, d))
         org.junit.Assert.assertEquals("before the next one's", 201, listCut(230, rows, d))
         org.junit.Assert.assertEquals("the last one fits", 316, listCut(316, rows, d))
-        val named = listOf(ListSpot(8, 37, true), ListSpot(41, 89, false), ListSpot(93, 122, true), ListSpot(126, 174, false))
+        val named = listOf(RowSpot(8, 37, true), RowSpot(41, 89, false), RowSpot(93, 122, true), RowSpot(126, 174, false))
         org.junit.Assert.assertEquals("a heading is enough", 130, listCut(130, named, d))
         org.junit.Assert.assertEquals("but not its empty top", 78, listCut(100, named, d))
     }

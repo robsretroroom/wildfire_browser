@@ -227,7 +227,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     // where every row and heading stands in the list, with the 8 above the first one; known once they are placed
-    val spots = remember { arrayOfNulls<ListSpot>(options.size) }
+    val spots = remember { arrayOfNulls<RowSpot>(options.size) }
     var placed by remember { mutableStateOf(false) }
     val top = with(density) { 8.dp.roundToPx() }
     // how high the list may be, so that its lower edge cuts through a row: only that shows that more follow. New when the screen is turned
@@ -258,7 +258,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
         options.forEachIndexed { i, o ->
             val spot = Modifier.onPlaced {
                 val y = it.positionInParent().y.roundToInt() + top
-                spots[i] = ListSpot(y, y + it.size.height, o.heading)
+                spots[i] = RowSpot(y, y + it.size.height, o.heading)
                 if (i == options.lastIndex) placed = true
             }
             if (o.heading) BasicText(o.label.uppercase(), spot.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
@@ -278,17 +278,17 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
 private val NEXT_ROW = 36.dp
 
 /** Where a row or a [heading] of a list starts and ends, in pixels from the top of the list. */
-class ListSpot(val top: Int, val end: Int, val heading: Boolean)
+class RowSpot(val top: Int, val end: Int, val heading: Boolean)
 
 /**
  * How high a list of [spots] may be in a window with room for [room] pixels, so that the lower edge goes through the words of a row and
  * never through the empty room between two: there nothing would show that more follow. All of [room] when the last row fits.
  */
-fun listCut(room: Int, spots: List<ListSpot>, density: androidx.compose.ui.unit.Density): Int = with(density) {
+fun listCut(room: Int, spots: List<RowSpot>, density: androidx.compose.ui.unit.Density): Int = with(density) {
     if (spots.isEmpty() || spots.last().end <= room) return room
     var best = 0
     spots.forEachIndexed { i, s ->
-        fun from(x: ListSpot) = if (x.heading) x.top + 20.dp.roundToPx() else (x.top + x.end) / 2 + 1.dp.roundToPx()
+        fun from(x: RowSpot) = if (x.heading) x.top + 20.dp.roundToPx() else (x.top + x.end) / 2 + 1.dp.roundToPx()
         // a heading says it by itself, up to the words of the row under it
         val to = if (s.heading && i < spots.lastIndex) from(spots[i + 1]) else s.end - 11.dp.roundToPx()
         if (from(s) <= room) best = maxOf(best, minOf(room, to))
