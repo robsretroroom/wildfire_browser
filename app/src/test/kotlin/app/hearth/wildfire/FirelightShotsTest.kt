@@ -1400,6 +1400,39 @@ class FirelightShotsTest {
         org.junit.Assert.assertTrue("scrolling hides them as before", areBarsAway(scrolled = true, byHand = false, open = false, controller = false))
     }
 
+    /** The page with the bars hidden by R3, and the message that says how to get them back: on a wide screen under the slim strip. */
+    @Composable
+    private fun BarsHidden() = Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (LocalCompact.current) FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) else SlimStripView("https://en.wikipedia.org/wiki/Super_Metroid", false, "16:48")
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+        }
+        FireMessage(BARS_HIDDEN, LocalFire.current, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp))
+    }
+    @Test @Config(qualifiers = G2) fun realBarsHidden() = realScreen("real_bars_hidden") { BarsHidden() }
+    @Test @Config(qualifiers = PHONE) fun realBarsHiddenPhone() = realScreen("real_bars_hidden_phone", phone = true) { BarsHidden() }
+
+    /** Holding R3 hides the bars and says so, every time; holding it again brings them back and says nothing. */
+    @Test fun saysTheBarsAreHidden() = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false; a.touring = false; a.dialog = null
+        a.browser.tab!!.url = "https://example.org/"
+        val r3 = android.view.KeyEvent.KEYCODE_BUTTON_THUMBR
+        fun hold() {
+            a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, r3))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+            a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, r3))
+        }
+        repeat(2) {
+            a.message = null
+            hold()
+            org.junit.Assert.assertTrue(a.barsOff)
+            org.junit.Assert.assertEquals("Bars hidden. Hold R3 to show them", a.message?.text)
+            hold()
+            org.junit.Assert.assertFalse(a.barsOff)
+            org.junit.Assert.assertNull(a.message)
+        }
+    }
+
     /** Fast scrolling: only a stick held all the way, and only after a moment. */
     @Test fun scrollsFasterWhileHeld() {
         fun near(want: Float, got: Float) = org.junit.Assert.assertEquals(want, got, 0.05f)
@@ -1486,6 +1519,12 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun flareSetupDark() = flare("setup", ThemeMode.DARK) { AppSetup(2) }
     @Test @Config(qualifiers = G2) fun flareSetupLight() = flare("setup", ThemeMode.LIGHT) { AppSetup(2) }
     @Test @Config(qualifiers = G2) fun flareSetupAmoled() = flare("setup", ThemeMode.AMOLED) { AppSetup(2) }
+    /** The heading over the colours is longest with Flare; the texts about the right stick and R3. */
+    @Test @Config(qualifiers = G2) fun flareSetupLook() = realScreen("real_flare_setup_look", accent = FLARE) { AppSetup(3) { it.accent = FLARE } }
+    @Test @Config(qualifiers = PHONE) fun flareSetupLookPhone() = realScreen("real_flare_setup_look_phone", phone = true, accent = FLARE) { AppSetup(3) { it.accent = FLARE } }
+    @Test @Config(qualifiers = G2) fun flareLookColours() = realScreen("real_flare_look_colours", accent = FLARE, focus = { focusOnIcon("Chosen") }) { FlareLook(1) }
+    @Test @Config(qualifiers = G2) fun realSetHideBars() = realScreen("real_set_hide_bars", focus = { focusOn("Hide bars while scrolling") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realSetScrollSpeed() = realScreen("real_set_scroll_speed", focus = { focusOn("Scroll speed") }) { AppSettings(SettingsPages.CONTROLS) }
     /** Twelve accents on a narrow upright screen, the last one chosen. */
     @Test @Config(qualifiers = PHONE) fun flareLookPhone() = realScreen("real_flare_look_phone", phone = true, accent = FLARE) { FlareLook(1) }
 

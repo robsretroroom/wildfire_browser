@@ -1,5 +1,8 @@
 package app.hearth.wildfire
 
+/** Said each time the bars are hidden by hand: nothing on the screen tells how to get them back. */
+const val BARS_HIDDEN = "Bars hidden. Hold R3 to show them"
+
 /**
  * Whether the bars are away: hidden by scrolling ([scrolled]), or by holding R3 ([byHand]). By hand they stay away over every page until
  * R3 is held again, but come back while something is [open] over the page (its hints are in the bar), and without a [controller],

@@ -160,7 +160,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         set(v) { if (v != barsAway) { barsRule.changed(SystemClock.uptimeMillis()); barsAway = v } }
     private var barsAway by mutableStateOf(false)
     /** The player hid the bars by holding R3. Until Wildfire closes, or R3 is held again. */
-    private var barsOff by mutableStateOf(false)
+    var barsOff by mutableStateOf(false)
+        private set
     /** The bars are not on the screen, for whatever reason. */
     val barsGone: Boolean get() = areBarsAway(barsAway, barsOff, overlay != Overlay.NONE || dialog != null || findOpen || touring || setup, FireController.inUse)
     private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
@@ -995,11 +996,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Another tab: how far that one was scrolled is where [BarsRule] starts. */
     private fun followBars(tab: Tab) { if (tab !== barsTab) { barsTab = tab; barsRule.start(tab.scrollY) } }
 
-    /** R3 held: hides the bars, or brings them back. */
+    /** R3 held: hides the bars and says how to get them back, or brings them back without a word. */
     private fun turnBarsByHand() {
         if (!onPage || findOpen || browser.tab?.fullscreen == true) return
-        if (barsOff) Sounds.back() else Sounds.select()
         barsOff = !barsOff
+        // the message has its own sound, and a press makes only one
+        if (barsOff) toast(BARS_HIDDEN)
+        else { Sounds.back(); if (message?.text == BARS_HIDDEN) message = null }
         // what scrolling did before counts no more, and the page's jump is not taken for scrolling
         barsHidden = false
         barsRule.changed(SystemClock.uptimeMillis())

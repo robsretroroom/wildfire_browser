@@ -321,13 +321,15 @@ fun PhoneStatus() {
 
 /** While the bars are hidden on a handheld: the site and the clock in a slim strip. */
 @Composable
-private fun SlimStrip(tab: Tab?) {
+private fun SlimStrip(tab: Tab?) = SlimStripView(tab?.url ?: "", tab?.private == true, rememberClock().first)
+
+@Composable
+internal fun SlimStripView(url: String, private: Boolean, time: String) {
     val p = LocalPal.current
-    val (time, _) = rememberClock()
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (tab?.private == true) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
-        if (tab?.url?.startsWith("https://") == true) { SvgIcon(Icons.lock, size = 13.dp, color = p.accent); Spacer(Modifier.width(6.dp)) }
-        T(host(tab?.url ?: ""), Modifier.weight(1f), 13, p.sub, maxLines = 1)
+        if (private) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
+        if (url.startsWith("https://")) { SvgIcon(Icons.lock, size = 13.dp, color = p.accent); Spacer(Modifier.width(6.dp)) }
+        T(host(url), Modifier.weight(1f), 13, p.sub, maxLines = 1)
         T(time, size = 13, color = p.sub, maxLines = 1)
     }
 }
