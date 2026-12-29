@@ -42,7 +42,7 @@ Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (S
 
 ## Not in this version yet
 
-Filling in addresses and payment cards of its own (Android's password managers can fill them), and lists where several entries can be ticked. They are planned.
+Filling in addresses and payment cards of its own (Android's password managers can fill them). It is planned.
 
 ## Building
 

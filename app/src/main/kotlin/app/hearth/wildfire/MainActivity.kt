@@ -769,6 +769,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             is PagePrompt.Message -> p.done()
             is PagePrompt.Question -> p.answer(answer == true)
             is PagePrompt.Choice -> p.pick(answer as? PagePrompt.Option)
+            is PagePrompt.Several -> p.done(if (answer == true) p.selected() else null)
             is PagePrompt.TextInput -> p.answer(answer as? String)
         }
     }
@@ -845,6 +846,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 is PagePrompt.Message -> prompt.done()
                 is PagePrompt.Question -> prompt.answer(false)
                 is PagePrompt.Choice -> prompt.pick(null)
+                is PagePrompt.Several -> prompt.done(null)
                 is PagePrompt.TextInput -> prompt.answer(null)
             }
             return
@@ -1352,8 +1354,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 val s = dialogScroll
                 if ((d is Dlg.Licences || d is Dlg.Changes) && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
             }
-            // Start goes to what was typed, only while typing an address; in every other dialog it does nothing
-            KeyEvent.KEYCODE_BUTTON_START -> { if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }; return true }
+            // Start goes to what was typed while typing an address, and is "Done" in a list of several; in every other dialog it does nothing
+            KeyEvent.KEYCODE_BUTTON_START -> {
+                if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }
+                if (first && d is Dlg.Prompt && d.prompt is PagePrompt.Several) { Sounds.select(); answerPrompt(true) }
+                return true
+            }
             KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }

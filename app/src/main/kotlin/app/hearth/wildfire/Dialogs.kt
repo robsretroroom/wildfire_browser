@@ -54,6 +54,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -200,42 +203,77 @@ class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true
 /** A list to choose one from: the kit's rows, a lit ember on the current choice. The focus starts there, or on the first one. */
 @Composable
 fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onPick: (Int) -> Unit) {
-    val fire = LocalFire.current
-    val anim = LocalAnim.current
     val first = remember { FocusRequester() }
     // a greyed one can have the focus, but A does nothing on it
     var works by remember { mutableStateOf(true) }
-    val start = options.indexOfFirst { it.chosen && it.enabled }.let { if (it < 0) options.indexOfFirst { o -> o.enabled && !o.heading } else it }
+    val start = startOf(options)
     DialogFrame(
         title, bar, trap, first, listOfNotNull(if (works) "A" to "Select" else null, "B" to "Cancel"), onHints, onClose, buttonsTop = 0.dp,
-        content = {
-            val scroll = rememberScrollState()
-            // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
-            val air = with(LocalDensity.current) { 14.dp.roundToPx() }
-            val top = with(LocalDensity.current) { 8.dp.roundToPx() }
-            var end by remember { mutableIntStateOf(-1) }
-            LaunchedEffect(Unit) { snapshotFlow { end }.first { it >= 0 }; (end + air - scroll.viewportSize).let { if (it > scroll.value) scroll.scrollTo(it) } }
-            Column(
-                // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
-                Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
-                    .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                options.forEachIndexed { i, o ->
-                    if (o.heading) BasicText(o.label.uppercase(), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
-                    else {
-                        val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { works = o.enabled }, enabled = o.enabled)
-                        // where the first focus ends in the list, with the 8 above the first row
-                        val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
-                        FireRow(
-                            o.label, fire, item.focused, placed.then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
-                            sub = o.sub, ember = if (o.chosen) true else null, animate = anim,
-                        )
-                    }
-                }
-            }
-        },
+        content = { ChoiceRows(options, start, first, several = false, onFocus = { works = options[it].enabled }, onPick = onPick) },
     ) {}
+}
+
+/** Where the focus starts: on the first chosen one that is not greyed, else on the first that is not. -1: all are greyed. */
+private fun startOf(options: List<Choice>) =
+    options.indexOfFirst { it.chosen && it.enabled }.let { if (it < 0) options.indexOfFirst { o -> o.enabled && !o.heading } else it }
+
+/** The rows of a list to choose from. [several]: more than one can be chosen, so every row that is not chosen shows a coal. */
+@Composable
+private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: FocusRequester, several: Boolean, onFocus: (Int) -> Unit, onPick: (Int) -> Unit) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val scroll = rememberScrollState()
+    // the focus alone does not bring a choice far down into view: when it comes, the rows have no place yet
+    val air = with(LocalDensity.current) { 14.dp.roundToPx() }
+    val top = with(LocalDensity.current) { 8.dp.roundToPx() }
+    var end by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) { snapshotFlow { end }.first { it >= 0 }; (end + air - scroll.viewportSize).let { if (it > scroll.value) scroll.scrollTo(it) } }
+    Column(
+        // 12 wider than the card's content on both sides, so the glow of a focused row is not cut off
+        Modifier.weight(1f, fill = false).fillMaxWidth().edgeAir(horizontal = true).fireEdgeFade({ scroll.value }, { scroll.maxValue - scroll.value }, FireSpec.EDGE)
+            .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { i, o ->
+            if (o.heading) BasicText(o.label.uppercase(), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp), style = fireCaps(fire.sub))
+            else {
+                val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { onFocus(i) }, enabled = o.enabled)
+                // where the first focus ends in the list, with the 8 above the first row
+                val placed = if (i == start) Modifier.onPlaced { if (end < 0) end = (it.positionInParent().y + it.size.height).roundToInt() + top } else Modifier
+                val says = if (several) Modifier.semantics { toggleableState = ToggleableState(o.chosen) } else Modifier
+                FireRow(
+                    o.label, fire, item.focused, placed.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
+                    sub = o.sub, ember = if (o.chosen) true else if (several) false else null, animate = anim,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A list where several can be chosen: a lit ember on the chosen ones, a coal on the others. A press turns one, and the window stays
+ * open until "Done" (Start too) or "Cancel". The focus starts as in [PickView], and on "Cancel" when every entry is greyed.
+ */
+@Composable
+fun SeveralView(
+    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onDone: () -> Unit, onTurn: (Int) -> Unit,
+) {
+    val fire = LocalFire.current
+    val first = remember { FocusRequester() }
+    // it stays where it was at the beginning, whatever is chosen after
+    val start = remember { startOf(options) }
+    /** The row with the focus, or -1 on the buttons. */
+    var at by remember { mutableIntStateOf(start) }
+    val now = options.getOrNull(at)
+    val press = if (now == null) "Select" else if (!now.enabled) null else if (now.chosen) "Unselect" else "Select"
+    DialogFrame(
+        title, bar, trap, first, listOfNotNull(press?.let { "A" to it }, "Start" to "Done", "B" to "Cancel"), onHints, onClose, buttonsTop = 16.dp,
+        content = { ChoiceRows(options, start, first, several = true, onFocus = { at = it }, onPick = onTurn) },
+    ) {
+        BasicText("${options.count { it.chosen }} selected", Modifier.weight(1f), style = fireText(FireType.BODY, fire.sub), maxLines = 1)
+        DialogButton("Cancel", focusRequester = if (start < 0) first else null, onFocus = { at = -1 }) { onClose() }
+        DialogButton("Done", main = true, onFocus = { at = -1 }) { onDone() }
+    }
 }
 
 @Composable
@@ -320,6 +358,10 @@ private fun PromptDialog(a: MainActivity, bar: Dp, d: Dlg.Prompt) = key(d.prompt
         is PagePrompt.Question -> ConfirmView(title, prompt.text, "OK", "Cancel", bar, trap, onHints, { a.answerPrompt(false) }) { a.answerPrompt(true) }
         is PagePrompt.TextInput -> TypeView(title, prompt.text, prompt.value, "OK", bar, trap, onHints, { a.answerPrompt(null) }) { a.answerPrompt(it) }
         is PagePrompt.Choice -> PickView(title, prompt.options.map { Choice(it.label, it.selected, it.enabled, it.heading) }, bar, trap, onHints, { a.closeDialog() }) { i -> a.answerPrompt(prompt.options[i]) }
+        is PagePrompt.Several -> SeveralView(
+            title, prompt.options.mapIndexed { i, o -> Choice(o.label, prompt.isOn(i), o.enabled, o.heading) }, bar, trap, onHints,
+            { a.closeDialog() }, { a.answerPrompt(true) },
+        ) { prompt.turn(it) }
     }
 }
 

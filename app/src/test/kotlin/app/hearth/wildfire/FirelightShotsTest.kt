@@ -717,6 +717,92 @@ class FirelightShotsTest {
             ), bar, Modifier, hints, {}) {}
         }
     }
+
+    /** A web page's list where several can be selected: groups, a greyed entry that is selected and one that is not. */
+    private fun several(done: (List<PagePrompt.Option>?) -> Unit = {}, long: Boolean = true): PagePrompt.Several {
+        fun o(label: String, on: Boolean = false, enabled: Boolean = true, heading: Boolean = false) = PagePrompt.Option(label, on, enabled, heading, null)
+        return PagePrompt.Several("example.org", listOf(
+            o("Consoles", heading = true), o("Super Nintendo"), o("Mega Drive", enabled = false), o("PlayStation", on = true, enabled = false), o("Dreamcast", on = true),
+            o("Handhelds", heading = true), o("Game Boy", on = true), o("Game Gear"),
+        ) + if (long) listOf(o("Lynx"), o("Neo Geo Pocket"), o("WonderSwan"), o("Computers", heading = true), o("Amiga"), o("Commodore 64"), o("MSX"), o("ZX Spectrum")) else emptyList(), done)
+    }
+
+    @Composable
+    private fun Several(p: PagePrompt.Several, onDone: () -> Unit = {}, onClose: () -> Unit = {}) = Window { bar, hints ->
+        SeveralView(p.title, p.options.mapIndexed { i, o -> Choice(o.label, p.isOn(i), o.enabled, o.heading) }, bar, Modifier, hints, onClose, onDone) { p.turn(it) }
+    }
+
+    /** The long list, held sideways and upright; the short one in Light; the buttons; a greyed entry with the focus, where A has no hint. */
+    @Test @Config(qualifiers = G2) fun realSeveral() = realScreen("real_several") { Several(several()) }
+    @Test @Config(qualifiers = PHONE) fun realSeveralPhone() = realScreen("real_several_phone", phone = true) { Several(several()) }
+    @Test @Config(qualifiers = G2) fun realSeveralLight() = realScreen("real_several_light", ThemeMode.LIGHT, focus = { focusOn("Done") }) { Several(several(long = false)) }
+    @Test @Config(qualifiers = G2) fun realSeveralGreyed() = realScreen("real_several_greyed", focus = { focusOn("Mega Drive") }) { Several(several()) }
+
+    private fun row(text: String) = rule.onNode(hasText(text) and hasClickAction())
+
+    /** Presses select and take back, the window stays, headings and greyed entries don't change, and "Done" says what is selected. */
+    @Test @Config(qualifiers = G2) fun selectsSeveral() {
+        val p = several(long = false)
+        var closed = 0
+        var done = 0
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { Several(p, { done++ }) { closed++ } }
+            }
+        }
+        rule.waitForIdle()
+        row("Dreamcast").assertIsFocused()
+        rule.onNode(hasText("3 selected")).assertExists()
+        row("Dreamcast").performClick()
+        row("Super Nintendo").performClick()
+        row("Game Gear").performClick()
+        row("Mega Drive").performClick()
+        row("PlayStation").performClick()
+        rule.onNode(hasText("CONSOLES") and hasClickAction()).assertDoesNotExist()
+        rule.onNode(hasText("4 selected")).assertExists()
+        org.junit.Assert.assertEquals(listOf("Super Nintendo", "PlayStation", "Game Boy", "Game Gear"), p.selected().map { it.label })
+        org.junit.Assert.assertEquals("a press on an entry leaves the window open", 0, closed + done)
+        row("Done").performClick()
+        row("Cancel").performClick()
+        org.junit.Assert.assertEquals(1, done)
+        org.junit.Assert.assertEquals(1, closed)
+    }
+
+    /** With every entry greyed there is still something to press. */
+    @Test @Config(qualifiers = G2) fun severalAllGreyed() {
+        val p = PagePrompt.Several("example.org", listOf(PagePrompt.Option("Mega Drive", true, false, false, null)), {})
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { Several(p) }
+            }
+        }
+        rule.waitForIdle()
+        row("Cancel").assertIsFocused()
+    }
+
+    /** What the page hears: Start sends the selection, nothing selected clears the list, and B leaves all as it was. */
+    @Test fun answersSeveral() = started(MainActivity::class.java) { a ->
+        fun press(code: Int) { a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)) }
+        a.setup = false; a.splash = false
+        var said: List<PagePrompt.Option>? = null
+        var answers = 0
+        fun ask(change: (PagePrompt.Several) -> Unit) {
+            val p = PagePrompt.Several("", listOf(PagePrompt.Option("One", true, true, false, null), PagePrompt.Option("Two", false, true, false, null)), { said = it; answers++ })
+            a.dialog = Dlg.Prompt(a.browser.tab!!, p)
+            change(p)
+        }
+        ask { it.turn(1) }; press(android.view.KeyEvent.KEYCODE_BUTTON_START)
+        org.junit.Assert.assertEquals(listOf("One", "Two"), said?.map { it.label })
+        org.junit.Assert.assertNull(a.dialog)
+        ask { it.turn(0) }; press(android.view.KeyEvent.KEYCODE_BUTTON_START)
+        org.junit.Assert.assertEquals(emptyList<PagePrompt.Option>(), said)
+        ask { it.turn(1) }; a.closeDialog()
+        org.junit.Assert.assertNull("cancelled", said)
+        org.junit.Assert.assertEquals(3, answers)
+    }
+
     @Test @Config(qualifiers = G2) fun pickStartsOnTheChoice() {
         rule.setContent {
             val look = Look(palette(ThemeMode.DARK, 0), false)
