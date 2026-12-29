@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc7
+
+The seventh test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Lists with several choices work on web pages
+- Scrolling gets faster, and holding R3 hides the bars
+- The heading names the accent colour with the focus
+- Lists with several choices: A or a tap selects an entry or takes that back, "Done" or Start sends all of them to the page, and "Cancel" or B leaves it as it was.
+- Fast scrolling: with the right stick held all the way, the page scrolls faster and faster, up to 5 times after 3 seconds. A smaller tilt is as precise as before.
+- Holding R3 on a page hides the top and bottom bar until you hold it again. They still show while something is open over the page. A short press goes to the top of the page, now when you let go.
+- The heading over the accent colours names the one with the focus, else the chosen one. While Hearth sets the colour it says "Set in Hearth".
+- Lists in a window show at the bottom when more entries follow.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d288ad8
+
 ## 0.3.0-rc6
 
 The sixth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
