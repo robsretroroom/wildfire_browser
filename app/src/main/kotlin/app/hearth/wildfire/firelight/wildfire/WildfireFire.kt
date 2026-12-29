@@ -210,6 +210,9 @@ fun FireWildfireHeader(
 /** How wide the frame round the page is where no bar stands. */
 val WILDFIRE_EDGE = 12.dp
 
+/** The round corners of the page. */
+private val PAGE_RADIUS = 20.dp
+
 /**
  * The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded corners. [edge]: nothing stands under it, so
  * it ends 12 above the lower edge too, and the frame goes all the way round. [full]: a video in full
@@ -217,7 +220,27 @@ val WILDFIRE_EDGE = 12.dp
  */
 @Composable
 fun FireWildfireSheet(modifier: Modifier = Modifier, full: Boolean = false, edge: Boolean = false, page: @Composable BoxScope.() -> Unit) {
-    Box(if (full) modifier else modifier.padding(start = WILDFIRE_EDGE, end = WILDFIRE_EDGE, bottom = if (edge) WILDFIRE_EDGE else 0.dp).clip(RoundedCornerShape(20.dp)), content = page)
+    Box(if (full) modifier else modifier.padding(start = WILDFIRE_EDGE, end = WILDFIRE_EDGE, bottom = if (edge) WILDFIRE_EDGE else 0.dp).clip(RoundedCornerShape(PAGE_RADIUS)), content = page)
+}
+
+/**
+ * A bar over the lower end of the page's sheet: the plain colour of the frame, and above it the two round corners in which the page ends.
+ * They are drawn outside the bar, so a press there is still the page's, and they move with it.
+ */
+fun Modifier.fireWildfireEnd(pal: FirePal): Modifier = this.drawBehind {
+    val r = PAGE_RADIUS.toPx()
+    val e = WILDFIRE_EDGE.roundToPx().toFloat()
+    val w = size.width
+    drawRect(pal.bg)
+    val p = androidx.compose.ui.graphics.Path()
+    // one pixel into the bar, so no line shows between the two
+    p.moveTo(0f, -r); p.lineTo(e, -r)
+    p.arcTo(androidx.compose.ui.geometry.Rect(e, -2 * r, e + 2 * r, 0f), 180f, -90f, false)
+    p.lineTo(e + r, 1f); p.lineTo(0f, 1f); p.close()
+    p.moveTo(w, -r); p.lineTo(w - e, -r)
+    p.arcTo(androidx.compose.ui.geometry.Rect(w - e - 2 * r, -2 * r, w - e, 0f), 0f, 90f, false)
+    p.lineTo(w - e - r, 1f); p.lineTo(w, 1f); p.close()
+    drawPath(p, pal.bg)
 }
 
 /**

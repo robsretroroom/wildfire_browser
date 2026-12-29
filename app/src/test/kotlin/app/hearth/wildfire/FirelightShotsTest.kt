@@ -1636,9 +1636,77 @@ class FirelightShotsTest {
                 Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = true) { WikiPage() }
             }
-            HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints, band = true) }
+            HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints) }
         }
     }
+
+    /**
+     * "With the cursor": the hints are a part of the frame. It has one colour all the way round and the page ends in round corners, with the
+     * hints away, while they slide in, and when they are there.
+     */
+    private fun frameWithHints(mode: ThemeMode) {
+        val paper = androidx.compose.ui.graphics.Color.Magenta
+        var up by mutableStateOf(false)
+        var bg = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val look = Look(palette(mode, ORANGE), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides true, LocalInputModeManager provides buttons) {
+                ProvideFire {
+                    val a = remember { org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get() }
+                    bg = LocalFire.current.bg.toArgb()
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+                            Top()
+                            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = true) { Box(Modifier.fillMaxSize().background(paper)) }
+                        }
+                        HintsOver(a, up, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints) }
+                    }
+                }
+            }
+        }
+        val u = rule.density.density
+        /** Where the page ends, from the top. */
+        fun look(at: String): Int {
+            rule.mainClock.advanceTimeByFrame()
+            val file = java.io.File("build/frame-check.png")
+            rule.onRoot().captureRoboImage(file.path)
+            val img = javax.imageio.ImageIO.read(file)
+            fun near(a: Int, b: Int) = listOf(0, 8, 16).all { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) <= 2 }
+            fun plain(x: Int, y: Int) = org.junit.Assert.assertTrue("$mode, $at: $x, $y is ${Integer.toHexString(img.getRGB(x, y))}", near(img.getRGB(x, y), bg))
+            fun page(x: Int, y: Int) = org.junit.Assert.assertTrue("$mode, $at: $x, $y is not the page", near(img.getRGB(x, y), paper.toArgb()))
+            val mid = (40 * u).toInt()
+            val end = (img.height - 1 downTo 0).first { near(img.getRGB(mid, it), paper.toArgb()) } + 1
+            val edge = (12 * u).toInt()
+            for (left in listOf(true, false)) {
+                fun x(n: Int) = if (left) n else img.width - 1 - n
+                // beside the page and under it, up to the hints themselves
+                for (y in (56 * u).toInt() until img.height) for (n in 0 until edge) plain(x(n), y)
+                for (y in end + 1 until img.height) for (n in 0 until (26 * u).toInt()) plain(x(n), y)
+                // a corner of 20: 3 in from both sides is the frame's, 8 in is the page's
+                plain(x((15 * u).toInt()), end - (3 * u).toInt())
+                page(x((20 * u).toInt()), end - (8 * u).toInt())
+                page(x((13 * u).toInt()), end - (22 * u).toInt())
+            }
+            // nothing of a line or a glow over the end of the page
+            for (y in end - (30 * u).toInt() until end - 1) for (n in listOf(img.width / 3, img.width / 2, img.width - mid)) page(n, y)
+            for (n in (34 * u).toInt() until img.width - (34 * u).toInt()) plain(n, end + 1)
+            return img.height - end
+        }
+        rule.mainClock.advanceTimeBy(300)
+        val away = look("away")
+        up = true
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        val slides = (1..10).map { rule.mainClock.advanceTimeByFrame(); look("sliding, frame $it") }
+        rule.mainClock.advanceTimeBy(400)
+        val there = look("there")
+        org.junit.Assert.assertEquals("the edge of 12", 12f, away / u, 1f)
+        org.junit.Assert.assertEquals("above the bar", 56f, there / u, 1f)
+        org.junit.Assert.assertTrue("$slides", slides.any { it > away + 4 && it < there - 4 } && slides == slides.sorted())
+    }
+    @Test @Config(qualifiers = G2) fun frameWithHintsDark() = frameWithHints(ThemeMode.DARK)
+    @Test @Config(qualifiers = G2) fun frameWithHintsLight() = frameWithHints(ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun frameWithHintsAmoled() = frameWithHints(ThemeMode.AMOLED)
     @Test @Config(qualifiers = G2) fun realPickHints() = realScreen("real_pick_hints") {
         Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}) {} }
     }
@@ -1753,6 +1821,34 @@ class FirelightShotsTest {
     }
     @Test @Config(qualifiers = "w960dp-h540dp-land-xhdpi") fun cursorHitsSideways() = cursorHits(false)
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cursorHitsUpright() = cursorHits(true)
+
+    /** "With the cursor": the page keeps its size when the hints come, a press right above them is the page's, also in its corners, and one on them is not. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-xhdpi") fun cursorHitsAboveTheHints() = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false; a.touring = false; a.dialog = null
+        a.prefs.hintMode = HINTS_CURSOR
+        a.settingsVersion++
+        a.browser.tab!!.url = "https://example.org/"
+        val confirm = if (a.look.confirmRight) android.view.KeyEvent.KEYCODE_BUTTON_B else android.view.KeyEvent.KEYCODE_BUTTON_A
+        letRun(400)
+        val v = a.geckoView!!
+        val got = mutableListOf<Pair<Float, Float>>()
+        v.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) got += e.x to e.y; true }
+        fun press(x: Float, y: Float): List<Pair<Float, Float>> {
+            got.clear()
+            a.cursorVisible = true; a.cursorX = x; a.cursorY = y
+            a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, confirm)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, confirm))
+            return got.toList()
+        }
+        val size = v.width to v.height
+        org.junit.Assert.assertEquals("no hints yet", 0f, a.hintsOver)
+        press(v.width / 2f, v.height / 2f)
+        letRun(400)
+        org.junit.Assert.assertTrue("the hints are there", a.hintsUp && a.hintsOver > 0f)
+        org.junit.Assert.assertEquals("the page keeps its size", size, v.width to v.height)
+        val end = v.height - a.hintsOver
+        for (x in listOf(3f, v.width / 2f, v.width - 3f)) org.junit.Assert.assertEquals(listOf(x to end - 2f), press(x, end - 2f))
+        org.junit.Assert.assertEquals("on the hints", emptyList<Pair<Float, Float>>(), press(5f, end + 3f))
+    }
 
     /** Fast scrolling: only a stick held all the way, and only after a moment. */
     @Test fun scrollsFasterWhileHeld() {

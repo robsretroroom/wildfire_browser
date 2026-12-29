@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-rc9
+
+The ninth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Hints "With the cursor" are part of the frame
+- Find in page is part of the frame too
+- "Learn the confirm button" without "Start"
+- When the hints come with the cursor, the page ends above them in round corners, without a line or a glow. The page keeps its size and doesn't move.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/320a182
+
 ## 0.3.0-rc8
 
 The eighth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

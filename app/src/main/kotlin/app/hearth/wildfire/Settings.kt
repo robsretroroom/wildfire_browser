@@ -436,7 +436,7 @@ private fun ControlsPage(a: MainActivity) {
     ) { a.pick("Button layout", buttonLayoutNames, letterNames.indexOf(a.look.confirmLetter)) { s.confirmWith(letterNames[it]) } }
     Setting(
         "Learn the confirm button", "From a press on the controller", if (fromHearth) by else "Press here, then press the button you use to confirm.",
-        "Start".takeIf { !fromHearth }, opens = !fromHearth, locked = lock, hearth = true,
+        opens = !fromHearth, locked = lock, hearth = true,
     ) { a.dialog = Dlg.LearnConfirm }
     // what is printed on the button only the player can see: until somebody said so, there is no answer to show
     // Hearth's player may not have said it either: then it is asked here, also while Hearth sets the button
