@@ -349,6 +349,8 @@ object Downloads {
         thread(name = "download") {
             var count = from
             var writes = true
+            val seen = java.util.concurrent.atomic.AtomicLong(from)
+            val told = java.util.concurrent.atomic.AtomicBoolean(true)
             try {
                 val out = synchronized(d) {
                     if (d.turn.get() != mine) throw IOException("stopped")
@@ -360,7 +362,6 @@ object Downloads {
                 body.use { input ->
                     out.use { o ->
                         val buf = ByteArray(64 * 1024)
-                        var last = 0L
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
@@ -371,8 +372,9 @@ object Downloads {
                                 writes = true
                             }
                             count += n
-                            val now = System.currentTimeMillis()
-                            if (now - last > 250) { last = now; val c = count; main.post { if (d.turn.get() == mine) { d.done = c; d.tries = 0 } } }
+                            // four times a second at most, and always the newest number, also when nothing comes after it
+                            seen.set(count)
+                            if (told.compareAndSet(true, false)) main.postDelayed({ told.set(true); if (d.turn.get() == mine) { d.done = seen.get(); d.tries = 0 } }, 250)
                         }
                     }
                 }

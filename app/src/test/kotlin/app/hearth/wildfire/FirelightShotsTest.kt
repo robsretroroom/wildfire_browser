@@ -29,7 +29,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -833,7 +832,7 @@ class FirelightShotsTest {
         Triple("licences", listOf("Close")) { Licences() },
         Triple("learn the button", listOf("Cancel")) { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } },
         Triple("bookmarks", listOf("New folder", "Import", "Export")) { BookmarkWindow() },
-        Triple("history", listOf("Clear all")) { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 0) }) },
+        Triple("history", listOf("Clear all")) { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) },
         Triple("passwords", listOf("Remove all")) { Window { bar, hints -> PasswordsView(List(12) { Triple("$it", "example$it.org", "rob") }, bar, Modifier, {}, {}, {}, hints) {} } },
         Triple("downloads", listOf("Clear finished", "Continue")) { DownloadWindow() },
         Triple("crash", listOf("Continue", "Copy details", "Report on GitHub")) { CrashView(LocalController.current, Modifier, {}, {}) {} },
@@ -933,8 +932,19 @@ class FirelightShotsTest {
         rule.waitForIdle()
         row("Dreamcast").assertIsFocused()
         rule.onNode(hasText("3 selected")).assertExists()
-        // the list is longer than the window: an entry has to be in view before a finger can press it
-        fun press(text: String) { row(text).performScrollTo().performClick() }
+        // the list is longer than the window: a finger moves it until the middle of the entry is in view. (performScrollTo wants all of it
+        // in view and tries for ever, as the list then rests with its lower edge in a row's words.)
+        fun press(text: String) {
+            repeat(20) {
+                val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
+                val n = row(text).fetchSemanticsNode()
+                val middle = n.positionInRoot.y + n.size.height / 2f
+                val by = if (middle < list.top + 4f) -30f else if (middle > list.bottom - 4f) 30f else { row(text).performClick(); return }
+                rule.onNode(androidx.compose.ui.test.hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by * rule.density.density) }
+                rule.waitForIdle()
+            }
+            org.junit.Assert.fail("$text does not come into view")
+        }
         press("Dreamcast")
         press("Super Nintendo")
         press("Game Gear")
