@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0-rc8
+
+The eighth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Downloads can be paused and continued
+- Bars and edges are one frame round the page
+- An ember glows while a page loads
+- Downloads go on where they stopped: with "Continue", and by themselves after a lost connection or a restart of Wildfire. They also go on while Wildfire is in the background, with a notification. When a website can't continue a file, or the file has changed, there is "Start again".
+- A download is only finished when its size is right. X removes one from the list, and asks first while it is not complete.
+- A web page has round corners on all sides, and everything around it has one plain colour. The ember stands in place of the logo in the address bar, or of the lock while the bars are hidden. The loading line is gone.
+- Lists that scroll fade out softly at their ends, and buttons in a window always keep their full height, also on small screens.
+- Setup: held sideways, "Back" and "Next" stand in the line with the button hints, the accent colours stand six to a row, and "Confirm button" no longer shows "Start".
+- When a website asks for a text, its question stays in view above the keyboard.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/320a182
+
 ## 0.3.0-rc7
 
 The seventh test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

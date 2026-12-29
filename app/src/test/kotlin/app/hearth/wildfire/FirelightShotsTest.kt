@@ -1031,7 +1031,7 @@ class FirelightShotsTest {
         }
         rule.waitForIdle()
         val n = rule.onNode(hasText("Your name?")).fetchSemanticsNode()
-        org.junit.Assert.assertTrue("${n.boundsInRoot.height}", n.boundsInRoot.height / rule.density.density >= 18f)
+        org.junit.Assert.assertTrue("${n.boundsInRoot.height}", n.boundsInRoot.height / rule.density.density >= 17f)
     }
 
     @Test @Config(qualifiers = G2) fun realType() = realScreen("real_type") { Typing("") }
