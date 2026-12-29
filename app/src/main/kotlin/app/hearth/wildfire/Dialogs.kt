@@ -14,6 +14,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.flow.first
@@ -141,7 +142,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
 @Composable
 fun DialogFrame(
     title: String, bar: Dp, trap: Modifier, first: FocusRequester, hints: List<Pair<String, String>>, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
-    text: String? = null, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, content: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
+    text: String? = null, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, tight: Boolean = false, content: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
 ) {
     val fire = LocalFire.current
     SideEffect { onHints(hints) }
@@ -151,10 +152,17 @@ fun DialogFrame(
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).solid(),
+            title, fire, Modifier.align(Alignment.Center).then(if (tight) CloserWhenLow else Modifier).solid(),
             text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons,
         )
     }
+}
+
+/** Where little height is left, as sideways above a keyboard, a card stands 6 from the upper and lower edge in place of 12. */
+private val CloserWhenLow = Modifier.layout { m, c ->
+    val more = if (c.hasBoundedHeight && c.maxHeight < 300.dp.roundToPx()) 6.dp.roundToPx() else 0
+    val p = m.measure(c.copy(minHeight = 0, maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * more else c.maxHeight))
+    layout(p.width, p.height - 2 * more) { p.place(0, -more) }
 }
 
 /** A button of a dialog: the main action in the accent, everything else quiet. */
@@ -397,10 +405,10 @@ fun TypeView(
     val first = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
     DialogFrame(
-        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose,
+        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
         content = {
-            // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard
-            if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 12.dp))
+            // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard; a line of it always shows
+            if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 6.dp))
             DialogField(value, { value = it }, first) { onDone(value.text) }
         },
     ) {

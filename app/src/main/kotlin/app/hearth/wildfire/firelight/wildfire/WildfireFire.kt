@@ -281,7 +281,8 @@ fun FireWildfireRow(
         val words = @Composable {
             Column {
                 BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(sub, style = fireText(13.sp, inkSub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // how much of a download is there may take a second line where the row is narrow, as on a phone
+                BasicText(sub, style = fireText(13.sp, inkSub), maxLines = if (download != null) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (download != null) FireDownloading(download.progress, pal, focused, Modifier.weight(1f), animate, words)

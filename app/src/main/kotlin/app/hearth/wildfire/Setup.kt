@@ -262,7 +262,7 @@ private fun Welcome(a: MainActivity) {
         Setting("Use Hearth's button layout", "The same button confirms in both apps", on = s.hearthLayout, last = !learn && !letter) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
     }
     if (learn) Setting(
-        "Confirm button", "Press here, then press the button you use to confirm", value = if (s.letterPrint.isEmpty()) "Start" else a.look.letters.value, opens = true,
+        "Confirm button", "Press here, then press the button you use to confirm", value = a.look.letters.value.takeIf { s.letterPrint.isNotEmpty() }, opens = true,
         first = !hearth, last = true,
     ) { a.dialog = Dlg.LearnConfirm }
     if (letter) Setting(
@@ -303,7 +303,7 @@ private fun LookPicker(a: MainActivity) {
             a.dialog = Dlg.Pick("Theme", themeNames, s.themeIndex, themeSubs) { s.themeIndex = it; a.updateLook() }
         }
     }
-    AccentColours(s.accent, false) { s.accent = it; a.updateLook() }
+    AccentColours(s.accent, false, most = 6) { s.accent = it; a.updateLook() }
 }
 
 /** The four themes fit side by side from this width on. */

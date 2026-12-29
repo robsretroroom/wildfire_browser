@@ -204,17 +204,17 @@ internal fun accentHeading(focused: Int, chosen: Int, locked: Boolean): String {
     return "Accent colour" + (says?.let { "  \u00B7  $it" } ?: "")
 }
 
-/** The accent colours with their heading, the same in Settings and in the setup. */
+/** The accent colours with their heading, the same in Settings and in the setup, where at [most] six stand in a row. */
 @Composable
-internal fun AccentColours(chosen: Int, locked: Boolean, onChoose: (Int) -> Unit) {
+internal fun AccentColours(chosen: Int, locked: Boolean, most: Int = Int.MAX_VALUE, onChoose: (Int) -> Unit) {
     var focused by remember { mutableIntStateOf(-1) }
     Group(accentHeading(focused, chosen, locked), lock = locked)
-    Swatches(chosen, locked, { focused = it }, onChoose)
+    Swatches(chosen, locked, most, { focused = it }, onChoose)
 }
 
-/** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit. [onFocus]: which has the focus, -1 for none. */
+/** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit, [most] at most. [onFocus]: which has the focus, -1 for none. */
 @Composable
-private fun Swatches(chosen: Int, locked: Boolean, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
+private fun Swatches(chosen: Int, locked: Boolean, most: Int, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
     val p = LocalPal.current
     val rows = LocalSettingRows.current
     val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
@@ -222,7 +222,7 @@ private fun Swatches(chosen: Int, locked: Boolean, onFocus: (Int) -> Unit, onCho
     var inside by remember { mutableStateOf(false) }
     // locked: greyed as a row is, at full strength while one of them has the focus; the lock stands beside the heading
     BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).onFocusChanged { inside = it.hasFocus; if (!it.hasFocus) onFocus(-1) }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
-        val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceAtLeast(1)
+        val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceIn(1, most)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             accentColors.indices.chunked(each).forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

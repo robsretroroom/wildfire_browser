@@ -561,7 +561,12 @@ class FirelightShotsTest {
         try {
             a.dialog = Dlg.Downloads
             fun settle() = letRun(500)
-            fun x(name: String) { settle(); rule.onNode(hasText(name) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus); settle(); MainActivity.removeFocused!!.invoke(); settle() }
+            fun x(name: String) {
+                settle()
+                // its row is where the file is in the list
+                rule.onAllNodes(hasContentDescription("Remove") and hasClickAction())[Downloads.items.indexOfFirst { it.name == name }].performSemanticsAction(SemanticsActions.OnClick)
+                settle()
+            }
             x("bios_pack.zip")
             val ask = a.dialog as Dlg.Confirm
             org.junit.Assert.assertEquals("What is loaded so far is deleted.", ask.message)
@@ -1018,6 +1023,17 @@ class FirelightShotsTest {
     private fun Typing(question: String) = Box(Modifier.fillMaxWidth().height(240.dp)) {
         TypeView(if (question.isEmpty()) "New folder" else "example.org", question, "Games", if (question.isEmpty()) "Create" else "OK", 0.dp, Modifier, {}, {}) {}
     }
+    /** What a page asks can be read while the keyboard is open. */
+    @Test @Config(qualifiers = G2) fun questionShowsAboveTheKeyboard() {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) { ProvideFire { Typing("Your name?") } }
+        }
+        rule.waitForIdle()
+        val n = rule.onNode(hasText("Your name?")).fetchSemanticsNode()
+        org.junit.Assert.assertTrue("${n.boundsInRoot.height}", n.boundsInRoot.height / rule.density.density >= 18f)
+    }
+
     @Test @Config(qualifiers = G2) fun realType() = realScreen("real_type") { Typing("") }
     @Test @Config(qualifiers = G2) fun realTypePage() = realScreen("real_type_page") { Typing("What should this list be called? ".repeat(12)) }
 
