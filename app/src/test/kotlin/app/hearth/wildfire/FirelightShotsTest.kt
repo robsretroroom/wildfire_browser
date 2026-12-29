@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
@@ -647,7 +648,7 @@ class FirelightShotsTest {
         QRow("Translate page", "On this device, nothing is sent anywhere", "Portuguese", Icons.translate) {}
         QRow("Desktop site", "Remembered for en.wikipedia.org", "On", Icons.desktop, ember = true) {}
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
-        QRow("Share", icon = Icons.share) {}
+        QRow("Share", icon = FireIcons.share) {}
         QRow("Add to home screen", icon = Icons.home) {}
         WildfireRows(1, 100, null) {}
     }
