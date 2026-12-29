@@ -90,7 +90,7 @@ fun SettingsScreen(
 private fun settingsHints(a: MainActivity, touch: Boolean, vararg own: Pair<String, String>): List<FireHint> {
     if (touch) return emptyList()
     val shown = a.dialogHints ?: (own.toList() + ("L1/R1" to "Page"))
-    return fireHints(shown).mapIndexed { i, h -> if (shown[i].first == "L1/R1") h.copy(onClick = { a.turnSettings(1) }) else h }
+    return fireHints(shown).map { h -> if ((h.onClick as? HintButton)?.role == "R1") h.copy(onClick = { a.turnSettings(1) }) else h }
 }
 
 @Composable

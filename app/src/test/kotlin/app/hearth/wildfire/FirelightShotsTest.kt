@@ -106,7 +106,7 @@ class FirelightShotsTest {
             if (isPrivate) FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", null, false, "16:48", 82, isPrivate = true)
             else FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, true, "16:48", 82, work = FireWork.Working, animate = false)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            FireBottomBar(pal, band = false, left = { if (isPrivate) BasicText("Private: nothing is kept when you close it", style = TextStyle(color = pal.sub, fontSize = 12.sp)) }, hints = listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs")))
+            FireBottomBar(pal, band = false, left = { FireBarButton("Downloads", FireIcons.download, pal, false, short = true); if (isPrivate) BasicText("Private: nothing is kept when you close it", style = TextStyle(color = pal.sub, fontSize = 12.sp)) }, hints = fireInOrder(listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs"))))
         }
     }
 
@@ -247,11 +247,13 @@ class FirelightShotsTest {
         )
     }
 
+    private val downloadsButton: @Composable () -> Unit = { DownloadsButton(null, null) {} }
+
     /** The bar at the bottom, chosen as in BrowserScreen: the touch bar on a narrow screen used by touch, else the hints (a 4:3 handheld too). */
     @Composable
-    private fun Bottom(hints: List<Pair<String, String>>, private: Boolean = false, loading: Boolean = false, page: Boolean = true) {
+    private fun Bottom(hints: List<Pair<String, String>>, private: Boolean = false, loading: Boolean = false, page: Boolean = true, downloads: Boolean = true) {
         if (LocalCompact.current && !LocalController.current) TouchBarView(loading, canBack = page, canForward = false, page = page, onBack = {}, onForward = {}, onReload = {}, onBookmarks = {})
-        else BrowseBar(hints, private)
+        else BrowseBar(hints, private, if (downloads && !LocalCompact.current) downloadsButton else null)
     }
 
     /** Browsing: Wildfire's header (BrowseTop) and hint bar (BrowseBar) round the page's sheet, a page loading. */
@@ -275,6 +277,113 @@ class FirelightShotsTest {
             Top(private = true)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
             Bottom(pageHints, private = true)
+        }
+    }
+
+    @Test @Config(qualifiers = G2) fun realPrivateG2() = realScreen("real_private_g2") { PrivateTab() }
+
+    /** While files load: the ember and the percent of all together, in place of the icon. */
+    private fun saving(name: String, mode: ThemeMode = ThemeMode.DARK, progress: Float? = 0.4f) = realScreen(name, mode) {
+        Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+            Top()
+            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+            BrowseBar(pageHints, own = { DownloadsButton(FireWork.Working, progress) {} })
+        }
+    }
+    @Test @Config(qualifiers = G2) fun realSaving() = saving("real_saving")
+    @Test @Config(qualifiers = G2) fun realSavingLight() = saving("real_saving_light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun realSavingAmoled() = saving("real_saving_amoled", ThemeMode.AMOLED)
+    /** The size of a file is not known: only the ember. */
+    @Test @Config(qualifiers = G2) fun realSavingUnknown() = saving("real_saving_unknown", progress = null)
+
+    /** Every bar has its hints in one order, by the role of the button, whatever is printed on it. */
+    @Test fun hintsInOrder() {
+        val order = mutableListOf<List<String>>()
+        val letters = mutableListOf<List<String>>()
+        val looks = listOf(Look(palette(ThemeMode.DARK, 0), false), Look(palette(ThemeMode.DARK, 0), true), Look(palette(ThemeMode.DARK, 0), true, swapped = true))
+        rule.setContent {
+            looks.forEach { look ->
+                androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look) {
+                    val h = fireHints(listOf("Start" to "Tabs", "B" to "Back", "Y" to "Bookmarks", "A" to "Click", "Select" to "Menu", "X" to "Address", "L1/R1" to "Page"))
+                    order += h.map { (it.onClick as HintButton).role }
+                    letters += h.map { it.key }
+                }
+            }
+        }
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(order.size >= 3)
+        for (o in order) org.junit.Assert.assertEquals(listOf("R1", "A", "X", "Y", "B", "Select", "Start"), o)
+        org.junit.Assert.assertTrue("$letters", letters.any { it[1] == "A" } && letters.any { it[1] == "B" })
+    }
+
+    /** On the start page the D-pad reaches the button of the downloads, and gets back up. */
+    @Test @Config(qualifiers = G2) fun downloadsByDpad() {
+        var focus: androidx.compose.ui.focus.FocusManager? = null
+        var opened = 0
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons, LocalController provides true) {
+                focus = androidx.compose.ui.platform.LocalFocusManager.current
+                ProvideFire {
+                    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+                    Column(Modifier.fillMaxSize()) {
+                        Top(start = true)
+                        Box(Modifier.weight(1f).fillMaxWidth()) { StartPageView(marks, private = false, compact = false, first = first, open = {}, hold = {}) }
+                        BrowseBar(startHints(true), own = { DownloadsButton(null, null) { opened++ } })
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun here(): Boolean { rule.waitForIdle(); return rule.onNode(hasContentDescription("Downloads")).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true }
+        fun move(d: androidx.compose.ui.focus.FocusDirection) = rule.runOnIdle { focus!!.moveFocus(d) }
+        rule.onNode(hasText("Wikipedia") and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        var steps = 0
+        while (!here()) { org.junit.Assert.assertTrue("down never reaches it", steps++ < 6); move(androidx.compose.ui.focus.FocusDirection.Down) }
+        rule.onNode(hasContentDescription("Downloads")).performClick()
+        org.junit.Assert.assertEquals(1, opened)
+        move(androidx.compose.ui.focus.FocusDirection.Up)
+        org.junit.Assert.assertFalse("up stays on it", here())
+    }
+
+    /** The real app: the button is there on a wide screen and opens the downloads; on 4:3 and on a phone there is none. */
+    private fun downloadsButtonThere(there: Boolean) = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false; a.touring = false; a.dialog = null
+        a.prefs.hintMode = 0
+        a.settingsVersion++
+        letRun(400)
+        val node = rule.onAllNodes(hasContentDescription("Downloads"))
+        org.junit.Assert.assertEquals(if (there) 1 else 0, node.fetchSemanticsNodes().size)
+        if (there) {
+            node[0].performSemanticsAction(SemanticsActions.OnClick)
+            letRun(100)
+            org.junit.Assert.assertTrue("${a.dialog}", a.dialog is Dlg.Downloads)
+            letRun(200)
+            org.junit.Assert.assertEquals("a window has no such button", 0, rule.onAllNodes(hasContentDescription("Downloads") and hasClickAction()).fetchSemanticsNodes().size)
+        }
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-xhdpi") fun downloadsButtonWide() = downloadsButtonThere(true)
+    @Test @Config(qualifiers = SQUARE) fun downloadsButtonSquare() = downloadsButtonThere(false)
+    @Test @Config(qualifiers = PHONE) fun downloadsButtonPhone() = downloadsButtonThere(false)
+
+    /** The ember in the address bar is for pages: one that turns out to be a file leaves nothing, neither lit nor out. */
+    @Test fun fileIsNoPage() {
+        val tab = Tab(org.mozilla.geckoview.GeckoSession(), false).apply { url = "https://example.org/" }
+        var work: FireWork? = null
+        rule.mainClock.autoAdvance = false
+        rule.setContent { work = pageWork(tab) }
+        fun go(ms: Long) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(ms) }
+        go(100); org.junit.Assert.assertNull(work)
+        tab.progress = 20; go(600); org.junit.Assert.assertEquals(FireWork.Working, work)
+        tab.progress = 100; go(100); org.junit.Assert.assertEquals("a page", FireWork.Done, work)
+        go(1500); org.junit.Assert.assertNull(work)
+        // a file, before or after the engine says that the page ended
+        for (first in listOf(true, false)) {
+            tab.failed = false; tab.progress = 20; go(600); org.junit.Assert.assertEquals(FireWork.Working, work)
+            if (first) tab.files++
+            tab.failed = true; tab.progress = 100
+            if (!first) tab.files++
+            repeat(20) { go(50); org.junit.Assert.assertNull("a file", work) }
         }
     }
 
@@ -372,7 +481,7 @@ class FirelightShotsTest {
                 Top(ownField = !onRow) { at = it.boundsInRoot() }
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = keyboard) { WikiPage() }
                 // the hint bar is away while the keyboard is open
-                if (!keyboard) Bottom(addressHints(onRow, "super met"))
+                if (!keyboard) Bottom(addressHints(onRow, "super met"), downloads = false)
             }
             at?.let { bar ->
                 AddressView(
@@ -419,7 +528,7 @@ class FirelightShotsTest {
             Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
                 Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                Bottom(hints)
+                Bottom(hints, downloads = false)
             }
             view(if (LocalCompact.current) 0.dp else FireSpec.BAR) { hints = it }
         }
@@ -1636,7 +1745,7 @@ class FirelightShotsTest {
                 Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = true) { WikiPage() }
             }
-            HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints) }
+            HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { BrowseBar(pageHints, own = downloadsButton) }
         }
     }
 

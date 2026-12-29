@@ -1,5 +1,6 @@
 package app.hearth.wildfire
 
+import app.hearth.wildfire.firelight.FireType
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.fireText
@@ -151,14 +151,14 @@ fun AddressView(
             BasicTextField(
                 value, onValue,
                 Modifier.offset(left, top).size(w, h).focusRequester(field).onFocusChanged { typing = it.isFocused }.padding(horizontal = 18.dp),
-                textStyle = fireText(16.sp, ink, FontWeight.Normal),
+                textStyle = fireText(FireType.ROW, ink, FontWeight.Normal),
                 singleLine = true,
                 cursorBrush = SolidColor(fire.onFocusAccent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { onGo() }),
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                        if (value.text.isEmpty()) BasicText(hint, style = fireText(16.sp, if (typing) fire.onFocusSub else fire.sub, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (value.text.isEmpty()) BasicText(hint, style = fireText(FireType.ROW, if (typing) fire.onFocusSub else fire.sub, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
                     }
                 },

@@ -174,6 +174,44 @@ class DownloadsTest {
         assertEquals(bytes.size.toLong(), d.total)
     }
 
+    /** The percent in the bar is that of all files together: a finished one counts until the last is done, a paused one doesn't. */
+    @Test fun percentOfAllTogether() {
+        fun one(size: Long, have: Long, how: DState) = Download("a", "", size).apply { done = have; state = how; together = true; Downloads.items.add(this) }
+        assertNull(Downloads.progress)
+        val a = one(100, 50, DState.RUNNING)
+        assertEquals(0.5f, Downloads.progress!!, 0.001f)
+        val b = one(300, 0, DState.RUNNING)
+        assertEquals(0.125f, Downloads.progress!!, 0.001f)
+        a.done = 100; a.state = DState.DONE
+        assertEquals(0.25f, Downloads.progress!!, 0.001f)
+        val c = one(1000, 900, DState.PAUSED)
+        assertEquals(0.25f, Downloads.progress!!, 0.001f)
+        val u = one(-1, 10, DState.RUNNING)
+        assertNull("a size is not known", Downloads.progress)
+        u.state = DState.DONE
+        assertEquals(110f / 410f, Downloads.progress!!, 0.001f)
+        b.state = DState.DONE
+        assertNull(Downloads.progress)
+        assertNull("one is only paused", Downloads.ended)
+        c.together = false
+        assertEquals(true, Downloads.ended)
+        b.state = DState.FAILED
+        assertEquals(false, Downloads.ended)
+    }
+
+    /** What was done before doesn't count for the next one. */
+    @Test fun percentBeginsAnew() {
+        whole(begin())
+        assertEquals(true, Downloads.ended)
+        server.quietAfter = 150_000
+        val d = begin()
+        until("half of it") { d.done == 150_000L }
+        assertEquals(0.5f, Downloads.progress!!, 0.001f)
+        Downloads.press(app, prefs, d)
+        assertNull(Downloads.progress)
+        assertNull("paused: nothing to say", Downloads.ended)
+    }
+
     /** Pause ends the transfer and keeps what is there; Continue asks for the rest only, and for the same file. */
     @Test fun pauseAndContinue() {
         server.quietAfter = 100_000

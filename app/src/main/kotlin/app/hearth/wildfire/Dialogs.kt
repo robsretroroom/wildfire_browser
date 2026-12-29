@@ -191,7 +191,7 @@ private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit
     CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.onFocusAccent, fire.accent.copy(alpha = 0.35f))) {
         BasicTextField(
             value, onValue, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { on = it.isFocused },
-            textStyle = fireText(16.sp, fireInk(on, fire.onFocus, fire.text, anim)), singleLine = true, cursorBrush = SolidColor(fire.onFocusAccent),
+            textStyle = fireText(FireType.ROW, fireInk(on, fire.onFocus, fire.text, anim)), singleLine = true, cursorBrush = SolidColor(fire.onFocusAccent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
             decorationBox = { inner ->
                 val shape = RoundedCornerShape(50)
@@ -438,7 +438,7 @@ fun SiteIcon(host: String, label: String, size: Dp) {
     val (tile, letter) = letterTile(p, LocalFire.current)
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(if (icon != null) Color.White else tile), contentAlignment = Alignment.Center) {
         if (icon != null) Image(icon, null, Modifier.size(size * 0.8f).clip(RoundedCornerShape(size * 0.18f)))
-        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10), color = letter, weight = FontWeight.Bold)
+        else T(label.take(1).uppercase(), size = (size.value * 0.46f).toInt().coerceAtLeast(10).sp, color = letter, weight = FontWeight.Bold)
     }
 }
 

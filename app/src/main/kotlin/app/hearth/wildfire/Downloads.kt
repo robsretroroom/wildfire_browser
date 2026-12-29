@@ -74,6 +74,8 @@ class Download(val name: String, val mime: String, total: Long, val url: String 
     internal val turn = AtomicInteger()
     /** What is still being read, so stopping does not wait for the next piece. */
     @Volatile internal var body: InputStream? = null
+    /** Counts in [Downloads.progress]: it loads, or has loaded since the first of those that load now. */
+    internal var together by mutableStateOf(false)
     /** How often it tried to go on without getting anything. */
     internal var tries = 0
 
@@ -169,6 +171,24 @@ object Downloads {
 
     /** Something loads, or waits for the connection to go on. */
     val busy get() = items.any { it.state == DState.RUNNING || it.state == DState.WAITING }
+
+    /** At least one file loads right now. */
+    val running get() = items.any { it.state == DState.RUNNING }
+
+    /** How far all files that load are together, 0 to 1; a finished one counts until the last of them is done. Null when nothing loads, or a size is not known. */
+    val progress: Float? get() {
+        if (!running) return null
+        val all = items.filter { it.together && (it.state == DState.RUNNING || it.complete) }
+        if (all.isEmpty() || all.any { it.total <= 0 && !it.complete }) return null
+        val size = all.sumOf { if (it.complete) it.done else it.total }
+        return if (size <= 0) null else (all.sumOf { it.done }.toDouble() / size).toFloat()
+    }
+
+    /** How the last ones ended, once nothing loads: true for well, false when one failed, null when there is nothing to say (paused, waiting, taken off the list). */
+    val ended: Boolean? get() {
+        val all = items.filter { it.together }
+        return if (running || all.isEmpty()) null else if (all.any { it.state == DState.FAILED }) false else if (all.all { it.complete }) true else null
+    }
 
     private var loaded = false
     private var watching: ConnectivityManager.NetworkCallback? = null
@@ -289,6 +309,14 @@ object Downloads {
         thread(name = "stop download") { runCatching { body.close() } }
     }
 
+    /** [d] loads now. When nothing else does, the percent begins anew with it. */
+    private fun loads(d: Download) {
+        val goesOn = d.together && (d.state == DState.RUNNING || d.state == DState.WAITING)
+        if (!goesOn && items.none { it !== d && (it.state == DState.RUNNING || it.state == DState.WAITING) }) items.forEach { it.together = false }
+        d.together = true
+        d.state = DState.RUNNING
+    }
+
     private fun adopt(d: Download, reply: Reply) {
         d.total = reply.length
         d.mark = reply.mark
@@ -298,7 +326,7 @@ object Downloads {
     /** Asks for the rest of [d], or for all of it when there is nothing to go on from. */
     private fun goOn(app: Context, prefs: Prefs, d: Download) {
         val mine = d.turn.incrementAndGet()
-        d.state = DState.RUNNING
+        loads(d)
         save(prefs)
         keepAlive(app)
         thread(name = "download") {
@@ -342,7 +370,7 @@ object Downloads {
 
     /** Writes [body] into the file of [d], from [from] on. */
     private fun run(app: Context, prefs: Prefs, d: Download, mine: Int, body: InputStream, from: Long) {
-        d.state = DState.RUNNING
+        loads(d)
         d.body = body
         save(prefs)
         keepAlive(app)

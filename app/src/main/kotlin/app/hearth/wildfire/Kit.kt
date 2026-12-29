@@ -1,10 +1,12 @@
 package app.hearth.wildfire
 
+import app.hearth.wildfire.firelight.FireType
 import androidx.compose.runtime.CompositionLocalProvider
 import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireHint
 import app.hearth.wildfire.firelight.FireHintItem
 import app.hearth.wildfire.firelight.FireHintRow
+import app.hearth.wildfire.firelight.fireInOrder
 import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.FireStatus
 import app.hearth.wildfire.firelight.FireSwitch
@@ -151,7 +153,6 @@ object Icons {
     val mask = listOf("M2.5 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M13.9 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "M10.1 11.2c1.2-.8 2.6-.8 3.8 0", "M2.5 11l1.5-4.5M21.5 11L20 6.5")
     val text = listOf("M4 19l5-14 5 14", "M6 14h6", "M16 19l2.5-7 2.5 7")
     val history = listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2")
-    val download = listOf("M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
     val find = search
     val reader = listOf("M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z", "M20 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z")
     val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
@@ -186,14 +187,13 @@ fun SvgIcon(paths: List<String>, modifier: Modifier = Modifier, size: Dp = 20.dp
 fun T(
     text: String,
     modifier: Modifier = Modifier,
-    size: Int = 15,
+    size: androidx.compose.ui.unit.TextUnit = FireType.BODY,
     color: Color = LocalPal.current.text,
-    weight: FontWeight = FontWeight.Normal,
+    weight: FontWeight = FontWeight.Medium,
     maxLines: Int = Int.MAX_VALUE,
-    lineHeight: Int = 0,
 ) = BasicText(
     text, modifier,
-    style = TextStyle(color = color, fontSize = size.sp, fontWeight = weight, lineHeight = if (lineHeight > 0) lineHeight.sp else androidx.compose.ui.unit.TextUnit.Unspecified),
+    style = app.hearth.wildfire.firelight.fireText(size, color, weight),
     maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
 
@@ -353,7 +353,7 @@ fun HButton(
         stacked -> FocusBox(onClick, modifier.height(56.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
             Column(Modifier.graphicsLayer { alpha = faded }, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (icon != null) SvgIcon(icon, size = 20.dp, color = fg())
-                if (label != null) T(label, Modifier.padding(top = 3.dp), 12, LocalPal.current.sub, maxLines = 1)
+                if (label != null) T(label, Modifier.padding(top = 3.dp), FireType.CAPS, LocalPal.current.sub, maxLines = 1)
             }
         }
         label == null && icon != null -> FocusBox(onClick, modifier.size(44.dp), CircleShape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
@@ -362,7 +362,7 @@ fun HButton(
         else -> FocusBox(onClick, modifier.heightIn(min = 44.dp), shape, bg, focusRequester, onFocus, Alignment.Center, enabled = enabled) {
             Row(Modifier.padding(horizontal = 22.dp, vertical = 9.dp).graphicsLayer { alpha = faded }, verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) { SvgIcon(icon, size = 18.dp, color = fg()); Spacer(Modifier.width(8.dp)) }
-                T(label ?: "", size = 15, color = fg(), weight = FontWeight.SemiBold, maxLines = 1)
+                T(label ?: "", size = FireType.BODY, color = fg(), weight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -376,20 +376,21 @@ fun Modifier.tap(onClick: () -> Unit) = this
     .clickable(MutableInteractionSource(), indication = null, onClick = onClick)
 
 /** What a hint presses: its button by role ("A" for confirm, whatever letter is printed on it). It travels with the hint itself. */
-private data class HintButton(val role: String, val press: (String) -> Unit) : () -> Unit {
+internal data class HintButton(val role: String, val press: (String) -> Unit) : () -> Unit {
     override fun invoke() = press(role)
 }
 
-/** [hints] ("A" to "Open", by the button's role) for Firelight's hint row: the letter this device shows, and the priority by the role, not the printed letter. */
+/** [hints] ("A" to "Open", by the button's role) for Firelight's hint row: the letter this device shows, the priority and the place in the bar ([fireInOrder]) by the role, not the printed letter. */
 @Composable
 fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
     val look = LocalLook.current
     val press = LocalPress.current
-    return hints.map { (k, v) ->
+    val made = hints.map { (k, v) ->
         val keys = k.split("/")
         val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
         FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(if (k == "L1/R1") "R1" else keys[0], press))
     }
+    return fireInOrder(made) { (it.onClick as HintButton).role }
 }
 
 /**
@@ -406,7 +407,7 @@ fun HintOf(hint: FireHint) {
 /** The hints of a bar, Firelight's: measured and dropped by priority, each one a touch target, key and word, and a tour target. */
 @Composable
 fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
-    FireHintRow(fireHints(hints), modifier, spacing = 20.dp) { HintOf(it) }
+    FireHintRow(fireHints(hints), modifier) { HintOf(it) }
 }
 
 /**

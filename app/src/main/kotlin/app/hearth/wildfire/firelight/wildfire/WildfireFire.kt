@@ -161,7 +161,7 @@ fun FireWildfireHeader(
                     }
                 }
                 val drawn = !editing || ownField == null
-                if (drawn) BasicText(text, Modifier.weight(1f, fill = !editing), style = fireText(if (editing) 16.sp else 15.sp, if (on) pal.onFocus else pal.text, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (drawn) BasicText(text, Modifier.weight(1f, fill = !editing), style = fireText(if (editing) FireType.ROW else FireType.BODY, if (on) pal.onFocus else pal.text, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (editing && drawn) Box(Modifier.size(2.dp, 22.dp).background(pal.onFocusAccent))
                 if (editing) Spacer(Modifier.weight(1f))
                 if (!editing && blocked != null) {
@@ -171,7 +171,7 @@ fun FireWildfireHeader(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FireIcon(FireIcons.shield, pal.accent, size = 13.dp, stroke = 2.4f)
-                        BasicText("$blocked blocked", style = fireText(13.sp, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1)
+                        BasicText("$blocked blocked", style = fireText(FireType.SMALL, if (on) pal.onFocus else pal.text, FontWeight.SemiBold), maxLines = 1)
                     }
                 }
                 if (!editing && isPrivate) {
@@ -181,7 +181,7 @@ fun FireWildfireHeader(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FireIcon(FireIcons.mask, Color(0xFFE8D9FF), size = 13.dp, stroke = 2f)
-                        BasicText("Private", style = fireText(12.sp, Color(0xFFE8D9FF), FontWeight.SemiBold), maxLines = 1)
+                        BasicText("Private", style = fireText(FireType.CAPS, Color(0xFFE8D9FF), FontWeight.SemiBold), maxLines = 1)
                     }
                 }
                 if (!editing && reload != null) {
@@ -303,9 +303,9 @@ fun FireWildfireRow(
         lead()
         val words = @Composable {
             Column {
-                BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(16.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(FireType.ROW, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // how much of a download is there may take a second line where the row is narrow, as on a phone
-                BasicText(sub, style = fireText(13.sp, inkSub), maxLines = if (download != null) 2 else 1, overflow = TextOverflow.Ellipsis)
+                BasicText(sub, style = fireText(FireType.SMALL, inkSub), maxLines = if (download != null) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (download != null) FireDownloading(download.progress, pal, focused, Modifier.weight(1f), animate, words)
@@ -351,8 +351,8 @@ fun FireWildfireSuggestions(
             ) {
                 val ic = when (it.kind) { "History" -> FireIcons.activity; "Bookmark" -> FireIcons.bookmark; else -> FireIcons.search }
                 FireIcon(ic, fireInk(on, pal.onFocusAccent, pal.sub, animate), size = 16.dp, stroke = 2.2f)
-                BasicText(it.text, Modifier.weight(1f), style = fireText(15.sp, fireInk(on, pal.onFocus, pal.text, animate)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(it.kind, style = fireText(12.sp, fireInk(on, pal.onFocusSub, pal.sub, animate)), maxLines = 1)
+                BasicText(it.text, Modifier.weight(1f), style = fireText(FireType.BODY, fireInk(on, pal.onFocus, pal.text, animate)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.kind, style = fireText(FireType.CAPS, fireInk(on, pal.onFocusSub, pal.sub, animate)), maxLines = 1)
             }
         }
     }

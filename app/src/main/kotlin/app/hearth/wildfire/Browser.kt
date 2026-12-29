@@ -193,6 +193,8 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var progress by mutableIntStateOf(100)
     /** The last page did not load to its end: the ember goes out instead of lighting up. */
     var failed by mutableStateOf(false)
+    /** Counts what turned out to be a file: that is no page, so the ember in the address bar starts anew. */
+    var files by mutableIntStateOf(0)
     /** Trackers blocked on this page. */
     var blocked by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
@@ -431,7 +433,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 t.fullscreen = fullScreen
                 events.onFullscreen(fullScreen)
             }
-            override fun onExternalResponse(session: GeckoSession, response: WebResponse) { events.onDownload(t, response) }
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) { t.files++; events.onDownload(t, response) }
             override fun onCloseRequest(session: GeckoSession) { close(t) }
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
                 events.onContextMenu(t, element)

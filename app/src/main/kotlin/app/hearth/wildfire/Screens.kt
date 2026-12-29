@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import app.hearth.wildfire.firelight.FireBackdrop
+import app.hearth.wildfire.firelight.FireBarButton
 import app.hearth.wildfire.firelight.FireBottomBar
 import app.hearth.wildfire.firelight.FireCameraStrip
 import app.hearth.wildfire.firelight.FireFocusKind
@@ -168,7 +169,8 @@ fun BrowserScreen(a: MainActivity) {
     // over a web page the bars, the sides and the edge below are one frame in the plain background colour, without the warm light
     val framed = !full && tab != null && !tab.isStart
     // one for each tab, whether its bars show or not
-    val work = androidx.compose.runtime.key(tab) { rememberFireWork(tab?.loading == true, tab?.failed == true) }
+    val work = pageWork(tab)
+    val saving = downloadsWork()
     FireBackdrop(fire) {
     Box(
         Modifier.fillMaxSize().then(if (framed) Modifier.background(fire.bg) else Modifier)
@@ -216,7 +218,9 @@ fun BrowserScreen(a: MainActivity) {
                 "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                 "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
             )
-            BrowseBar(own, private = tab?.private == true)
+            // the app's own button, only on a wide screen; a window and typing an address have none
+            val button: (@Composable () -> Unit)? = if (compact || addressing || a.dialogHints != null) null else ({ DownloadsButton(saving, Downloads.progress) { a.dialog = Dlg.Downloads } })
+            BrowseBar(own, private = tab?.private == true, own = button)
         }
         Column(Modifier.fillMaxSize()) {
             if (!full) {
@@ -345,8 +349,8 @@ internal fun SlimStripView(url: String, private: Boolean, time: String, work: Fi
             else if (url.startsWith("https://")) SvgIcon(Icons.lock, size = 13.dp, color = p.accent)
         }
         Spacer(Modifier.width(6.dp))
-        T(host(url), Modifier.weight(1f), 13, p.sub, maxLines = 1)
-        T(time, size = 13, color = p.sub, maxLines = 1)
+        T(host(url), Modifier.weight(1f), FireType.SMALL, p.sub, maxLines = 1)
+        T(time, size = FireType.SMALL, color = p.sub, maxLines = 1)
     }
 }
 
@@ -452,15 +456,16 @@ fun startHints(bookmarks: Boolean): List<Pair<String, String>> =
     (if (bookmarks) listOf("A" to "Open") else emptyList()) + listOf("X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
 
 /**
- * The hint bar of web pages, a part of the frame round them: the hints at the right. Only where it lies over a page it has the [band]. In a [private] tab the line
- * "Private: nothing is kept when you close it" stands at its left (board "Wildfire — Private tab").
+ * The hint bar of web pages, a part of the frame round them: Wildfire's [own] button at the left, the hints at the right. In a [private] tab the line
+ * "Private: nothing is kept when you close it" stands beside the button (board "Wildfire — Private tab").
  */
 @Composable
-fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false) {
+fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false, own: (@Composable () -> Unit)? = null) {
     val fire = LocalFire.current
     // each hint drawn Wildfire's way, with its tour target and its word to tap; the bar places and drops them
     FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = false, item = { HintOf(it) }) {
-        if (private) BasicText("Private: nothing is kept when you close it", style = fireText(12.sp, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        own?.invoke()
+        if (private) BasicText("Private: nothing is kept when you close it", style = fireText(FireType.CAPS, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -479,8 +484,25 @@ internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: 
     if (away < 1f) Box(modifier.offset { IntOffset(0, (height * away).roundToInt()) }.fireWildfireEnd(LocalFire.current).solid()) { hints() }
 }
 
-/** What FireBottomBar leaves at its end when it has no hints, as on a phone: two gaps of 10 round its spacer. */
-private val BAR_TAIL = 20.dp
+/** The ember for the page in [tab], one for each tab. A file it saves is no page: with that it starts anew, so it neither lights up nor goes out. */
+@Composable
+internal fun pageWork(tab: Tab?): FireWork? = androidx.compose.runtime.key(tab, tab?.files) { rememberFireWork(tab?.loading == true, tab?.failed == true) }
+
+/** The ember of the downloads: while files load, and for a moment how they ended. Nothing when they were paused, wait or were taken off the list. */
+@Composable
+internal fun downloadsWork(): FireWork? {
+    val running = Downloads.running
+    val ended = Downloads.ended
+    val work = rememberFireWork(running, ended == false)
+    return if (running || ended != null) work else null
+}
+
+/** Wildfire's own button in the bar: only the icon, or while files load the ember with the percent of all together. It opens the downloads. */
+@Composable
+fun DownloadsButton(work: FireWork?, progress: Float?, onClick: () -> Unit) {
+    val item = rememberFocusItem(onClick)
+    FireBarButton("Downloads", FireIcons.download, LocalFire.current, item.focused, item.modifier, short = true, work = work, progress = progress, animate = LocalAnim.current)
+}
 
 /**
  * The bottom bar on a phone used by touch: Back, Forward, Reload and Bookmarks, a part of the frame round the page. Only the item being
@@ -505,13 +527,9 @@ fun TouchBarView(
     onBack: () -> Unit, onForward: () -> Unit, onReload: () -> Unit, onBookmarks: () -> Unit,
 ) {
     FireBottomBar(LocalFire.current, emptyList(), side = 16.dp, band = false) {
-        // the items share the width, up to the bar's side (over the bar's own spacer and empty hints after them, BAR_TAIL)
+        // the items share the width, up to the bar's side
         Row(
-            Modifier.weight(1000f).layout { m, c ->
-                val tail = BAR_TAIL.roundToPx()
-                val pl = m.measure(c.copy(minWidth = c.minWidth + tail, maxWidth = c.maxWidth + tail))
-                layout(c.maxWidth, pl.height) { pl.place(0, 0) }
-            },
+            Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             BarItem(Modifier.weight(1f), "Back", Icons.arrowLeft, canBack) { onBack() }
@@ -544,7 +562,7 @@ private fun BarItem(modifier: Modifier, label: String, icon: List<String>, enabl
         val ink = fireInk(focused && enabled, fire.onFocus, if (lit) fire.text else fire.sub, anim)
         Column(Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.35f }, horizontalAlignment = Alignment.CenterHorizontally) {
             FireIcon(icon, fireInk(focused && enabled, fire.onFocus, fire.text, anim), size = 22.dp)
-            BasicText(label, Modifier.padding(top = 2.dp), style = fireText(12.sp, ink), maxLines = 1)
+            BasicText(label, Modifier.padding(top = 2.dp), style = fireText(FireType.CAPS, ink), maxLines = 1)
         }
     }
 }
@@ -616,7 +634,7 @@ fun StartPageView(
             if (private) {
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
-                    T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), 13, p.sub)
+                    T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), FireType.SMALL, p.sub)
                 }
             }
             val cols = if (compact) 3 else 5
@@ -641,7 +659,7 @@ fun StartPageView(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     SiteIcon(host(b.url), b.title, 40.dp)
-                                    T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp), 14, weight = FontWeight.SemiBold, maxLines = 1)
+                                    T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp), FireType.HINT, weight = FontWeight.SemiBold, maxLines = 1)
                                 }
                             }
                         }
@@ -778,7 +796,7 @@ fun TabsFrame(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    BasicText("Tabs", style = fireTitle(if (compact) 24.sp else 28.sp, fire.text), maxLines = 1)
+                    BasicText("Tabs", style = fireTitle(FireType.DIALOG_TITLE, fire.text), maxLines = 1)
                     BasicText(count, Modifier.padding(top = 2.dp), style = fireText(FireType.SMALL, fire.sub), maxLines = 1)
                 }
                 Row(Modifier.fireGlass(fire, PillShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, content = segments)
@@ -797,7 +815,7 @@ fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
         restLook = if (on) Modifier.background(fire.text.copy(alpha = 0.14f), PillShape) else Modifier,
     ) {
         val p = LocalPal.current
-        T(label, Modifier.padding(horizontal = 14.dp), 13, if (on) p.text else p.sub, FontWeight.SemiBold, maxLines = 1)
+        T(label, Modifier.padding(horizontal = 14.dp), FireType.SMALL, if (on) p.text else p.sub, FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -816,7 +834,7 @@ fun NewTabCard(label: String, modifier: Modifier, focus: FocusRequester, compact
         val p = LocalPal.current
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             SvgIcon(Icons.plus, size = 24.dp, color = p.text)
-            T(label, Modifier.padding(top = 10.dp), 14, p.text, FontWeight.SemiBold, maxLines = 1)
+            T(label, Modifier.padding(top = 10.dp), FireType.HINT, p.text, FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -870,14 +888,14 @@ fun TabCard(
                             // the start page of a private tab shows the private mask, a normal one Wildfire's logo
                             face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = if (onCard) readable(PrivateViolet, fire.focusFill, p.text) else PrivateViolet)
                             face.isStart -> FireMark(FireApp.Wildfire, if (onCard) fire.markOnFocus() else fire, 52.dp, label = null)
-                            else -> T(face.title.take(1).uppercase(), size = 22, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
+                            else -> T(face.title.take(1).uppercase(), size = 22.sp, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
                         }
                     }
                     Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!face.isStart) { SiteIcon(host(face.url), face.title, 22.dp); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
-                            T(face.title, size = 14, color = if (isCurrent) mine else p.text, weight = FontWeight.SemiBold, maxLines = 1)
-                            T(face.host, size = 12, color = p.sub, maxLines = 1)
+                            T(face.title, size = FireType.HINT, color = if (isCurrent) mine else p.text, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(face.host, size = FireType.CAPS, color = p.sub, maxLines = 1)
                         }
                     }
                 }
@@ -968,15 +986,15 @@ fun FindBarView(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.weight(1f)) {
-            FireField(text, "Find in page", fire, typing, Modifier.fillMaxWidth(), height = 40.dp, textSize = 15f, animate = LocalAnim.current)
+            FireField(text, "Find in page", fire, typing, Modifier.fillMaxWidth(), height = 40.dp, textSize = FireType.BODY.value, animate = LocalAnim.current)
             BasicTextField(
                 text, onText, Modifier.matchParentSize().focusRequester(field).onFocusChanged { typing = it.isFocused },
-                textStyle = TextStyle(color = Color.Transparent, fontSize = 15.sp), singleLine = true, cursorBrush = SolidColor(Color.Transparent),
+                textStyle = TextStyle(color = Color.Transparent, fontSize = FireType.BODY), singleLine = true, cursorBrush = SolidColor(Color.Transparent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             )
         }
-        if (result.isNotEmpty()) BasicText(result, style = fireText(14.sp, fire.sub, FontWeight.SemiBold), maxLines = 1)
+        if (result.isNotEmpty()) BasicText(result, style = fireText(FireType.HINT, fire.sub, FontWeight.SemiBold), maxLines = 1)
         HButton(onPrevious, icon = Icons.up)
         HButton(onNext, icon = Icons.down)
         HButton(onClose, label = "Close")
@@ -989,7 +1007,7 @@ fun FindBarView(
 private fun DiagLine(a: MainActivity) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
         Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            T(a.diagLine, size = 11, color = Color(0xFFFFE08A), maxLines = 3)
+            T(a.diagLine, size = 11.sp, color = Color(0xFFFFE08A), maxLines = 3)
         }
     }
 }

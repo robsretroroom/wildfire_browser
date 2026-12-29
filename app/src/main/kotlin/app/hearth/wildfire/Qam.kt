@@ -335,7 +335,7 @@ fun WildfireRows(running: Int, textSize: Int, first: FocusRequester?, onRow: (Wi
     QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask, focusRequester = first) { onRow(WildfireRow.PRIVATE) }
     QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { onRow(WildfireRow.BOOKMARKS) }
     QRow("History", icon = Icons.history, chevron = true) { onRow(WildfireRow.HISTORY) }
-    QRow("Downloads", if (running > 0) "$running running" else null, icon = Icons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
+    QRow("Downloads", if (running > 0) "$running running" else null, icon = app.hearth.wildfire.firelight.FireIcons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
     QRow("Text size", "Of every page", "$textSize%", Icons.text) { onRow(WildfireRow.TEXT) }
     QRow("Wildfire settings", icon = Icons.settings, chevron = true) { onRow(WildfireRow.SETTINGS) }
 }
@@ -481,8 +481,8 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
             FireIcon(icon, fireInk(on, fire.onFocusAccent, fire.text, anim), size = 20.dp, stroke = 2f)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row {
-                    BasicText(title, Modifier.weight(1f), style = fireText(14.sp, p.text, FontWeight.SemiBold), maxLines = 1)
-                    BasicText(if (editing) "$value%  ·  ${LocalLook.current.confirmLetter} to confirm" else "$value%", style = fireText(14.sp, if (editing) p.accent else p.sub, FontWeight.SemiBold), maxLines = 1)
+                    BasicText(title, Modifier.weight(1f), style = fireText(FireType.HINT, p.text, FontWeight.SemiBold), maxLines = 1)
+                    BasicText(if (editing) "$value%  ·  ${LocalLook.current.confirmLetter} to confirm" else "$value%", style = fireText(FireType.HINT, if (editing) p.accent else p.sub, FontWeight.SemiBold), maxLines = 1)
                 }
                 BoxWithConstraints(
                     Modifier.fillMaxWidth().height(22.dp)
@@ -578,14 +578,14 @@ fun NotifRow(n: NItem, focus: FocusRequester?, onDismiss: () -> Unit, onOpen: ()
                     val (tile, letter) = letterTile(p, LocalFire.current)
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).then(if (icon == null) Modifier.background(tile) else Modifier), contentAlignment = Alignment.Center) {
                         if (icon != null) Image(icon, null, Modifier.size(32.dp))
-                        else BasicText(n.app.take(1).uppercase(), style = fireText(14.sp, letter, FontWeight.Bold))
+                        else BasicText(n.app.take(1).uppercase(), style = fireText(FireType.HINT, letter, FontWeight.Bold))
                     }
                     Column(Modifier.weight(1f)) {
                         Row {
                             BasicText(n.app, Modifier.weight(1f), style = fireText(FireType.CAPS, p.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicText(ago(n.whenMs), style = fireText(FireType.CAPS, p.sub), maxLines = 1)
                         }
-                        BasicText(if (n.hidden) "Contents hidden" else n.title, style = fireText(14.sp, p.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(if (n.hidden) "Contents hidden" else n.title, style = fireText(FireType.HINT, p.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!n.hidden && n.text.isNotBlank()) BasicText(n.text, style = fireText(FireType.SMALL, p.sub), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -621,7 +621,7 @@ fun MediaView(m: MediaInfo, pos: Long, focus: FocusRequester?, onPrevious: () ->
                     BasicText(m.app, Modifier.weight(1f), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicText(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), style = small, maxLines = 1)
                 }
-                BasicText(m.title, style = fireText(14.sp, fire.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(m.title, style = fireText(FireType.HINT, fire.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (m.artist.isNotBlank()) BasicText(m.artist, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

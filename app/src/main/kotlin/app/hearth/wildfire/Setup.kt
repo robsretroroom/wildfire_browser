@@ -321,7 +321,7 @@ private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
                 onFocus = { rows.works = true }, contentAlignment = Alignment.Center,
                 restLook = if (i == chosen) Modifier.background(fire.text.copy(alpha = 0.14f), RoundedCornerShape(50)) else Modifier,
             ) {
-                T(name, Modifier.padding(horizontal = 16.dp), 15, LocalPal.current.text, if (i == chosen) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                T(name, Modifier.padding(horizontal = 16.dp), FireType.BODY, LocalPal.current.text, if (i == chosen) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
     }

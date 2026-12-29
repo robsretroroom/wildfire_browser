@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc10
+
+The tenth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- A button for downloads in the bottom bar
+- It shows the percent while files download
+- Button hints in one order on every screen
+- The button for downloads stands at the left on a wide screen. With several files the percent is that of all together. On 4:3 and on a phone, downloads are in the menu as before.
+- The ember in the address bar is only for pages that load, never for a download.
+- Hints: L and R, A, X, Y, B, Select, Start. When there is little room, they move closer together before one is left out.
+- Setup on a 4:3 screen with a controller: "Back" and "Next" stand in the line with the button hints.
+- Texts have the same sizes as in the other Firelight apps.
+
+The source of the Firelight kit, which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/0871756
+
 ## 0.3.0-rc9
 
 The ninth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
