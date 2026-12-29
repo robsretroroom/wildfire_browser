@@ -872,6 +872,14 @@ class FirelightShotsTest {
         HearthTheme.installed = true
         try { test() } finally { HearthTheme.status = real; HearthTheme.installed = false }
     }
+    /** The heading over the accent colours names the one with the focus, else the chosen one, and says when Hearth sets it. */
+    @Test fun accentHeadings() {
+        val blue = accentNames.indexOf("Blue")
+        org.junit.Assert.assertEquals("Accent colour  \u00B7  Orange", accentHeading(-1, ORANGE, false))
+        org.junit.Assert.assertEquals("Accent colour  \u00B7  Blue", accentHeading(blue, ORANGE, false))
+        org.junit.Assert.assertEquals("Accent colour  \u00B7  Flare, with grey surfaces", accentHeading(-1, FLARE, false))
+        org.junit.Assert.assertEquals("Accent colour  \u00B7  Set in Hearth", accentHeading(blue, ORANGE, true))
+    }
     /** Hearth sets the look: the rows and the heading of the accent colours have the lock. */
     @Test @Config(qualifiers = G2) fun realSetLookHearth() = lookOfHearth { realScreen("real_set_look_hearth", focus = { focusOn("AMOLED") }) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }
     @Test @Config(qualifiers = PHONE) fun realSetLookHearthPhone() = lookOfHearth { realScreen("real_set_look_hearth_phone", phone = true) { AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthLook = HearthLook(palette(ThemeMode.DARK, ORANGE), "dark", "Orange").save() } } }

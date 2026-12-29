@@ -303,8 +303,7 @@ private fun LookPicker(a: MainActivity) {
             a.dialog = Dlg.Pick("Theme", themeNames, s.themeIndex, themeSubs) { s.themeIndex = it; a.updateLook() }
         }
     }
-    Group("Accent colour" + (accentNames.getOrNull(s.accent)?.let { "  \u00B7  $it" } ?: ""))
-    Swatches(s.accent, false) { s.accent = it; a.updateLook() }
+    AccentColours(s.accent, false) { s.accent = it; a.updateLook() }
 }
 
 /** The four themes fit side by side from this width on. */
