@@ -2,30 +2,26 @@
 
 Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc12** (version code 23, commit `1fe31d1`, kit 39 = `243a43c`). The newest full version is 0.2.0. Nothing is unfinished.
+**Newest test version: 0.3.0-rc12** (version code 23, commit `1fe31d1`, kit 39 = `243a43c`). The newest full version is 0.2.0. **0.3.0-rc13** (version code 24, kit 40 = `56e4fca`) is built and tested on `firelight-kit`, but not released: it changes backups, so it waits for Paul's word.
 
 ## List for the next version
 
-**With kit 40 = `56e4fca`.** Paul's list of 30 December. Build it only when he says "start". It changes backups: build and test, then stop before the release and report to him first.
+0.3.0-rc13 holds all of Paul's list of 30 December. Left to do on his word: push the commit he saw to `release-0.3.0` (step 4 in `CLAUDE.md`), check the release, bring this page up to date.
 
-Read "Kit 40" in the kit's `CHANGES.md`, and in the guide "About", "Licences", "Same order everywhere", "Empty screens", "Errors", "A backup before every update" and "Going back by going forward".
-
-1. **System:** Updates, Backup, Access (today "Android"), Help, About. About starts with "About Wildfire", "Source code" and "Licences"; "Engine" comes after them. "GitHub repository" under Updates and the copyright line at the end go.
-2. **Licences** become the kit's page, one row for each part, with owner and full text. Fraunces with the full text of the OFL is missing in the app today: it has to be in (`docs/FRAUNCES-OFL.txt`).
-3. **The other pages in the guide's order:** one group "Hearth"; "Sound and feel" last in Look and sound; "Buttons" first in Controls. Rows only move or get another name, every saved setting stays.
-4. **Quick menu:** the tab "Quick settings" takes `FireIcons.switches`. "Settings" stays the first row of "This page"; the guide says so.
-5. **"Wildfire stopped"** shows the logo (`FireDimMark`), not the coal.
-6. **A backup before every update,** as the guide says. Open question to Paul: the guide's rule keeps the newest ten backups. Wildfire has no weekly backup and deletes none today, so the rule would delete older ones, also those made with "Back up now".
-7. **"Going back by going forward"** goes into `CLAUDE.md`.
+Nothing else on the list. Paul adds to it, and says "start".
 
 ## Open faults
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
 
+- **For Paul to know:** Firefox's engine brings along four parts of Google Play services (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. It has been so since the first version; the licences say it now. Whether anything has to be done is open.
+
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
-- **Updates:** rc11 has to find rc12, also when GitHub lists it lower.
+- **Backups (rc13), on a real device:** the tests use a folder in memory, not Android's own list of files. "Back up now" has to make a file in Documents/Hearth/Wildfire, "Restore" has to read it, a second start within a week makes none, and with more than ten the oldest goes.
+- **Updates:** rc12 has to find rc13. The backup before an update runs for the first time when rc13 updates to a later version.
+- **Licences:** L1 and R1 scroll the text; on 4:3 and on a phone A or a tap opens it, B goes back to the list.
 - **Setup** on a real phone upright and on 4:3: start by touch, then press a button on a controller. Next stays where it is.
 - **Downloads** on real sites: pause and continue, Wi-Fi off and on, leaving Wildfire, the notification, the percent with several files; no lit ember or coal in the address bar after tapping a download link.
 - **Fast scrolling** on a real stick, R3 pressed short and held, and a list with several choices on a real page (no test covers the handover to the page).
@@ -37,9 +33,11 @@ No result from a device is known here for these. Drop what works.
 
 - Fast scrolling: normal pace for half a second, then up to 5 times after 3 seconds. Paul judges it on the device; the numbers stand together in `ScrollPace.kt`.
 - R3 held hides the bars until it is held again. They still show on the start page, without a controller, and while something is open over the page. The message comes every time.
+- The page of licences lists every library in the app, checked against the build's own list on 30 December. A new Firefox can bring new ones: `gradle :app:dependencies --configuration releaseRuntimeClasspath` shows them.
 - Bookmarks, History and Downloads are windows, not pages. No search field on the start page. The quick menu looks like Hearth's, not like the old boards. A web page itself is never restyled.
 - Of several messages that come while Wildfire is away, only the last one shows. "Download finished" waits while anything plays in the open tab, music too.
 - Every question starts on its way out ("Cancel"), because it deletes something or a website brought it up.
+- The weekly backup is Hearth's: on at first, only when something changed since the newest one, silent. The newest ten stay, those from "Back up now" included. Wildfire sees and deletes only files it wrote itself since it was installed. The backup before an update is made also when the weekly one is off.
 - The backup holds every setting except what belongs to the device. Open tabs, history, downloads and passwords stay out. Downloads go to Android's Download folder, internal or SD card: its folder picker can't choose that one.
 - Focus order, keys and long press are Wildfire's own. If a design needs another order or button, ask first.
 - The app starts with Amber; test pictures are drawn in Orange, as Hearth's.
