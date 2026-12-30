@@ -335,13 +335,26 @@ object Updater {
     }
 
     /**
-     * The newest release that is newer than [current], from GitHub's list of [releases] (newest first): the numbered ones only, and
-     * test versions only with [preReleases]. Null when there is none.
+     * The highest version of GitHub's list of [releases] that is newer than [current]: the numbered ones only, test versions only with
+     * [preReleases], and only with a file to install. Null when there is none. The list's own order says nothing: it puts rc9 before
+     * the rc10 of the same day.
      */
     fun newest(releases: JSONArray, current: String, preReleases: Boolean): JSONObject? =
         (0 until releases.length()).map { releases.getJSONObject(it) }
-            .firstOrNull { it.optString("tag_name").startsWith("v") && !it.optBoolean("draft") && (preReleases || !it.optBoolean("prerelease")) }
+            .filter { it.optString("tag_name").startsWith("v") && !it.optBoolean("draft") && (preReleases || !it.optBoolean("prerelease")) && hasApk(it) }
+            .maxWithOrNull { a, b ->
+                val x = a.optString("tag_name")
+                val y = b.optString("tag_name")
+                if (isNewer(x, y)) 1 else if (isNewer(y, x)) -1 else 0
+            }
             ?.takeIf { isNewer(it.optString("tag_name"), current) }
+
+    private fun isApk(name: String) = name.endsWith(".apk") && !name.contains("debug")
+
+    private fun hasApk(r: JSONObject): Boolean = r.optJSONArray("assets")?.let { a -> (0 until a.length()).any { isApk(a.getJSONObject(it).optString("name")) } } == true
+
+    /** Whether [version] is a test version (alpha, beta, rc). */
+    fun isTest(version: String): Boolean = version.removeSuffix("-debug").contains('-')
 
     /** The update as the kit's row and dialog show it; [installed] is Wildfire's version. */
     fun state(installed: String) = FireUpdate(
@@ -401,7 +414,7 @@ object Updater {
         for (j in 0 until assets.length()) {
             val name = assets.getJSONObject(j).optString("name")
             val link = assets.getJSONObject(j).optString("browser_download_url")
-            if (name.endsWith(".apk") && !name.contains("debug")) o.put("apk", link)
+            if (isApk(name)) o.put("apk", link)
             if (name.endsWith(".apk.sha256")) o.put("sha", link)
         }
         return o

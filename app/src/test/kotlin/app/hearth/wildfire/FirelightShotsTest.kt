@@ -106,7 +106,7 @@ class FirelightShotsTest {
             if (isPrivate) FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", null, false, "16:48", 82, isPrivate = true)
             else FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, true, "16:48", 82, work = FireWork.Working, animate = false)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            FireBottomBar(pal, band = false, left = { FireBarButton("Downloads", FireIcons.download, pal, false, short = true); if (isPrivate) BasicText("Private: nothing is kept when you close it", style = TextStyle(color = pal.sub, fontSize = 12.sp)) }, hints = fireInOrder(listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs"))))
+            FireBottomBar(pal, band = false, left = { FireBarButton("Downloads", FireIcons.download, pal, false, short = true) }, hints = fireInOrder(listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs"))))
         }
     }
 
@@ -251,9 +251,9 @@ class FirelightShotsTest {
 
     /** The bar at the bottom, chosen as in BrowserScreen: the touch bar on a narrow screen used by touch, else the hints (a 4:3 handheld too). */
     @Composable
-    private fun Bottom(hints: List<Pair<String, String>>, private: Boolean = false, loading: Boolean = false, page: Boolean = true, downloads: Boolean = true) {
+    private fun Bottom(hints: List<Pair<String, String>>, loading: Boolean = false, page: Boolean = true, downloads: Boolean = true) {
         if (LocalCompact.current && !LocalController.current) TouchBarView(loading, canBack = page, canForward = false, page = page, onBack = {}, onForward = {}, onReload = {}, onBookmarks = {})
-        else BrowseBar(hints, private, if (downloads && !LocalCompact.current) downloadsButton else null)
+        else BrowseBar(hints, if (downloads && !LocalCompact.current) downloadsButton else null)
     }
 
     /** Browsing: Wildfire's header (BrowseTop) and hint bar (BrowseBar) round the page's sheet, a page loading. */
@@ -268,7 +268,7 @@ class FirelightShotsTest {
         }
     }
 
-    /** Private tab: the same header with the Private pill, and the line at the left of the bar. */
+    /** Private tab: the same header with the Private pill; the bar is the same as in a normal tab. */
     @Test fun realPrivate() = realScreen("real_private") { PrivateTab() }
 
     @Composable
@@ -276,7 +276,7 @@ class FirelightShotsTest {
         Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
             Top(private = true)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            Bottom(pageHints, private = true)
+            Bottom(pageHints)
         }
     }
 
@@ -399,11 +399,11 @@ class FirelightShotsTest {
     @Test fun realNewTabEmpty() = realScreen("real_newtab_empty") { NewTab(emptyList()) }
 
     @Composable
-    private fun NewTab(marks: List<Bookmark> = this.marks) {
+    private fun NewTab(marks: List<Bookmark> = this.marks, private: Boolean = false) {
         Column(Modifier.fillMaxSize()) {
-            Top(start = true)
+            Top(start = true, private = private)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                StartPageView(marks, private = false, compact = LocalCompact.current, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
+                StartPageView(marks, private = private, compact = LocalCompact.current, first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {})
             }
             Bottom(startHints(marks.isNotEmpty()), page = false)
         }
@@ -721,9 +721,119 @@ class FirelightShotsTest {
         }
     }
 
+    /** GitHub's list with these releases in this order, each with its APK; [bare]: these have none. */
+    private fun releases(vararg tags: String, bare: List<String> = emptyList()) = org.json.JSONArray(tags.map { tag ->
+        val name = "Wildfire-" + tag.removePrefix("v")
+        val files = if (tag in bare) listOf("$name.apk.sha256") else listOf("$name.apk", "$name.apk.sha256")
+        org.json.JSONObject().put("tag_name", tag).put("prerelease", tag.contains('-')).put("assets", org.json.JSONArray(files.map { org.json.JSONObject().put("name", it) }))
+    })
+
+    /** GitHub lists the releases of one day as rc9, rc8, rc7, rc10: the highest version counts, not the first one. */
+    @Test fun highestVersionCounts() {
+        val day = arrayOf("v0.3.0-rc9", "v0.3.0-rc8", "v0.3.0-rc7", "v0.3.0-rc10", "v0.2.0")
+        fun offer(list: org.json.JSONArray, current: String, pre: Boolean = true) = Updater.newest(list, current, pre)?.optString("tag_name")
+        org.junit.Assert.assertEquals("v0.3.0-rc10", offer(releases(*day), "0.3.0-rc9"))
+        org.junit.Assert.assertEquals("v0.3.0-rc10", offer(releases(*day), "0.2.0"))
+        // an older one is never offered
+        org.junit.Assert.assertNull(offer(releases(*day), "0.3.0-rc10"))
+        org.junit.Assert.assertNull(offer(releases(*day), "0.3.0-rc11"))
+        org.junit.Assert.assertNull(offer(releases(*day), "0.3.0"))
+        org.junit.Assert.assertNull(offer(releases(*day), "0.3.0-rc9", pre = false))
+        // a test version finds the full one, wherever it stands and with both settings
+        for (pre in listOf(true, false)) for (list in listOf(releases("v0.3.0", *day), releases(*day, "v0.3.0"))) {
+            org.junit.Assert.assertEquals("v0.3.0", offer(list, "0.3.0-rc10", pre))
+            org.junit.Assert.assertNull(offer(list, "0.3.0", pre))
+        }
+        // one without an APK is passed over
+        org.junit.Assert.assertEquals("v0.3.0-rc9", offer(releases(*day, bare = listOf("v0.3.0-rc10")), "0.3.0-rc8"))
+        org.junit.Assert.assertNull(offer(releases(*day, bare = listOf("v0.3.0-rc10")), "0.3.0-rc9"))
+    }
+
+    /** "Include pre-releases" is on at first in a test version and off in a full one; once it was set, that counts in both. */
+    @Test fun preReleasesAtFirst() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val kept = app.getSharedPreferences("wildfire", android.content.Context.MODE_PRIVATE)
+        fun of(version: String) = Prefs(app, version).preReleases
+        try {
+            kept.edit().remove("preReleases").commit()
+            org.junit.Assert.assertTrue(of("0.3.0-rc11"))
+            org.junit.Assert.assertTrue(of("0.4.0-beta1"))
+            org.junit.Assert.assertFalse(of("0.3.0"))
+            org.junit.Assert.assertFalse(of("0.3.0-debug"))
+            for (chosen in listOf(false, true)) {
+                Prefs(app, "0.3.0-rc11").preReleases = chosen
+                for (v in listOf("0.3.0-rc11", "0.3.0")) org.junit.Assert.assertEquals("$v, set to $chosen", chosen, of(v))
+            }
+        } finally { kept.edit().remove("preReleases").commit() }
+    }
+
+    /** The menu, "This page": Settings is the first row. On a page the focus starts on Reload, one press below it, on the start page on Settings. */
+    private fun menuBegins(page: Boolean) = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false; a.touring = false; a.dialog = null
+        a.browser.tab!!.url = if (page) "https://example.org/" else "about:blank"
+        org.junit.Assert.assertEquals(!page, a.browser.tab!!.isStart)
+        var focus: androidx.compose.ui.focus.FocusManager? = null
+        val first = androidx.compose.ui.focus.FocusRequester()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                focus = androidx.compose.ui.platform.LocalFocusManager.current
+                ProvideFire { Column(Modifier.fillMaxSize()) { PageTab(a, first) } }
+            }
+        }
+        letRun(100)
+        fun node(word: String) = rule.onNode(hasText(word) and hasClickAction()).fetchSemanticsNode()
+        fun has(word: String) = node(word).config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true
+        rule.runOnUiThread { first.requestFocus() }
+        letRun(100)
+        val below = if (page) "Reload" else "New private tab"
+        org.junit.Assert.assertTrue("Settings stands above $below", node("Settings").boundsInRoot.bottom <= node(below).boundsInRoot.top)
+        org.junit.Assert.assertTrue("the focus starts there", has(if (page) "Reload" else "Settings"))
+        if (page) { rule.runOnUiThread { focus!!.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }; letRun(100) }
+        org.junit.Assert.assertTrue(has("Settings"))
+    }
+    @Test @Config(qualifiers = G2) fun menuBeginsOnReload() = menuBegins(true)
+    @Test @Config(qualifiers = G2) fun menuBeginsOnSettings() = menuBegins(false)
+
+    /** On a 4:3 screen the first press on a controller brings the hints: the button with the focus keeps it, and stays where it is. */
+    @Test @Config(qualifiers = SQUARE) fun setupButtonsStay() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); setup = true }
+        var pad by mutableStateOf(false)
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons, LocalCompact provides true, LocalController provides pad,
+            ) { ProvideFire { SetupScreen(a, {}) } }
+        }
+        for (step in SetupStep.entries) {
+            rule.runOnIdle { pad = false; a.prefs.setupStep = step.ordinal; a.settingsVersion++ }
+            rule.waitForIdle()
+            val word = when (step) { SetupStep.DONE -> "Start browsing"; SetupStep.EXTRAS -> "Skip"; else -> "Next" }
+            fun next() = rule.onNode(hasText(word) and hasClickAction()).fetchSemanticsNode()
+            fun focused() = next().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true
+            fun hints() = rule.onAllNodes(hasContentDescription("A, Select")).fetchSemanticsNodes().size
+            rule.onNode(hasText(word) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.waitForIdle()
+            org.junit.Assert.assertTrue("$step: focus", focused())
+            org.junit.Assert.assertEquals("$step: no hints yet", 0, hints())
+            val place = next().boundsInRoot
+            org.junit.Assert.assertTrue("$step: in the last line, $place", place.bottom > rule.onRoot().fetchSemanticsNode().size.height - 56 * rule.density.density)
+            rule.runOnIdle { pad = true }
+            rule.waitForIdle()
+            org.junit.Assert.assertEquals("$step: the hints", 1, hints())
+            org.junit.Assert.assertEquals("$step: it moved", place, next().boundsInRoot)
+            org.junit.Assert.assertTrue("$step: it lost the focus", focused())
+        }
+    }
+
+    /** A new private tab: the line that says what it keeps. */
+    @Test @Config(qualifiers = G2) fun realNewTabPrivate() = realScreen("real_newtab_private") { NewTab(private = true) }
+    @Test @Config(qualifiers = PHONE) fun realNewTabPrivatePhone() = realScreen("real_newtab_private_phone", phone = true) { NewTab(private = true) }
+
     /** The update check: a test version is only offered with "Include pre-releases", and the rolling build never. */
     @Test fun preReleasesOnlyWhenAsked() {
-        val list = org.json.JSONArray("""[{"tag_name":"latest-debug","prerelease":true},{"tag_name":"v0.3.0-rc2","prerelease":true},{"tag_name":"v0.2.1","prerelease":false}]""")
+        val list = releases("latest-debug", "v0.3.0-rc2", "v0.2.1")
         fun offer(current: String, pre: Boolean) = Updater.newest(list, current, pre)?.optString("tag_name")
         org.junit.Assert.assertEquals("v0.2.1", offer("0.2.0", false))
         org.junit.Assert.assertEquals("v0.3.0-rc2", offer("0.2.0", true))
@@ -760,6 +870,7 @@ class FirelightShotsTest {
 
     @Composable
     private fun MenuPage(gone: Float = 0f) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), gone) {
+        SettingsRow(null) {}
         PageTiles(false, true, true, false, null, {}, {}, {}) {}
         QRow("Find in page", "Or hold X on the page", icon = Icons.find) {}
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) {}
@@ -769,12 +880,12 @@ class FirelightShotsTest {
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
         QRow("Share", icon = FireIcons.share) {}
         QRow("Add to home screen", icon = Icons.home) {}
-        WildfireRows(1, 100, null) {}
+        WildfireRows(1, 100) {}
     }
 
-    /** On the start page there is nothing but the group Wildfire. */
+    /** On the start page there is nothing but Settings and the group Wildfire. */
     @Composable
-    private fun MenuStart() = Menu(QamTab.PAGE, "Start page", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f) { WildfireRows(0, 100, null) {} }
+    private fun MenuStart() = Menu(QamTab.PAGE, "Start page", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f) { SettingsRow(null) {}; WildfireRows(0, 100) {} }
 
     @Composable
     private fun MenuQuick(a: String = "Change") = Menu(QamTab.QUICK, "On battery", listOf("L1/R1" to "Tab", "A" to a, "B" to "Back"), 0f) {
@@ -802,7 +913,7 @@ class FirelightShotsTest {
     /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
     @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Reload") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmark() = realScreen("real_qam_bookmark", focus = { focusOn("Bookmark") }) { MenuPage() }
-    @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Wildfire settings") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Text size") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("New private tab") }) { MenuStart() }
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuPage() }
@@ -1416,10 +1527,11 @@ class FirelightShotsTest {
             org.junit.Assert.assertEquals("99.0.0", Updater.available)
             org.junit.Assert.assertNull(Updater.untold())
             // a test version no longer counts once "Include pre-releases" is off
+            prefs.preReleases = false
             prefs.updateFound = """{"tag":"v99.0.0-rc1","pre":true}"""
             Updater.load(prefs)
             org.junit.Assert.assertNull(Updater.available)
-        } finally { Updater.forget(prefs); prefs.updateTold = "" }
+        } finally { Updater.forget(prefs); prefs.updateTold = ""; org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("wildfire", android.content.Context.MODE_PRIVATE).edit().remove("preReleases").commit() }
     }
 
     /** The launcher icon's three drawings, as a round launcher cuts them, and the logo of the start screen beside them. */
@@ -1482,6 +1594,8 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetupLook() = realScreen("real_setup_look") { AppSetup(3) }
     @Test @Config(qualifiers = PHONE) fun realSetupLookPhone() = realScreen("real_setup_look_phone", phone = true) { AppSetup(3) }
     @Test @Config(qualifiers = SQUARE) fun realSetupLookSquare() = realScreen("real_setup_look_43", square = true) { AppSetup(3) }
+    /** The same without a controller: no hints, and the buttons where they are with them. */
+    @Test @Config(qualifiers = SQUARE) fun realSetupLookSquareTouch() = realScreen("real_setup_look_43_touch", square = true) { androidx.compose.runtime.CompositionLocalProvider(LocalController provides false) { AppSetup(3) } }
     /** With Hearth on the device: its two switches, and the confirm button only while Hearth does not set it. */
     @Test @Config(qualifiers = G2) fun realSetupHearth() = lookOfHearth { realScreen("real_setup_hearth") { AppSetup(0) } }
     @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom"; it.hearthLetter = "A" } } }

@@ -220,7 +220,7 @@ fun BrowserScreen(a: MainActivity) {
             )
             // the app's own button, only on a wide screen; a window and typing an address have none
             val button: (@Composable () -> Unit)? = if (compact || addressing || a.dialogHints != null) null else ({ DownloadsButton(saving, Downloads.progress) { a.dialog = Dlg.Downloads } })
-            BrowseBar(own, private = tab?.private == true, own = button)
+            BrowseBar(own, own = button)
         }
         Column(Modifier.fillMaxSize()) {
             if (!full) {
@@ -456,16 +456,15 @@ fun startHints(bookmarks: Boolean): List<Pair<String, String>> =
     (if (bookmarks) listOf("A" to "Open") else emptyList()) + listOf("X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
 
 /**
- * The hint bar of web pages, a part of the frame round them: Wildfire's [own] button at the left, the hints at the right. In a [private] tab the line
- * "Private: nothing is kept when you close it" stands beside the button (board "Wildfire — Private tab").
+ * The hint bar of web pages, a part of the frame round them: Wildfire's [own] button at the left, the hints at the right,
+ * the same in a normal and in a private tab.
  */
 @Composable
-fun BrowseBar(hints: List<Pair<String, String>>, private: Boolean = false, own: (@Composable () -> Unit)? = null) {
+fun BrowseBar(hints: List<Pair<String, String>>, own: (@Composable () -> Unit)? = null) {
     val fire = LocalFire.current
     // each hint drawn Wildfire's way, with its tour target and its word to tap; the bar places and drops them
     FireBottomBar(fire, fireHints(hints), side = if (LocalCompact.current) 16.dp else 28.dp, band = false, item = { HintOf(it) }) {
         own?.invoke()
-        if (private) BasicText("Private: nothing is kept when you close it", style = fireText(FireType.CAPS, fire.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -634,7 +633,7 @@ fun StartPageView(
             if (private) {
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
-                    T("Private tab: no history, and its cookies are gone when it closes", Modifier.padding(start = 8.dp), FireType.SMALL, p.sub)
+                    T("Private: nothing is kept when you close it", Modifier.padding(start = 8.dp), FireType.SMALL, p.sub)
                 }
             }
             val cols = if (compact) 3 else 5
@@ -888,7 +887,7 @@ fun TabCard(
                             // the start page of a private tab shows the private mask, a normal one Wildfire's logo
                             face.isStart && face.private -> SvgIcon(Icons.mask, size = 34.dp, color = if (onCard) readable(PrivateViolet, fire.focusFill, p.text) else PrivateViolet)
                             face.isStart -> FireMark(FireApp.Wildfire, if (onCard) fire.markOnFocus() else fire, 52.dp, label = null)
-                            else -> T(face.title.take(1).uppercase(), size = 22.sp, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
+                            else -> T(face.title.take(1).uppercase(), size = FireType.TILE_NAME, color = if (isCurrent) mine else p.sub, weight = FontWeight.SemiBold)
                         }
                     }
                     Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {

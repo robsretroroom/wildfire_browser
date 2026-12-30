@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc11
+
+The eleventh test version of 0.3.0 "Firelight", with kit 38. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Updates find the highest version
+- Settings is the first row of the quick menu
+- A new icon colour: a brighter violet
+- Updates: before, rc9 didn't find rc10, because GitHub doesn't list the releases of one day in order. A release without a file to install is passed over.
+- "Include pre-releases" is on at first in a test version. Once you have set it, your choice counts.
+- Quick menu: on a web page the focus still starts on Reload, so Settings is one press up.
+- Private tabs: "Private: nothing is kept when you close it" stands on the start page of a new private tab, no longer in the bottom bar, so all button hints fit there.
+- Setup on a 4:3 screen: "Back" and "Next" stand in the last line also without button hints, and stay there when a controller's first press brings them.
+
+The source of the Firelight kit (kit 38), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/86fb70b
+
 ## 0.3.0-rc10
 
 The tenth test version of 0.3.0 "Firelight". Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

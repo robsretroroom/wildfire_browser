@@ -49,7 +49,7 @@ val letterNames = listOf("A", "B")
  * Wildfire's own settings. Whatever shows one is drawn again as soon as it changes: reading a setting also reads its [Tick], which
  * every change moves on. A part of the screen that is given nothing but the activity would otherwise never notice.
  */
-class Prefs(ctx: Context) {
+class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
     private val app: Context = ctx.applicationContext
     private val p: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire", Context.MODE_PRIVATE)
 
@@ -120,8 +120,8 @@ class Prefs(ctx: Context) {
     var updateChecked by str("updateChecked", "0")
     var updateFound by str("updateFound", "")
     var updateTold by str("updateTold", "")
-    /** Also offers test versions (beta, rc), as in Hearth. Off at first. */
-    var preReleases by bool("preReleases", false)
+    /** Also offers test versions (beta, rc), as in Hearth. At first on in a test version and off in a full one; once it was set, that counts. */
+    var preReleases by bool("preReleases", Updater.isTest(version))
     var tourDone by bool("tourDone", false)
     /** The first-time setup is done. Someone who already took the tour of an earlier version skips it. */
     var setupDone by bool("setupDone", p.getBoolean("tourDone", false))

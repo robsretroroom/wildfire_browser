@@ -253,10 +253,12 @@ fun QRow(
 // ---- This page ----
 
 @Composable
-private fun PageTab(a: MainActivity, first: FocusRequester) {
+internal fun PageTab(a: MainActivity, first: FocusRequester) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val t = a.browser.tab
     val page = t != null && !t.isStart
+    // the way into the settings is the first row; on a page the focus starts below it, on what is used most
+    SettingsRow(if (page) null else first) { a.leaveMenu(); a.openSettings() }
     if (page) {
         val tab = t!!
         val saved = a.prefs.bookmarks.any { it.url == tab.url }
@@ -286,15 +288,13 @@ private fun PageTab(a: MainActivity, first: FocusRequester) {
         QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
     }
     val running = Downloads.items.count { it.state == DState.RUNNING }
-    // on the start page there is nothing but this group, so the focus starts on it
-    WildfireRows(running, a.prefs.textSize, if (page) null else first) { row ->
+    WildfireRows(running, a.prefs.textSize) { row ->
         when (row) {
             WildfireRow.PRIVATE -> a.newTab(true)
             WildfireRow.BOOKMARKS -> { a.leaveMenu(); a.dialog = Dlg.Bookmarks }
             WildfireRow.HISTORY -> { a.leaveMenu(); a.dialog = Dlg.History }
             WildfireRow.DOWNLOADS -> { a.leaveMenu(); a.dialog = Dlg.Downloads }
             WildfireRow.TEXT -> a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(a.prefs.textSize)) { i -> a.setTextSize(textSizes[i]) }
-            WildfireRow.SETTINGS -> { a.leaveMenu(); a.openSettings() }
         }
     }
 }
@@ -326,18 +326,21 @@ private fun ActTile(icon: List<String>, title: String, enabled: Boolean, modifie
     }
 }
 
-enum class WildfireRow { PRIVATE, BOOKMARKS, HISTORY, DOWNLOADS, TEXT, SETTINGS }
+enum class WildfireRow { PRIVATE, BOOKMARKS, HISTORY, DOWNLOADS, TEXT }
 
-/** The group for all of Wildfire, not only this page; the way into its settings last. */
+/** The first row of the menu: Wildfire's settings. */
 @Composable
-fun WildfireRows(running: Int, textSize: Int, first: FocusRequester?, onRow: (WildfireRow) -> Unit) {
+fun SettingsRow(first: FocusRequester?, onClick: () -> Unit) = QRow("Settings", icon = Icons.settings, chevron = true, focusRequester = first, onClick = onClick)
+
+/** The group for all of Wildfire, not only this page. */
+@Composable
+fun WildfireRows(running: Int, textSize: Int, onRow: (WildfireRow) -> Unit) {
     BasicText("WILDFIRE", Modifier.padding(start = 4.dp, top = 6.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
-    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask, focusRequester = first) { onRow(WildfireRow.PRIVATE) }
+    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) { onRow(WildfireRow.PRIVATE) }
     QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { onRow(WildfireRow.BOOKMARKS) }
     QRow("History", icon = Icons.history, chevron = true) { onRow(WildfireRow.HISTORY) }
     QRow("Downloads", if (running > 0) "$running running" else null, icon = app.hearth.wildfire.firelight.FireIcons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
     QRow("Text size", "Of every page", "$textSize%", Icons.text) { onRow(WildfireRow.TEXT) }
-    QRow("Wildfire settings", icon = Icons.settings, chevron = true) { onRow(WildfireRow.SETTINGS) }
 }
 
 /** The page's zoom: − and + beside the level, as L2 and R2 do on the controller. A greyed button does nothing, so it has no hint. */
