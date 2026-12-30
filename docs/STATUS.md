@@ -6,7 +6,7 @@ Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
 
 ## List for the next version
 
-0.3.0-rc13 holds all of Paul's list of 30 December. Left to do on his word: push the commit he saw to `release-0.3.0` (step 4 in `CLAUDE.md`), check the release, bring this page up to date.
+0.3.0-rc13 holds all of Paul's list of 30 December. Left to do on his word: push the tested commit `1042f1c` to `release-0.3.0` (step 4 in `CLAUDE.md`), check the release, bring this page up to date.
 
 Nothing else on the list. Paul adds to it, and says "start".
 
@@ -14,7 +14,7 @@ Nothing else on the list. Paul adds to it, and says "start".
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
 
-- **For Paul to know:** Firefox's engine brings along four parts of Google Play services (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. It has been so since the first version; the licences say it now. Whether anything has to be done is open.
+- **For Paul to know:** Firefox's engine brings along four parts of Google Play services (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. rc13 is the first version whose licences say it. Whether anything has to be done is open.
 
 ## What only Paul can try
 
