@@ -47,19 +47,19 @@ No result from a device is known here for these. Drop what works.
 
 ## Later, after the full 0.3.0
 
-1. **Fill in addresses and cards:** saved in Wildfire, encrypted on the device, Wildfire asks before it saves, never in private tabs. Cards need a fingerprint or PIN before filling. Paul's drawing: a list under the field ("Home", "Work", "Manage addresses…"), A fills in, B closes.
+1. **Fill in addresses and cards:** saved in Wildfire, encrypted on the device, Wildfire asks before it saves, never in private tabs. Cards need a fingerprint or PIN before filling. Paul's drawing: a list under the field ("Home", "Work", "Manage addresses…"), A fills in, B closes. Saved addresses go into the backup only while a switch for it is on, and that switch is off at first. Passwords and cards stay out.
 2. **Our own scroll bar:** 4 wide, `pal.sub`, in the middle of the right edge, only while scrolling. Needs the script above.
 3. **A notification when a download finishes** while Wildfire is closed.
 4. **Add-ons** from Firefox's add-on site. Paul's drawing: a settings page "Add-ons" with on/off and remove, "Find add-ons", uBlock Origin built in and not removable.
 5. **Android's text size,** for all apps together; the rule comes from the guide chat.
 6. **Sync:** only a name so far.
+7. **An error page of Wildfire's own** when a page doesn't load.
 
 **The full 0.3.0,** only on Paul's word: one section `## 0.3.0` in `CHANGELOG.md` made from the rc sections; in `README.md` the notes about test versions and about `main` go; then pull request #1 is merged, and the push to `main` releases. Everyone on a test version has to find it.
 
-## Questions for Paul
+The full versions come out in this order, each one still only when Paul says so: Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, and Roost last.
 
-1. Should saved addresses go into the backup? Passwords stay out, and I'd keep cards out too.
-2. An error page of Wildfire's own when a page doesn't load: do you want one? It was only an idea.
+**Google's check of developers** from 2027 on concerns all seven apps. The guide chat takes care of it; there is nothing to do here.
 
 ## Good to know
 

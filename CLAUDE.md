@@ -36,7 +36,7 @@ The code is in `app/src/main/kotlin/app/hearth/wildfire/`:
 
 ## Build and test
 
-There is no Android build in a chat (Google's and Mozilla's servers are blocked). GitHub Actions does it in 5 to 6 minutes. `gh api` works, GraphQL (`gh release download`, `gh pr`) doesn't.
+GitHub Actions builds, in 5 to 6 minutes. In a chat there was no Android build so far: Google's and Mozilla's servers were blocked. **Android's SDK:** Paul accepts Google's licence for it. Every chat for this app may download the SDK into its own workspace, outside the repo, without asking again. If Google's servers can't be reached from there, don't look for a way around it: GitHub builds, as before. `gh api` works, GraphQL (`gh release download`, `gh pr`) doesn't.
 1. Commit, push to `firelight-kit`. Find the run: `gh api "repos/robsretroroom/wildfire_browser/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[0].id'`. No run after a minute: the pull request clashes with `main`; merge `main` into the work branch.
 2. `bash tools/wait-for-build.sh <run id> <folder>` waits and shows failed tests, "Tests: … ran" and every changed picture (`FIRECHANGE`).
 3. `python3 tools/firelight-pictures.py decode <folder>/pictures.log <pictures> wildfire`, look at the changed ones. Two runs of the same code are alike to the last pixel, so every change has a reason. When they are right: `python3 tools/firelight-pictures.py update <pictures> docs/firelight-pictures`.
