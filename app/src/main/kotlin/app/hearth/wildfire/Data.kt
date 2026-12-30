@@ -250,8 +250,8 @@ object Updater {
         if (ctx.packageManager.canRequestPackageInstalls()) say("Now press Update again", null, true)
     }
 
-    /** Downloads the new version and opens Android's installer. [say] gets lines to show. */
-    fun install(ctx: Context, say: Say) {
+    /** Downloads the new version and opens Android's installer. [say] gets lines to show. [before] comes in between: it does what has to be done first, and goes on with what it is given. */
+    fun install(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }) {
         val url = apkUrl ?: return say("This release has no file to install", false, false)
         if (progress >= 0) return say("The update is already downloading", null, false)
         if (!ctx.packageManager.canRequestPackageInstalls()) {
@@ -304,7 +304,7 @@ object Updater {
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
                     val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open", false, false) }
+                    before { runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open", false, false) } }
                 }
             }
         }

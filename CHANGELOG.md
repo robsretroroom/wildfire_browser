@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0-rc13
+
+The thirteenth test version of 0.3.0 "Firelight", with kit 40. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- A weekly backup, by itself
+- A backup before every update
+- About and Licences, as in every Firelight app
+- Weekly backup: on at first, under Settings, System. It is made once a week when something changed. The newest ten backups stay, those from "Back up now" included; older ones are deleted.
+- Before an update: the backup is made after the download, before Android asks to install. Only when it can't be saved Wildfire asks whether to update anyway.
+- System: the groups are Updates, Backup, Access, Help and About. About has "About Wildfire", "Source code" and "Licences".
+- Licences: one row for each part of the app, with its owner and full text. The font Fraunces was missing.
+- Look and sound: "Sound and feel" holds the sounds, the vibration and the animations. No setting is lost.
+- Quick menu: a new icon for "Quick settings".
+- "Wildfire stopped" shows the logo.
+
+The source of the Firelight kit (kit 40), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/56e4fca
+
 ## 0.3.0-rc12
 
 The twelfth test version of 0.3.0 "Firelight", with kit 39. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

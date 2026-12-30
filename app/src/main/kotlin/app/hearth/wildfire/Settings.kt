@@ -366,7 +366,7 @@ private fun HearthPage(a: MainActivity) {
         HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Hearth is not installed"
         HearthTheme.Status.UNKNOWN -> "Looking for Hearth\u2026"
     }
-    Group("From Hearth")
+    Group("Hearth")
     Setting(
         "Match Hearth", without ?: "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth,
         ember = s.matchHearth && found, first = true,
@@ -402,7 +402,7 @@ private fun LookPage(a: MainActivity) {
         "Button hints", "The row of buttons at the bottom", "Shows what the buttons do. On web pages they can stay hidden until you move the cursor. Menus always show them.",
         hintNames[s.hintMode.coerceIn(0, hintNames.lastIndex)], opens = true,
     ) { a.dialog = Dlg.Pick("Button hints", hintNames, s.hintMode, hintSubs) { s.hintMode = it; a.changed() } }
-    Group("Sound")
+    Group("Sound and feel")
     Setting("Interface sounds", "The same sounds as Hearth", "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
     val hearthVolume = Sounds.hearthVolume(s)
     Setting(
@@ -412,7 +412,6 @@ private fun LookPage(a: MainActivity) {
     ) {
         a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }
     }
-    Group("Touch and motion")
     Setting("Vibration", "A short tick when the focus moves", "A short tick when the focus moves, on the phone and on a controller with rumble.", on = s.haptics) { s.haptics = !s.haptics; a.changed() }
     Setting("Animations", "The focused item grows a little", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
 }
@@ -479,11 +478,14 @@ private fun SystemPage(a: MainActivity, version: String) {
         a.changed()
     }
     Setting("What changed", "In the version you have", "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
-    Setting("GitHub repository", "Wildfire's source code", "github.com/robsretroroom/wildfire_browser", opens = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
+    Setting(
+        "Weekly backup", "Keeps the newest ten", "Once a week, when something changed. Before every update Wildfire makes one too. The newest ten stay, those from Back up now included; older ones are deleted.",
+        on = s.weeklyBackup,
+    ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
-    Group("Android")
+    Group("Access")
     Setting(
         "Notification access", "Your notifications in the quick menu", "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
         if (Notifs.hasAccess(a)) "On" else "Off", opens = true,
@@ -493,9 +495,10 @@ private fun SystemPage(a: MainActivity, version: String) {
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
     Setting("Diagnostic line", "Shows each button press", "Shows each button press at the bottom of the screen, and where it went. Helps to find controller problems.", on = s.diag) { s.diag = !s.diag; a.changed() }
     Group("About")
-    Setting("Engine", "Firefox (GeckoView)", "The version of Firefox's engine inside Wildfire.", BuildConfig.GECKO_VERSION.substringBefore('.'), acts = false)
-    Setting("Licences", "Free software under the GPL-3.0", "Wildfire is free software under the GPL-3.0.", opens = true, last = true) { a.dialog = Dlg.Licences }
-    SettingNote("Copyright \u00A9 2026 Paul Ghimboasa")
+    Setting(FireAboutWords.about(FireApp.Wildfire), FireAboutWords.version(version), "What Wildfire is, whose it is and what it is based on.", opens = true) { a.dialog = Dlg.About }
+    Setting(FireAboutWords.SOURCE, SOURCE, "Opens Wildfire's page on GitHub.", opens = true) { a.openUrlInNewTab("https://$SOURCE") }
+    Setting(FireAboutWords.LICENCES, FireAboutWords.LICENCES_SUB, "Every part of Wildfire with its owner and the full text of its licence.", opens = true) { a.dialog = Dlg.Licences() }
+    Setting("Engine", "Firefox (GeckoView)", "The version of Firefox's engine inside Wildfire.", BuildConfig.GECKO_VERSION.substringBefore('.'), acts = false, last = true)
 }
 
 /** Wildfire's start page, the page that is open, or an address to type. */
@@ -517,6 +520,8 @@ private fun MainActivity.pickHomepage() {
     val chosen = if (s.homepage.isEmpty()) 0 else if (own) options.lastIndex else 1
     dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
 }
+
+private const val SOURCE = "github.com/robsretroroom/wildfire_browser"
 
 private val downloadFolders = listOf("Internal storage", "SD card")
 

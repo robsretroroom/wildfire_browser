@@ -84,7 +84,7 @@ import kotlin.math.roundToInt
 
 /** The tabs of the quick menu, as in Hearth: the page, quick settings and notifications. */
 enum class QamTab(val label: String, val icon: List<String>) {
-    PAGE("This page", Icons.page), QUICK("Quick settings", Icons.quick), NOTIFICATIONS("Notifications", Icons.bell)
+    PAGE("This page", Icons.page), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
 }
 
 /**

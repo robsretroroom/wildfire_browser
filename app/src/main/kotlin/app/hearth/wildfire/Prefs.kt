@@ -130,6 +130,12 @@ class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
     /** When uBlock Origin was last checked for a newer version, in milliseconds. */
     var addonChecked by str("addonChecked", "0")
 
+    // Backup
+    /** "Weekly backup" ([Backup.weekly]). On at first, as in the other Firelight apps. */
+    var weeklyBackup by bool("weeklyBackup", true)
+    /** When the last backup was made, in milliseconds. */
+    var backupAt by str("backupAt", "0")
+
     // Passwords
     /** Offer to save a password after signing in, and fill it in next time. */
     var savePasswords by bool("savePasswords", true)

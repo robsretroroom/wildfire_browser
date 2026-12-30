@@ -30,9 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -89,7 +86,10 @@ sealed class Dlg {
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
         val onNo: () -> Unit = {}, val onYes: () -> Unit,
     ) : Dlg()
-    object Licences : Dlg()
+    /** The page of licences. [open]: the one whose text has the page to itself, on a narrow screen; -1 for the list. */
+    class Licences : Dlg() { var open by mutableIntStateOf(-1) }
+    /** What Wildfire is, whose, and what it is based on. */
+    object About : Dlg()
     /** Typing an address: not a box, but the header itself (AddressScreen). */
     object Address : Dlg()
     object Bookmarks : Dlg()
@@ -118,7 +118,8 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         null -> {}
         is Dlg.Pick -> PickDialog(a, bar, d)
         is Dlg.Confirm -> ConfirmDialog(a, bar, d)
-        is Dlg.Licences -> LicencesDialog(a, bar)
+        is Dlg.Licences -> LicencesDialog(a, d)
+        is Dlg.About -> AboutDialog(a, bar)
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
         is Dlg.Bookmarks -> BookmarksDialog(a, bar)
         is Dlg.History -> HistoryDialog(a, bar)
@@ -543,7 +544,7 @@ fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifi
 private fun UpdateDialog(a: MainActivity, bar: Dp) =
     UpdateView(Updater.state(BuildConfig.VERSION_NAME), fireUpdateNotes(Updater.notes), bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) {
         a.dialog = null
-        Updater.install(a, a::toast)
+        Updater.install(a, a::toast, a::backupThenUpdate)
     }
 
 // ---- what changed ----
@@ -587,44 +588,41 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
     }
 }
 
-// ---- licences ----
+// ---- about ----
 
-/** The notices, then Wildfire's licence, then the MPL of Firefox's engine. The build copies all three from the repo into the app. */
-private fun licenceTexts(ctx: android.content.Context): List<String> {
-    fun read(name: String) = runCatching { ctx.assets.open(name).bufferedReader().use { it.readText() }.trimEnd() }.getOrDefault("")
-    return licenceParagraphs(read("NOTICE.md") + "\n\n\n\n" + read("LICENSE") + "\n\n\n\n" + read("MPL-2.0.txt"))
-}
-
+/** The kit's window "About Wildfire". Close keeps the focus; up and down scroll where the screen is too low ([onScroller] gets what does that). */
 @Composable
-private fun LicencesDialog(a: MainActivity, bar: Dp) {
-    val texts = remember { licenceTexts(a) }
-    LicencesView(texts, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.dialogScroll = it }) { a.closeDialog() }
-}
-
-/** Hearth's long-text dialog, 640 wide: only the text scrolls, Close keeps the focus. Up and down scroll ([onScroller] gets what does that), B closes. */
-@Composable
-fun LicencesView(texts: List<String>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onScroller: (((Int) -> Unit)?) -> Unit, onClose: () -> Unit) {
+fun AboutView(version: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onScroller: (((Int) -> Unit)?) -> Unit, onClose: () -> Unit) {
     val fire = LocalFire.current
-    val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val step = with(LocalDensity.current) { 120.dp.toPx() }
-    val close = remember { FocusRequester() }
-    val compact = LocalCompact.current
+    val first = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val hints = listOf("A" to "Select", "B" to "Close")
+    SideEffect { onHints(hints) }
+    ScrollBySteps(scroll, 80.dp, onScroller)
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        FireScrim(fire, Modifier.tap { onClose() })
+        FireAboutDialog(
+            FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).solid(),
+            basedOn = listOf("Based on GeckoView, Firefox\u2019s engine, by Mozilla. With uBlock Origin by Raymond Hill and contributors."), scroll = scroll,
+        ) { DialogButton("Close", main = true, focusRequester = first) { onClose() } }
+    }
+}
+
+@Composable
+private fun AboutDialog(a: MainActivity, bar: Dp) =
+    AboutView(BuildConfig.VERSION_NAME, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.dialogScroll = it }) { a.closeDialog() }
+
+/** Gives [onScroller] what moves [scroll] one [step] up (-1) or down (1), and takes it back when the text goes. */
+@Composable
+internal fun ScrollBySteps(scroll: androidx.compose.foundation.ScrollState, step: Dp, onScroller: (((Int) -> Unit)?) -> Unit) {
     val anim = LocalAnim.current
-    DisposableEffect(step, anim) {
-        onScroller { dir -> scope.launch { if (anim) list.animateScrollBy(dir * step) else list.scrollBy(dir * step) } }
+    val scope = rememberCoroutineScope()
+    val px = with(LocalDensity.current) { step.toPx() }
+    DisposableEffect(scroll, px, anim) {
+        onScroller { dir -> scope.launch { if (anim) scroll.animateScrollBy(dir * px) else scroll.scrollBy(dir * px) } }
         onDispose { onScroller(null) }
     }
-    DialogFrame(
-        "Licences", bar, trap, close, listOf("A" to "Select", "B" to "Close"), onHints, onClose, buttonsTop = 16.dp, maxWidth = FireDialogSpec.WIDE,
-        content = {
-            LazyColumn(
-                Modifier.weight(1f, fill = false).fillMaxWidth().fireListFade(list), list, verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(texts) { BasicText(it, Modifier.fillMaxWidth(), style = fireText(if (compact) FireType.CAPS else FireType.SMALL, fire.sub).copy(lineHeight = if (compact) 16.sp else 17.sp)) }
-            }
-        },
-    ) { DialogButton("Close", main = true, focusRequester = close) { onClose() } }
 }
 
 @Composable
@@ -691,7 +689,7 @@ fun CrashView(hints: Boolean, trap: Modifier, onContinue: () -> Unit, onCopy: ()
                 FireStateScreen(
                     "Wildfire stopped",
                     "Something went wrong. Nothing was sent anywhere. Copying the details into a report on GitHub helps to fix it. Your pages are not in it.",
-                    fire, Modifier.weight(1f), mark = { FireCoal(fire) },
+                    fire, Modifier.weight(1f), mark = { FireDimMark(FireApp.Wildfire, fire) },
                 ) {
                     val buttons = @Composable {
                         CrashButton("Continue", first, onContinue)

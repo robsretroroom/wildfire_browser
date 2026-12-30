@@ -52,6 +52,10 @@ Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (S
 - Private tabs keep no history, and their cookies are gone when they close.
 - Wildfire has no account, no sync and no telemetry of its own.
 
+## Backups
+
+Settings › System › Back up now saves your bookmarks and settings to Documents/Hearth/Wildfire. Wildfire also does it by itself once a week, when something changed, and before every update. The newest ten stay. Passwords, open tabs, history and downloads are not in a backup.
+
 ## Not in this version yet
 
 Filling in addresses and payment cards of its own (Android's password managers can fill them). It is planned.
@@ -81,6 +85,6 @@ Firefox's engine comes as a ready-made library, so the build takes minutes. To m
 
 ## Licence
 
-Wildfire is free software under the GNU General Public License, version 3. See [LICENSE](LICENSE), and [NOTICE.md](NOTICE.md) for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 ([MPL-2.0.txt](MPL-2.0.txt)).
+Wildfire is free software under the GNU General Public License, version 3. See [LICENSE](LICENSE), and [NOTICE.md](NOTICE.md) for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 ([MPL-2.0.txt](MPL-2.0.txt)). The app shows them all under Settings › System › Licences.
 
 Copyright © 2026 Paul Ghimboasa

@@ -29,8 +29,8 @@ android {
         applicationId = "app.hearth.wildfire"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "23").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc12"
+        versionCode = (System.getenv("VERSION_CODE") ?: "24").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc13"
         if (firelight) {
             applicationIdSuffix = ".firelight"
             versionName = "0.2.9.9"
@@ -102,23 +102,11 @@ android {
     }
 }
 
-/** Copies LICENSE, NOTICE.md, the MPL and the changelog into the app, so Licences and "What changed" always show the same texts as the repo. */
+/** Copies the licences and the changelog into the app, so Licences and "What changed" always show the same texts as the repo. */
 abstract class LicenceTexts : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val licence: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val notices: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val mpl: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val changes: RegularFileProperty
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val out: DirectoryProperty
@@ -126,20 +114,14 @@ abstract class LicenceTexts : DefaultTask() {
     @TaskAction
     fun copy() {
         val dir = out.get().asFile
-        licence.get().asFile.copyTo(dir.resolve("LICENSE"), overwrite = true)
-        notices.get().asFile.copyTo(dir.resolve("NOTICE.md"), overwrite = true)
-        mpl.get().asFile.copyTo(dir.resolve("MPL-2.0.txt"), overwrite = true)
-        changes.get().asFile.copyTo(dir.resolve("CHANGELOG.md"), overwrite = true)
+        texts.files.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
     }
 }
 
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<LicenceTexts>("${variant.name}LicenceTexts") {
-            licence.set(rootProject.file("LICENSE"))
-            notices.set(rootProject.file("NOTICE.md"))
-            mpl.set(rootProject.file("MPL-2.0.txt"))
-            changes.set(rootProject.file("CHANGELOG.md"))
+            texts.from(listOf("LICENSE", "MPL-2.0.txt", "Apache-2.0.txt", "ISC-Lucide.txt", "docs/FRAUNCES-OFL.txt", "CHANGELOG.md").map { rootProject.file(it) })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenceTexts::out)
     }

@@ -20,6 +20,7 @@ The code is in `app/src/main/kotlin/app/hearth/wildfire/`:
 - `MainActivity.kt` keys, cursor, scrolling. `Screens.kt` the page with its bars, start page, tabs. `ScaleSpec.kt` the app's own units
 - `Browser.kt`, `Prompts.kt` tabs and what a page asks. `Address.kt`, `Lists.kt`, `Bookmarks.kt`, `Passwords.kt`, `Dialogs.kt` the windows
 - `Downloads.kt`, `DownloadService.kt`. `Data.kt` history and updates. `Prefs.kt`, `Settings.kt`, `Backup.kt`. `Setup.kt`, `Tour.kt`. `Qam.kt` the quick menu
+- `Licences.kt` every part of the app with its licence: a new part needs a row there and a line in `NOTICE.md`
 - `Kit.kt` and `firelight/wildfire/` Wildfire's own parts, drawn with the kit. The kit is written in at build time
 
 ## How we work
@@ -29,6 +30,7 @@ The code is in `app/src/main/kotlin/app/hearth/wildfire/`:
 - **On "start: <version>"** you build, test and release it as a pre-release yourself, when every test ran and passed and only the expected pictures changed. Ask only if data could get lost or something contradicts one of his decisions.
 - **Stop before the release and report first** when a version changes backups, restoring, saves, or deleting and moving files, or when data could get lost. Paul shows that report to the guide chat. Downloads may delete their own unfinished parts.
 - **A full release and any push to `main`** need his word.
+- **Going back by going forward:** Wildfire offers no older version, because Android refuses it without root and an older version may not read the newer data. When a version is bad, the last good one is released again under a higher number, after checking that it reads what the bad one wrote. Everyone then gets it through "Update".
 - New instructions come on top of earlier decisions. If they clash, stop at that point and ask.
 - In the guide read only what is new since the last kit. Check once, claim only what you checked, say plainly what you couldn't do.
 - The report has ten lines at most: version, tests, which pictures changed and why, what only Paul can try.

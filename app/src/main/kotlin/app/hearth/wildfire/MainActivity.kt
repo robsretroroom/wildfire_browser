@@ -56,6 +56,9 @@ import kotlin.math.sign
 
 enum class Overlay { NONE, TABS, MENU, SETTINGS }
 
+/** Asked when the backup before an update could not be saved. */
+internal const val NO_BACKUP = "The backup of your bookmarks and settings could not be saved. An update keeps them, so this is only for safety."
+
 /** How long the hints stay after the cursor stopped, in milliseconds ([HINTS_CURSOR]). */
 private const val HINTS_STAY = 2000L
 
@@ -303,6 +306,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
         Updater.allowed(this, ::toast)
         Updater.look(prefs)
+        weeklyBackup()
         // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
         // once instead of after the first button press
         if (controller && !onPage) window.decorView.post { leaveTouchMode() }
@@ -415,6 +419,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** Called once a frame, so only on the screen. A video, or a page that fills the screen, is never talked over: it comes afterwards. */
     private fun tellWaiting() {
         if (pip) return
+        if (dialog == null) question?.let { question = null; Sounds.notice(); dialog = it }
         waiting?.let { waiting = null; it(); quietUntil = messageUntil; return }
         val t = browser.tab
         val text = finishedText(finished)
@@ -509,6 +514,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             is Dlg.Prompt -> answerPrompt(null)
             is Dlg.Confirm -> { dialog = null; d.onNo() }
             is Dlg.Bookmarks -> if (bookmarkFolder != null) bookmarkFolder = null else dialog = null
+            is Dlg.Licences -> if (d.open >= 0) d.open = -1 else dialog = null
             else -> dialog = null
         }
         dialogScroll = null
@@ -593,6 +599,27 @@ class MainActivity : ComponentActivity(), Browser.Events {
         runCatching { Backup.write(this, prefs) }
             .onSuccess { toast("Backup saved in ${Backup.FOLDER}", ok = true) }
             .onFailure { toast("The backup could not be saved", ok = false) }
+    }
+
+    /** At the start and when Wildfire comes back to the front. It says nothing, as in Hearth. */
+    private fun weeklyBackup() {
+        if (!prefs.weeklyBackup || !prefs.setupDone || !Backup.due(prefs.backupAt.toLongOrNull() ?: 0L, System.currentTimeMillis())) return
+        Backup.io.execute { Backup.weekly(applicationContext, prefs) }
+    }
+
+    /** What waits until no other window is open: the question after a backup before an update failed. */
+    private var question: Dlg? = null
+
+    /** "Update" was pressed and the download is there: a backup first, then [go] opens Android's installer. Silent when it works. */
+    fun backupThenUpdate(go: () -> Unit) {
+        Backup.io.execute {
+            val ok = Backup.beforeUpdate(applicationContext, prefs)
+            runOnUiThread { (instance ?: this).afterBackup(ok, go) }
+        }
+    }
+
+    internal fun afterBackup(ok: Boolean, go: () -> Unit) {
+        if (ok) go() else question = Dlg.Confirm("Update without a backup?", NO_BACKUP, "Update anyway", "Not now") { go() }
     }
 
     /** Android's file picker, opened in Documents/Hearth/Wildfire. */
@@ -1359,7 +1386,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first && d is Dlg.Bookmarks) { Sounds.back(); dialog = null; bookmarkFolder = null }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val s = dialogScroll
-                if ((d is Dlg.Licences || d is Dlg.Changes) && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
+                if ((d is Dlg.Changes || d is Dlg.About || (d is Dlg.Licences && d.open >= 0)) && s != null) { if (down) s(if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1); return true }
+            }
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (d is Dlg.Licences && down) dialogScroll?.invoke(if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
+                return true
             }
             // Start goes to what was typed while typing an address, and is "Done" in a list of several; in every other dialog it does nothing
             KeyEvent.KEYCODE_BUTTON_START -> {
@@ -1367,7 +1398,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (first && d is Dlg.Prompt && d.prompt is PagePrompt.Several) { Sounds.select(); answerPrompt(true) }
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_SELECT,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> return true
         }
         return uiKey(ev)

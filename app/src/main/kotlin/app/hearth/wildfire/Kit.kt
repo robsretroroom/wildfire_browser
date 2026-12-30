@@ -136,7 +136,6 @@ object Icons {
     val lock = listOf("M7 11h10v9H7z", "M9 11V8a3 3 0 0 1 6 0v3")
     val shield = listOf("M12 3l7 3v5c0 5-3 8-7 9.5C8 19 5 16 5 11V6z")
     val page = listOf("M6 3h9l3 3v15H6z", "M9 10h6M9 14h6M9 18h4")
-    val quick = listOf("M13 2 4 14h7l-1 8 9-12h-7z")
     val bell = listOf("M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0")
     val sun = listOf("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4")
     val volume = listOf("M4 9.5h3.5L12 6v12l-4.5-3.5H4z", "M15.5 9a4 4 0 0 1 0 6", "M18 6.5a8 8 0 0 1 0 11")

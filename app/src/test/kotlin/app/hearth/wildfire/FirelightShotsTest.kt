@@ -1140,7 +1140,8 @@ class FirelightShotsTest {
         Triple("slider", listOf("Cancel", "Save")) { Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} } },
         Triple("new version", listOf("Later", "Update")) { Window { bar, hints -> UpdateView(FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"), fireUpdateNotes("- A long line about something new in this version\n".repeat(20)), bar, Modifier, hints, {}) {} } },
         Triple("what changed", listOf("Close")) { Changes() },
-        Triple("licences", listOf("Close")) { Licences() },
+        Triple("about", listOf("Close")) { About() },
+        Triple("no backup", listOf("Not now", "Update anyway")) { NoBackup() },
         Triple("learn the button", listOf("Cancel")) { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } },
         Triple("bookmarks", listOf("New folder", "Import", "Export")) { BookmarkWindow() },
         Triple("history", listOf("Clear all")) { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) },
@@ -1629,7 +1630,10 @@ class FirelightShotsTest {
     }
 
     @Test @Config(qualifiers = G2) fun realSetSystem() = realScreen("real_set_system") { AppSettings(SettingsPages.SYSTEM) }
-    @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Licences") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetSystemEnd() = realScreen("real_set_system_end", focus = { focusOn("Engine") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetAbout() = realScreen("real_set_about", focus = { focusOn("About Wildfire") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetWeekly() = realScreen("real_set_weekly", focus = { focusOn("Weekly backup") }) { AppSettings(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = G2) fun realSetFeel() = realScreen("real_set_feel", focus = { focusOn("Animations") }) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realSlider() = realScreen("real_slider") {
         Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} }
     }
@@ -1864,7 +1868,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun settingsShowTheirChange() = withSettings({ SettingsScreen(it, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) } }) { a ->
         for ((page, row) in listOf(
             SettingsPages.PRIVACY to "Clear data on exit", SettingsPages.SITES to "Picture-in-picture", SettingsPages.HEARTH to "Match Hearth",
-            SettingsPages.LOOK to "AMOLED", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line",
+            SettingsPages.LOOK to "AMOLED", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line", SettingsPages.SYSTEM to "Weekly backup",
         )) {
             rule.runOnIdle { a.settingsPage = page }
             pressShows(row)
@@ -2284,11 +2288,197 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realTourAmoled() = realScreen("real_tour_amoled", ThemeMode.AMOLED, focus = { next(2) }) { Touring() }
     @Test @Config(qualifiers = SQUARE) fun realTourSquare() = realScreen("real_tour_43", square = true, focus = { next(2) }) { Touring() }
 
-    /** The licences: 640 wide, the text scrolls. */
+    private fun licenceList() = licences { name -> listOf("../$name", "../docs/$name").map { java.io.File(it) }.first { it.exists() }.readText() }
+
+    /** The kit's page of licences; [open]: the text that has the page to itself on a narrow screen. */
     @Composable
-    private fun Licences() = Window { bar, hints ->
-        LicencesView(licenceParagraphs(java.io.File("../NOTICE.md").readText()), bar, Modifier, hints, {}) {}
+    private fun Licences(open: Int = -1) =
+        LicencesPage(remember { licenceList() }, open, {}, Modifier, {}, { FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) }, { FireStatus("16:48", 82, LocalFire.current) }) {}
+
+    @Composable
+    private fun About() = Window { bar, hints -> AboutView("0.3.0", bar, Modifier, hints, {}) {} }
+
+    @Composable
+    private fun NoBackup() = Window { bar, hints -> ConfirmView("Update without a backup?", NO_BACKUP, "Update anyway", "Not now", bar, Modifier, hints, {}) {} }
+
+    @Test @Config(qualifiers = G2) fun realLicencesFont() = realScreen("real_licences_font", focus = { focusOn("Fraunces") }) { Licences() }
+    @Test @Config(qualifiers = PHONE) fun realLicencesTextPhone() = realScreen("real_licences_text_phone", phone = true) { Licences(5) }
+    @Test @Config(qualifiers = SQUARE) fun realLicencesTextSquare() = realScreen("real_licences_text_43", square = true) { Licences(5) }
+    @Test @Config(qualifiers = G2) fun realAbout() = realScreen("real_about") { About() }
+    @Test @Config(qualifiers = PHONE) fun realAboutPhone() = realScreen("real_about_phone", phone = true) { About() }
+    @Test @Config(qualifiers = G2) fun realNoBackup() = realScreen("real_no_backup") { NoBackup() }
+
+    /** Every part has its owner and its whole licence, and the build copies them all into the app. */
+    @Test fun licencesAreWhole() {
+        val list = licences(org.robolectric.RuntimeEnvironment.getApplication())
+        org.junit.Assert.assertEquals(licenceList(), list)
+        org.junit.Assert.assertEquals("Wildfire", list.first().name)
+        for (l in list) org.junit.Assert.assertTrue(l.name, l.owner.isNotBlank() && l.text.length > 500)
+        fun words(t: String) = t.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        fun whole(name: String, file: String) = org.junit.Assert.assertEquals(name, words(java.io.File(file).readText()), words(list.first { it.name == name }.text))
+        whole("Wildfire", "../LICENSE"); whole("GeckoView", "../MPL-2.0.txt"); whole("Fraunces", "../docs/FRAUNCES-OFL.txt")
+        whole("AndroidX and Jetpack Compose", "../Apache-2.0.txt"); whole("Bluetooth icon from Lucide", "../ISC-Lucide.txt")
     }
+
+    /** Upright a row opens its text on a page of its own, and B goes from there to the list, then out. */
+    @Test @Config(qualifiers = PHONE) fun licenceOpensOnAPhone() = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false
+        val d = Dlg.Licences()
+        a.dialog = d
+        letRun(500)
+        org.junit.Assert.assertNull("nothing to scroll in the list", a.dialogScroll)
+        rule.onNode(hasText("GeckoView") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        letRun(500)
+        org.junit.Assert.assertEquals(1, d.open)
+        org.junit.Assert.assertNotNull("the text scrolls", a.dialogScroll)
+        a.closeDialog(); letRun(500)
+        org.junit.Assert.assertEquals(-1, d.open)
+        org.junit.Assert.assertSame(d, a.dialog)
+        a.closeDialog()
+        org.junit.Assert.assertNull(a.dialog)
+    }
+
+    /** Beside the list, L1 and R1 scroll the text. */
+    @Test @Config(qualifiers = G2) fun licenceScrolls() = started(MainActivity::class.java) { a ->
+        a.setup = false; a.splash = false
+        a.dialog = Dlg.Licences()
+        letRun(500)
+        val axis = androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange
+        // the text is the longest thing that scrolls
+        fun at() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(axis)).fetchSemanticsNodes().map { it.config[axis] }.maxByOrNull { it.maxValue() }!!.value()
+        fun press(code: Int) { for (what in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) a.dispatchKeyEvent(android.view.KeyEvent(what, code)); letRun(1500) }
+        org.junit.Assert.assertEquals(0f, at())
+        press(android.view.KeyEvent.KEYCODE_BUTTON_R1)
+        org.junit.Assert.assertTrue("${at()}", at() > 0f)
+        press(android.view.KeyEvent.KEYCODE_BUTTON_L1)
+        org.junit.Assert.assertEquals(0f, at())
+    }
+
+    /** A folder of backups in memory. [broken]: nothing can be written. */
+    private class Folder : Backup.Shelf {
+        val files = linkedMapOf<String, String>()
+        var broken = false
+        private fun saved(name: String) = Backup.Saved(name, android.net.Uri.parse("test://$name"))
+        override fun all() = files.keys.map(::saved)
+        override fun write(name: String, bytes: ByteArray): Backup.Saved { check(!broken); files[name] = String(bytes); return saved(name) }
+        override fun read(it: Backup.Saved) = files[it.name]
+        override fun delete(it: Backup.Saved) { files.remove(it.name) }
+    }
+
+    private fun inFolder(test: (Folder, android.content.Context, Prefs) -> Unit) {
+        val real = Backup.shelf
+        val f = Folder()
+        Backup.shelf = { f }
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        try { test(f, app, Prefs(app).also { it.setupDone = true }) } finally { Backup.shelf = real }
+    }
+
+    private val day = 24 * 3600_000L
+
+    /** Once a week, and only when something changed that is not just this device's. */
+    @Test fun weeklyBackup() = inFolder { f, app, p ->
+        val now = 1_798_000_000_000L
+        fun weekly(at: Long) = Backup.weekly(app, p, at) != null
+        p.setupDone = false
+        org.junit.Assert.assertFalse("not before the setup is done", weekly(now))
+        p.setupDone = true
+        org.junit.Assert.assertTrue("the first", weekly(now))
+        org.junit.Assert.assertFalse("nothing changed", weekly(now + 8 * day))
+        p.openTabs = "https://example.org/"; p.updateChecked = "5"
+        org.junit.Assert.assertFalse("only this device's", weekly(now + 8 * day))
+        p.textSize = 120
+        org.junit.Assert.assertFalse("not due yet", weekly(now + 6 * day))
+        org.junit.Assert.assertTrue("changed", weekly(now + 9 * day))
+        p.bookmarks = p.bookmarks + Bookmark("x", "https://example.org/", "Folder")
+        p.weeklyBackup = false
+        org.junit.Assert.assertFalse("off", weekly(now + 20 * day))
+        p.weeklyBackup = true
+        org.junit.Assert.assertTrue("a bookmark", weekly(now + 20 * day))
+        p.textSize = 90
+        org.junit.Assert.assertTrue("the last one is in the future", weekly(now + 10 * day))
+        p.textSize = 80
+        f.broken = true
+        org.junit.Assert.assertFalse("failed", weekly(now + 40 * day))
+        f.broken = false
+        org.junit.Assert.assertTrue("tried again", weekly(now + 40 * day))
+        org.junit.Assert.assertEquals(5, f.files.size)
+    }
+
+    /** The newest ten stay, with the one just written always among them, and nothing else in the folder is touched. */
+    @Test fun keepsTenBackups() = inFolder { f, app, p ->
+        val now = 1_798_000_000_000L
+        f.files["notes.json"] = "mine"; f.files["wildfire-backup-of-mine.txt"] = "mine"
+        val names = (0 until 12).map { Backup.write(app, p, now + it * day) }
+        org.junit.Assert.assertEquals(names.takeLast(10).toSet() + setOf("notes.json", "wildfire-backup-of-mine.txt"), f.files.keys.toSet())
+        // the clock went back a year
+        val old = Backup.write(app, p, now - 365 * day)
+        org.junit.Assert.assertTrue(old in f.files)
+        org.junit.Assert.assertEquals(12, f.files.size)
+        // nothing goes when the new one could not be written
+        f.broken = true
+        val before = f.files.keys.toSet()
+        org.junit.Assert.assertTrue(runCatching { Backup.write(app, p, now + 50 * day) }.isFailure)
+        org.junit.Assert.assertEquals(before, f.files.keys.toSet())
+    }
+
+    /** What is written comes back, also the switch of the weekly backup. */
+    @Test fun backupComesBack() = inFolder { f, app, p ->
+        p.weeklyBackup = false; p.textSize = 150
+        p.bookmarks = listOf(Bookmark("One", "https://example.org/", "Folder"))
+        val text = f.files.getValue(Backup.write(app, p))
+        app.getSharedPreferences("wildfire", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val new = Prefs(app)
+        Backup.restore(app, new, text)
+        org.junit.Assert.assertFalse(new.weeklyBackup)
+        org.junit.Assert.assertEquals(150, new.textSize)
+        org.junit.Assert.assertTrue(new.bookmarks.any { it.title == "One" && it.folder == "Folder" })
+    }
+
+    /** Before an update: a backup only when something changed, also with the weekly one off; when it fails Wildfire asks, and waits with that until no other window is open. */
+    @Test fun backupBeforeAnUpdate() = inFolder { f, app, p ->
+        p.weeklyBackup = false
+        org.junit.Assert.assertTrue(Backup.beforeUpdate(app, p))
+        org.junit.Assert.assertEquals(1, f.files.size)
+        f.broken = true
+        org.junit.Assert.assertTrue("nothing changed, so none is needed", Backup.beforeUpdate(app, p))
+        p.textSize = 150
+        org.junit.Assert.assertFalse(Backup.beforeUpdate(app, p))
+        started(MainActivity::class.java) { a ->
+            a.setup = false; a.splash = false; a.touring = false
+            var went = 0
+            a.afterBackup(true) { went++ }
+            org.junit.Assert.assertEquals("it worked: nothing is asked", 1, went)
+            org.junit.Assert.assertNull(a.dialog)
+            a.dialog = Dlg.Bookmarks
+            a.afterBackup(false) { went++ }
+            letRun(300)
+            org.junit.Assert.assertTrue(a.dialog is Dlg.Bookmarks)
+            a.dialog = null
+            letRun(500)
+            rule.onNode(hasText("Not now") and hasClickAction()).assertIsFocused()
+            a.closeDialog()
+            org.junit.Assert.assertNull(a.dialog)
+            org.junit.Assert.assertEquals("Not now", 1, went)
+            a.afterBackup(false) { went++ }
+            letRun(300)
+            rule.onNode(hasText("Update anyway") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            org.junit.Assert.assertEquals(2, went)
+        }
+    }
+
+    /** The groups and rows of System, in the guide's order. */
+    @Test @Config(qualifiers = G2) fun systemInOrder() = withSettings({ SettingsScreen(it, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) } }) { a ->
+        rule.runOnIdle { a.settingsPage = SettingsPages.SYSTEM }
+        rule.waitForIdle()
+        val order = listOf(
+            "UPDATES", "Check automatically", "Include pre-releases", "What changed", "BACKUP", "Back up now", "Weekly backup", "Restore", "ACCESS", "Notification access",
+            "HELP", "Show the tour", "Run the setup again", "Diagnostic line", "ABOUT", "About Wildfire", "Source code", "Licences", "Engine",
+        )
+        val y = order.map { rule.onNode(hasText(it), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
+        org.junit.Assert.assertEquals(y.sorted(), y)
+        for (gone in listOf("GitHub repository", "Copyright \u00A9 2026 Paul Ghimboasa")) rule.onNode(hasText(gone)).assertDoesNotExist()
+    }
+
     @Test @Config(qualifiers = G2) fun realLicences() = realScreen("real_licences") { Licences() }
     @Test fun realLicencesLight() = realScreen("real_licences_light", ThemeMode.LIGHT) { Licences() }
     @Test @Config(qualifiers = PHONE) fun realLicencesPhone() = realScreen("real_licences_phone", phone = true) { Licences() }
