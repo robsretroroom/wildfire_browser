@@ -2,19 +2,17 @@
 
 Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc12** (version code 23, commit `1fe31d1`, kit 39 = `243a43c`). The newest full version is 0.2.0. **0.3.0-rc13** (version code 24, kit 40 = `56e4fca`) is built and tested on `firelight-kit`, but not released: it changes backups, so it waits for Paul's word.
+**Newest test version: 0.3.0-rc13** (version code 24, commit `1042f1c`, kit 40 = `56e4fca`). The newest full version is 0.2.0. Nothing is unfinished.
 
 ## List for the next version
 
-0.3.0-rc13 holds all of Paul's list of 30 December. Left to do on his word: push the tested commit `1042f1c` to `release-0.3.0` (step 4 in `CLAUDE.md`), check the release, bring this page up to date.
-
-Nothing else on the list. Paul adds to it, and says "start".
+Empty. Paul adds to it, and says "start".
 
 ## Open faults
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
 
-- **For Paul to know:** Firefox's engine brings along four parts of Google Play services (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. rc13 is the first version whose licences say it. Whether anything has to be done is open.
+- **Google Play services:** Firefox's engine brings along four parts of it (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. rc13 is the first version whose licences say it. **Paul decides about it before the full 0.3.0; change nothing there until then.**
 
 ## What only Paul can try
 
@@ -62,7 +60,7 @@ No result from a device is known here for these. Drop what works.
 6. **Sync:** only a name so far.
 7. **An error page of Wildfire's own** when a page doesn't load.
 
-**The full 0.3.0,** only on Paul's word: one section `## 0.3.0` in `CHANGELOG.md` made from the rc sections; in `README.md` the notes about test versions and about `main` go; then pull request #1 is merged, and the push to `main` releases. Everyone on a test version has to find it.
+**The full 0.3.0,** only on Paul's word: first his decision about Google Play services (under "Open faults"). Then one section `## 0.3.0` in `CHANGELOG.md` made from the rc sections; in `README.md` the notes about test versions and about `main` go; then pull request #1 is merged, and the push to `main` releases. Everyone on a test version has to find it.
 
 The full versions come out in this order, each one still only when Paul says so: Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, and Roost last.
 
