@@ -914,7 +914,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Reload") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmark() = realScreen("real_qam_bookmark", focus = { focusOn("Bookmark") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Text size") }) { MenuPage() }
-    @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("New private tab") }) { MenuStart() }
+    @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("Settings") }) { MenuStart() }
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
