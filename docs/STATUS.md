@@ -2,7 +2,7 @@
 
 Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc12** (version code 23, tag `v0.3.0-rc12`, kit 39 = `243a43c`). The newest full version is 0.2.0. Nothing is unfinished.
+**Newest test version: 0.3.0-rc12** (version code 23, commit `1fe31d1`, kit 39 = `243a43c`). The newest full version is 0.2.0. Nothing is unfinished.
 
 ## List for the next version
 
