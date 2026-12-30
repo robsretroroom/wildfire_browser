@@ -6,7 +6,9 @@ Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
 
 ## List for the next version
 
-Empty. Paul adds to it, and says "start".
+**The next rc waits for kit 40** (Paul, 30 December). Don't build it before that kit is out and Paul says "start".
+
+Nothing else on the list yet. Paul adds to it.
 
 ## Open faults
 
