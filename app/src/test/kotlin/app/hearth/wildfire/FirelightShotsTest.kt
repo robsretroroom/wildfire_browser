@@ -1,6 +1,7 @@
 package app.hearth.wildfire
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -841,7 +842,14 @@ class FirelightShotsTest {
             val look = Look(palette(ThemeMode.DARK, 0), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons, LocalCompact provides true, LocalController provides pad,
-            ) { ProvideFire { Box(Modifier.fillMaxSize().imePadding()) { SetupScreen(a, {}) } } }
+            ) {
+                ProvideFire {
+                    Box(Modifier.fillMaxSize().imePadding()) {
+                        Column(Modifier.wrapContentSize(unbounded = true)) { for (w in listOf("Back", "Next", "Skip", "Start browsing")) FireButton(w, LocalFire.current, false, animate = false) }
+                        SetupScreen(a, {})
+                    }
+                }
+            }
         }
         val u = rule.density.density
         val screen = rule.onRoot().fetchSemanticsNode().size
@@ -869,10 +877,9 @@ class FirelightShotsTest {
                     val b = n.boundsInRoot
                     org.junit.Assert.assertTrue("$step, $where: $w is cut, $b of ${n.size}", kotlin.math.abs(b.width - n.size.width) <= 1f && kotlin.math.abs(b.height - n.size.height) <= 1f && at.x >= 0f && at.x + n.size.width <= screen.width)
                     org.junit.Assert.assertTrue("$step, $where: $w stands at $b, not over $end", b.bottom <= end && b.top >= end - 56 * u)
-                    val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-                    rule.onNode(hasText(w) and androidx.compose.ui.test.hasAnyAncestor(hasClickAction() and hasText(w)), useUnmergedTree = true).fetchSemanticsNode()
-                        .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
-                    org.junit.Assert.assertTrue("$step, $where: the word $w is cut", r[0].lineCount == 1 && !r[0].didOverflowHeight && !r[0].isLineEllipsized(0) && r[0].getLineRight(0) <= r[0].size.width + 1)
+                    // as wide as the same button with all the room it wants, so its word is whole
+                    val free0 = rule.onNode(hasText(w) and !hasClickAction()).fetchSemanticsNode().size.width
+                    org.junit.Assert.assertTrue("$step, $where: the word $w is cut, ${n.size.width} of $free0", kotlin.math.abs(n.size.width - free0) <= 1)
                 }
                 org.junit.Assert.assertTrue("$step, $where: it lost the focus", button(word).config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true)
             }
