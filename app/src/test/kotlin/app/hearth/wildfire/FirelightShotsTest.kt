@@ -1,6 +1,7 @@
 package app.hearth.wildfire
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -826,6 +827,79 @@ class FirelightShotsTest {
             org.junit.Assert.assertTrue("$step: it lost the focus", focused())
         }
     }
+
+    /**
+     * The setup on a phone held upright, [wide] units: in every step the buttons stand in the last line, no word is cut, the line stands clear
+     * of Android's own bar and above an open keyboard, and neither that nor a controller's first press takes the focus or moves them.
+     */
+    private fun setupUpright(wide: Int) {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); setup = true }
+        var pad by mutableStateOf(false)
+        var view: android.view.View? = null
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons, LocalCompact provides true, LocalController provides pad,
+            ) { ProvideFire { Box(Modifier.fillMaxSize().imePadding()) { SetupScreen(a, {}) } } }
+        }
+        val u = rule.density.density
+        val screen = rule.onRoot().fetchSemanticsNode().size
+        org.junit.Assert.assertEquals("the width", wide.toFloat(), screen.width / u, 1f)
+        /** Android's own bar and the keyboard, as high as given. */
+        fun insets(bar: Int, keyboard: Int) {
+            val i = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, (bar * u).toInt()))
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, (keyboard * u).toInt())).build()
+            rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view!!, i) }
+            rule.waitForIdle()
+        }
+        for (step in SetupStep.entries) {
+            rule.runOnIdle { pad = false; a.prefs.setupStep = step.ordinal; a.settingsVersion++ }
+            rule.waitForIdle()
+            val word = when (step) { SetupStep.DONE -> "Start browsing"; SetupStep.EXTRAS -> "Skip"; else -> "Next" }
+            val words = listOfNotNull(if (step.ordinal > 0) "Back" else null, word)
+            fun button(w: String) = rule.onNode(hasText(w) and hasClickAction()).fetchSemanticsNode()
+            /** Every button of the line is whole, and its lower edge stands within a bar's height over [free]. */
+            fun whole(where: String, free: Int) {
+                val end = screen.height - free * u
+                for (w in words) {
+                    val n = button(w)
+                    val at = n.positionInRoot
+                    val b = n.boundsInRoot
+                    org.junit.Assert.assertTrue("$step, $where: $w is cut, $b of ${n.size}", kotlin.math.abs(b.width - n.size.width) <= 1f && kotlin.math.abs(b.height - n.size.height) <= 1f && at.x >= 0f && at.x + n.size.width <= screen.width)
+                    org.junit.Assert.assertTrue("$step, $where: $w stands at $b, not over $end", b.bottom <= end && b.top >= end - 56 * u)
+                    val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+                    rule.onNode(hasText(w) and androidx.compose.ui.test.hasAnyAncestor(hasClickAction() and hasText(w)), useUnmergedTree = true).fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                    org.junit.Assert.assertTrue("$step, $where: the word $w is cut", r[0].lineCount == 1 && !r[0].didOverflowHeight && !r[0].isLineEllipsized(0) && r[0].getLineRight(0) <= r[0].size.width + 1)
+                }
+                org.junit.Assert.assertTrue("$step, $where: it lost the focus", button(word).config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true)
+            }
+            insets(0, 0)
+            rule.onNode(hasText(word) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.waitForIdle()
+            whole("by touch", 0)
+            val place = button(word).boundsInRoot
+            insets(48, 0); whole("over Android's bar", 48)
+            insets(48, 330); whole("over the keyboard", 330)
+            insets(0, 330); whole("over the keyboard alone", 330)
+            insets(0, 0)
+            rule.runOnIdle { pad = true }
+            rule.waitForIdle()
+            whole("with a controller", 0)
+            org.junit.Assert.assertEquals("$step: it moved", place, button(word).boundsInRoot)
+            insets(0, 330); whole("controller, over the keyboard", 330)
+            insets(0, 0)
+        }
+    }
+    /** 360 and 411 units, narrower than any phone has in Wildfire, and what phones of 360 and 411 dp have there (ScaleSpec). */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-hdpi") fun setupUpright360() = setupUpright(360)
+    @Test @Config(qualifiers = "w411dp-h891dp-port-hdpi") fun setupUpright411() = setupUpright(411)
+    @Test @Config(qualifiers = "w444dp-h963dp-port-hdpi") fun setupUprightPhone360() = setupUpright(444)
+    @Test @Config(qualifiers = PHONE) fun setupUprightPhone411() = setupUpright(466)
+    @Test @Config(qualifiers = "w360dp-h780dp-port-hdpi") fun realSetupExtras360() = realScreen("real_setup_extras_360", phone = true) { AppSetup(2) }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-hdpi") fun realSetupDone411() = realScreen("real_setup_done_411", phone = true) { AppSetup(4) }
 
     /** A new private tab: the line that says what it keeps. */
     @Test @Config(qualifiers = G2) fun realNewTabPrivate() = realScreen("real_newtab_private") { NewTab(private = true) }

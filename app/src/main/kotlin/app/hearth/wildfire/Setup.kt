@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -180,7 +185,8 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
         a.dialogHints ?: ((if (rows.works) listOf("A" to "Select") else emptyList()) + (if (i > 0) listOf("B" to "Back") else emptyList())),
     )
     FireBackdrop(fire, Modifier.then(trap).solid()) {
-        Column(Modifier.fillMaxSize()) {
+        // Android's own bar at the bottom is hidden in Wildfire; where Android shows it all the same, as in a split screen, the last line stands above it
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
             if (compact) phoneStatus()
             CompositionLocalProvider(LocalSettingRows provides rows) {
                 Box(Modifier.weight(1f)) {

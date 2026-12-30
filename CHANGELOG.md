@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-rc12
+
+The twelfth test version of 0.3.0 "Firelight", with kit 39. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Setup: the buttons keep their place on phones
+- They stand clear of Android's own bar
+- They stay in view above an open keyboard
+- On a phone held upright, "Back" and "Next" stand in the last line in every step, as on all other screens. Before, they stood under each step, at another height every time.
+
+The source of the Firelight kit (kit 39), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/243a43c
+
 ## 0.3.0-rc11
 
 The eleventh test version of 0.3.0 "Firelight", with kit 38. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

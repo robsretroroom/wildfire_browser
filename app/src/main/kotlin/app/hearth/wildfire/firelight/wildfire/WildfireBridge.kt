@@ -47,7 +47,7 @@ import app.hearth.wildfire.LocalPal
  *  1. Wrap the app's root once in [ProvideFire]: it gives every screen the Firelight palette ([LocalFire]) and type.
  *  2. In the app's own parts, replace the drawing (background, border, shadow, the focus ring) by [fireItem] and the
  *     text colours by [onItem] / [onItemSub]. Keep every focus and click modifier where it is, in the same order.
- *  3. Then move whole screens onto the layouts of Wildfire's kit, one at a time, as docs/FIRELIGHT-MOVE.md lists them.
+ *  3. Whole screens are drawn with the layouts of the kit and of WildfireFire.kt. All of them have moved.
  */
 
 /** The Firelight palette for Wildfire's palette: its theme picks Dark, Light or AMOLED, and its accent tints the glow. */
