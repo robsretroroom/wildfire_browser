@@ -2302,11 +2302,11 @@ class FirelightShotsTest {
     private fun NoBackup() = Window { bar, hints -> ConfirmView("Update without a backup?", NO_BACKUP, "Update anyway", "Not now", bar, Modifier, hints, {}) {} }
 
     @Test @Config(qualifiers = G2) fun realLicencesFont() = realScreen("real_licences_font", focus = { focusOn("Fraunces") }) { Licences() }
-    @Test @Config(qualifiers = PHONE) fun realLicencesTextPhone() = realScreen("real_licences_text_phone", phone = true) { Licences(5) }
-    @Test @Config(qualifiers = SQUARE) fun realLicencesTextSquare() = realScreen("real_licences_text_43", square = true) { Licences(5) }
+    @Test @Config(qualifiers = PHONE) fun realLicencesTextPhone() = realScreen("real_licences_text_phone", phone = true) { Licences(9) }
+    @Test @Config(qualifiers = SQUARE) fun realLicencesTextSquare() = realScreen("real_licences_text_43", square = true) { Licences(9) }
     @Test @Config(qualifiers = G2) fun realAbout() = realScreen("real_about") { About() }
     @Test @Config(qualifiers = PHONE) fun realAboutPhone() = realScreen("real_about_phone", phone = true) { About() }
-    @Test @Config(qualifiers = G2) fun realNoBackup() = realScreen("real_no_backup") { NoBackup() }
+    @Test @Config(qualifiers = G2) fun realNoBackup() = realScreen("real_no_backup", focus = { row("Not now").assertIsFocused() }) { NoBackup() }
 
     /** Every part has its owner and its whole licence, and the build copies them all into the app. */
     @Test fun licencesAreWhole() {
@@ -2314,10 +2314,10 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(licenceList(), list)
         org.junit.Assert.assertEquals("Wildfire", list.first().name)
         for (l in list) org.junit.Assert.assertTrue(l.name, l.owner.isNotBlank() && l.text.length > 500)
-        fun words(t: String) = t.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        fun words(t: String) = t.split(Regex("\\s+")).filter { it.isNotEmpty() && !isRule(it) }
         fun whole(name: String, file: String) = org.junit.Assert.assertEquals(name, words(java.io.File(file).readText()), words(list.first { it.name == name }.text))
         whole("Wildfire", "../LICENSE"); whole("GeckoView", "../MPL-2.0.txt"); whole("Fraunces", "../docs/FRAUNCES-OFL.txt")
-        whole("AndroidX and Jetpack Compose", "../Apache-2.0.txt"); whole("Bluetooth icon from Lucide", "../ISC-Lucide.txt")
+        whole("Google Play services", "../Android-SDK-License.txt"); whole("AndroidX and Jetpack Compose", "../Apache-2.0.txt"); whole("Bluetooth icon from Lucide", "../ISC-Lucide.txt")
     }
 
     /** Upright a row opens its text on a page of its own, and B goes from there to the list, then out. */
@@ -2455,7 +2455,7 @@ class FirelightShotsTest {
             org.junit.Assert.assertTrue(a.dialog is Dlg.Bookmarks)
             a.dialog = null
             letRun(500)
-            rule.onNode(hasText("Not now") and hasClickAction()).assertIsFocused()
+            org.junit.Assert.assertEquals("Update without a backup?", (a.dialog as Dlg.Confirm).title)
             a.closeDialog()
             org.junit.Assert.assertNull(a.dialog)
             org.junit.Assert.assertEquals("Not now", 1, went)

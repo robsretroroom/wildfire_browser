@@ -23,7 +23,9 @@ import app.hearth.wildfire.firelight.wildfire.LocalFire
  */
 internal fun licences(read: (String) -> String): List<FireLicence> {
     // a title is centred in the files with a deep indent, which means nothing in a text that fills its width
-    fun text(file: String) = licenceParagraphs(read(file)).joinToString("\n\n") { p -> p.lines().joinToString("\n") { it.trimStart() } }.trim()
+    // the same goes for the lines of dashes under a heading and for several empty lines
+    fun text(file: String) = licenceParagraphs(read(file).lines().filterNot(::isRule).joinToString("\n")).filter { it.isNotBlank() }
+        .joinToString("\n\n") { p -> p.lines().joinToString("\n") { it.trimStart() }.trim() }
     val gpl = text("LICENSE")
     val apache = text("Apache-2.0.txt")
     return listOf(
@@ -31,7 +33,11 @@ internal fun licences(read: (String) -> String): List<FireLicence> {
         FireLicence("GeckoView", "Mozilla Public License 2.0", "Mozilla Foundation and contributors. Used unchanged. Source code: github.com/mozilla-firefox/firefox", text("MPL-2.0.txt")),
         FireLicence("uBlock Origin", "GPL 3.0", "Raymond Hill and contributors. Used unchanged. Source code: github.com/gorhill/uBlock", gpl),
         FireLicence("AndroidX and Jetpack Compose", "Apache License 2.0", "The Android Open Source Project", apache),
-        FireLicence("Kotlin and kotlinx.coroutines", "Apache License 2.0", "JetBrains s.r.o. and contributors", apache),
+        FireLicence("Kotlin and kotlinx", "Apache License 2.0", "JetBrains s.r.o. and contributors", apache),
+        FireLicence("Guava", "Apache License 2.0", "The Guava Authors", apache),
+        FireLicence("SnakeYAML", "Apache License 2.0", "Copyright (c) 2008, SnakeYAML", apache),
+        FireLicence("JSpecify", "Apache License 2.0", "The JSpecify Authors", apache),
+        FireLicence("Google Play services", "Android SDK License", "Google LLC. Firefox\u2019s engine brings it along, for signing in with security keys. It is not free software.", text("Android-SDK-License.txt")),
         FireLicence("Fraunces", "SIL Open Font License 1.1", "Copyright 2020 The Fraunces Project Authors", text("FRAUNCES-OFL.txt")),
         FireLicence("Bluetooth icon from Lucide", "ISC License", "Cole Bemis and Lucide Contributors", text("ISC-Lucide.txt")),
     )

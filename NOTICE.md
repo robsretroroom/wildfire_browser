@@ -24,7 +24,14 @@ Under the GNU General Public License, version 3 (the same licence as Wildfire, f
 
 Under the Apache License 2.0 (full text in Apache-2.0.txt):
 - AndroidX and Jetpack Compose, The Android Open Source Project
-- Kotlin and kotlinx.coroutines, JetBrains s.r.o. and contributors
+- Kotlin and kotlinx, JetBrains s.r.o. and contributors
+- Guava, The Guava Authors
+- SnakeYAML, Copyright (c) 2008, SnakeYAML
+- JSpecify, The JSpecify Authors
+
+Under the Android Software Development Kit License (full text in Android-SDK-License.txt), not free software:
+- Google Play services (base, basement, fido, tasks), Google LLC
+  GeckoView depends on them, for signing in with security keys
 
 Under the SIL Open Font License 1.1 (full text in docs/FRAUNCES-OFL.txt):
 - Fraunces, the font of the titles, Copyright 2020 The Fraunces Project Authors

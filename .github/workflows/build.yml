@@ -102,10 +102,6 @@ jobs:
             app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      # Only for this one build: what the app contains, to compare with its page of licences
-      - name: List the parts
-        run: gradle -q :app:dependencies --configuration releaseRuntimeClasspath | grep -oE '[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+:[0-9][^ ]*( -> [^ ]+)?' | sort -u | sed 's/^/FIREPART /'
-
       # The Firelight alpha (0.2.9.9): its own app that installs beside the normal one. Only from the firelight-kit
       # branch, never released: the APKs are on the run's page.
       - name: Build the Firelight alpha

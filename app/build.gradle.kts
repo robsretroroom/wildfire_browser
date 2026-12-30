@@ -121,7 +121,7 @@ abstract class LicenceTexts : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<LicenceTexts>("${variant.name}LicenceTexts") {
-            texts.from(listOf("LICENSE", "MPL-2.0.txt", "Apache-2.0.txt", "ISC-Lucide.txt", "docs/FRAUNCES-OFL.txt", "CHANGELOG.md").map { rootProject.file(it) })
+            texts.from(listOf("LICENSE", "MPL-2.0.txt", "Apache-2.0.txt", "ISC-Lucide.txt", "Android-SDK-License.txt", "docs/FRAUNCES-OFL.txt", "CHANGELOG.md").map { rootProject.file(it) })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenceTexts::out)
     }

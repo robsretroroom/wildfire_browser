@@ -10,7 +10,7 @@ The thirteenth test version of 0.3.0 "Firelight", with kit 40. Everything new in
 - Weekly backup: on at first, under Settings, System. It is made once a week when something changed. The newest ten backups stay, those from "Back up now" included; older ones are deleted.
 - Before an update: the backup is made after the download, before Android asks to install. Only when it can't be saved Wildfire asks whether to update anyway.
 - System: the groups are Updates, Backup, Access, Help and About. About has "About Wildfire", "Source code" and "Licences".
-- Licences: one row for each part of the app, with its owner and full text. The font Fraunces was missing.
+- Licences: one row for each part of the app, with its owner and full text. The font Fraunces and four libraries were missing.
 - Look and sound: "Sound and feel" holds the sounds, the vibration and the animations. No setting is lost.
 - Quick menu: a new icon for "Quick settings".
 - "Wildfire stopped" shows the logo.
