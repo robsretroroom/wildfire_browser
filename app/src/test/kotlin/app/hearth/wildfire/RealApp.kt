@@ -50,7 +50,7 @@ abstract class RealApp {
 
     protected fun MainActivity.key(code: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        letRun(16)
+        letRun(0)
     }
 
     /** What is written on an item, or read out for its icon. */
