@@ -4,14 +4,8 @@ import android.view.KeyEvent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -42,42 +36,48 @@ private val IN_SETTINGS = mapOf("Theme" to "AMOLED") + OF_THE_ACCESS.associateWi
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = WIDE, application = android.app.Application::class)
 class ReachTest : RealApp() {
-    /** What the D-pad leads to from the item that has the focus now: all of it, or until everything in [want] is found. */
+    /**
+     * What the D-pad leads to from the item that has the focus now: up to the first row, then down row by row, and in every row to both
+     * sides. It ends early when everything in [want] is found.
+     */
     private fun walk(a: MainActivity, where: String, want: Collection<String>): Set<String> {
-        val first = focused()
-        assertTrue("$where: nothing has the focus", first != null)
-        val found = linkedMapOf(first!!.id to words(first))
-        val next = ArrayDeque(listOf(first.id))
-        while (next.isNotEmpty()) {
-            // the newest first, and its way down last: so it goes on where it is
-            val from = next.removeLast()
-            for (way in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN)) {
-                if (found.values.flatten().containsAll(want)) return found.values.flatten().toSet()
-                if (focused()?.id != from) {
-                    rule.onNode(SemanticsMatcher("the one before") { it.id == from }).performSemanticsAction(SemanticsActions.RequestFocus)
-                    letRun(0)
-                }
-                a.key(way)
-                val to = focused()
-                assertTrue("$where: the focus is lost after ${found[from]}", to != null)
-                if (to!!.id !in found) { found[to.id] = words(to); next += to.id }
+        val found = linkedMapOf<Int, List<String>>()
+        fun here(): SemanticsNode = focused(a).let { assertTrue("$where: the focus is lost after ${found.values.lastOrNull()}", it != null); it!! }.also { found[it.id] = words(it) }
+        fun step(way: Int): Boolean { val was = here().id; a.key(way); return here().id != was }
+        fun done() = found.values.flatten().containsAll(want)
+        var turns = 0
+        while (!done() && step(KeyEvent.KEYCODE_DPAD_UP) && turns++ < 40) { }
+        turns = 0
+        do {
+            val row = here()
+            for (side in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                var n = 0
+                while (!done() && n++ < 6 && step(side)) { }
+                if (n > 1) putFocus(items(a).first { it.id == row.id })
             }
-        }
+        } while (!done() && step(KeyEvent.KEYCODE_DPAD_DOWN) && turns++ < 40)
         return found.values.flatten().toSet()
     }
 
     private fun onScreen(a: MainActivity, r: Rect) = r.left >= -1f && r.top >= -1f && r.right <= a.window.decorView.width + 1f && r.bottom <= a.window.decorView.height + 1f && r.width > 1f && r.height > 1f
 
-    /** Everything in the menu's open tab, or in the open window, that a finger can bring into view. */
-    private fun look(a: MainActivity, inside: SemanticsMatcher?): Set<String> {
-        val which = hasClickAction().let { if (inside == null) it else it and hasAnyAncestor(inside) }
-        return rule.onAllNodes(which).fetchSemanticsNodes().map { it.id }.flatMap { id ->
-            val one = rule.onNode(SemanticsMatcher("one of them") { it.id == id })
-            // what stands above the list has nothing to scroll
-            runCatching { one.performScrollTo() }
-            letRun(0)
-            val n = one.fetchSemanticsNode()
-            if (onScreen(a, n.boundsInRoot)) words(n) else emptyList()
+    /** Everything in the menu ([menu]), or on the whole screen, that a finger can bring into view. */
+    private fun look(a: MainActivity, menu: Boolean): Set<String> {
+        fun inMenu(n: SemanticsNode): Boolean = n.config.getOrNull(SemanticsProperties.TestTag) == "quick menu" || n.parent?.let { inMenu(it) } == true
+        return items(a).filter { !menu || inMenu(it) }.map { it.id }.flatMap { id ->
+            // the list it stands in is moved until it is in view
+            fun now() = items(a).firstOrNull { it.id == id }
+            val n = now() ?: return@flatMap emptyList()
+            var list = n.parent
+            while (list != null && SemanticsActions.ScrollBy !in list.config) list = list.parent
+            if (list != null) {
+                val room = list.boundsInRoot
+                val by = if (n.positionInRoot.y + n.size.height > room.bottom) n.positionInRoot.y + n.size.height - room.bottom else if (n.positionInRoot.y < room.top) n.positionInRoot.y - room.top else 0f
+                if (by != 0f) { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, by); letRun(48) }
+            }
+            val at = now() ?: return@flatMap emptyList()
+            // boundsInRoot is what is left of it after the lists cut it: all of it has to be there
+            if (onScreen(a, at.boundsInRoot) && at.boundsInRoot.height >= at.size.height - 2) words(at) else emptyList()
         }.toSet()
     }
 
@@ -92,13 +92,13 @@ class ReachTest : RealApp() {
             var turns = 0
             do { all += walk(a, "${a.qamTab}", want - all); a.key(KeyEvent.KEYCODE_BUTTON_R1); letRun(50) } while (a.qamTab != start && turns++ < 10 && !all.containsAll(want))
         } else {
-            val panel = hasTestTag("quick menu")
             for (tab in QamTab.entries) {
                 if (all.containsAll(want)) break
-                val button = rule.onAllNodes(hasContentDescription(tab.label) and hasClickAction() and hasAnyAncestor(panel)).fetchSemanticsNodes().firstOrNull() ?: continue
+                // the last one of that name: the menu lies on top
+                val button = items(a).lastOrNull { words(it) == listOf(tab.label) } ?: continue
                 tap(a, button)
                 assertEquals("a tap on its round button opens it", tab, a.qamTab)
-                all += look(a, panel)
+                all += look(a, true)
             }
         }
         a.leaveMenu()
@@ -114,16 +114,15 @@ class ReachTest : RealApp() {
         for (page in SettingsPages.cards.indices) {
             a.openSettingsPage(page)
             letRun(300)
-            all += rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().flatMap { words(it) }
+            all += items(a).flatMap { words(it) }
         }
         a.openSettingsPage(SettingsPages.SYSTEM)
         letRun(300)
-        val row = rule.onNode(hasText("Notification access") and hasClickAction())
-        row.performScrollTo()
-        letRun(100)
-        if (controller) { row.performSemanticsAction(SemanticsActions.RequestFocus); letRun(50); a.key(KeyEvent.KEYCODE_BUTTON_A) } else tap(a, row.fetchSemanticsNode())
+        fun row() = items(a).first { "Notification access" in words(it) }
+        if (controller) { putFocus(row()); letRun(100); a.key(KeyEvent.KEYCODE_BUTTON_A) }
+        else { var list = row().parent; while (SemanticsActions.ScrollBy !in list!!.config) list = list.parent; list.config[SemanticsActions.ScrollBy].action?.invoke(0f, row().positionInRoot.y - list.boundsInRoot.center.y); letRun(100); tap(a, row()) }
         letRun(300)
-        if (a.dialog != null) { all += if (controller) walk(a, "the window of Notification access", OF_THE_ACCESS) else look(a, null); a.closeDialog(); letRun(300) }
+        if (a.dialog != null) { all += if (controller) walk(a, "the window of Notification access", OF_THE_ACCESS) else look(a, false); a.closeDialog(); letRun(300) }
         a.settingsBack(); a.settingsBack()
         letRun(200)
         assertEquals(Overlay.NONE, a.overlay)

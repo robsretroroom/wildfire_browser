@@ -1,11 +1,10 @@
 package app.hearth.wildfire
 
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
 
@@ -50,6 +49,8 @@ abstract class RealApp {
 
     protected fun MainActivity.key(code: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        steps += KeyEvent.keyCodeToString(code)
+        inTime()
         letRun(0)
     }
 
@@ -57,7 +58,23 @@ abstract class RealApp {
     protected fun words(n: SemanticsNode): List<String> =
         (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).ifEmpty { listOf("(only an icon)") }
 
-    protected fun focused(): SemanticsNode? = rule.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().lastOrNull()
+    /** Everything on the screen, read straight from it: asking the rule waits each time until the app stands still. */
+    protected fun nodes(a: MainActivity): List<SemanticsNode> {
+        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        return all((a.composeView as androidx.compose.ui.node.RootForTest).semanticsOwner.rootSemanticsNode)
+    }
+
+    protected fun items(a: MainActivity) = nodes(a).filter { SemanticsActions.OnClick in it.config }
+
+    protected fun focused(a: MainActivity): SemanticsNode? = items(a).lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+
+    /** Puts the focus on [n], as a step before a press: not a proof that a player gets there. */
+    protected fun putFocus(n: SemanticsNode) { n.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke(); letRun(0) }
+
+    private val began = System.nanoTime()
+    /** What the test did, for the report when it takes too long. */
+    protected val steps = mutableListOf<String>()
+    private fun inTime() { val s = (System.nanoTime() - began) / 1_000_000_000; check(s < 100) { "too slow: ${steps.size} steps in $s s, the last: ${steps.takeLast(5)}" } }
 
     protected fun tap(a: MainActivity, n: SemanticsNode) {
         val at = n.boundsInWindow.center
