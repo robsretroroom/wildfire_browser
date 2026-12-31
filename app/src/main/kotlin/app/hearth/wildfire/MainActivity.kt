@@ -74,6 +74,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         internal var ownClock = true
         /** Only for the tests: whether a gamepad is connected, in place of what Android says. */
         internal var gamepad: Boolean? = null
+        /** Only for the tests: how often Wildfire went to the back. */
+        internal var leaves = 0
         var instance: MainActivity? = null
         /** What X removes: the focused bookmark, visit, download, tab or notification. */
         var removeFocused: (() -> Unit)? = null
@@ -129,6 +131,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     // quick menu
     var qamTab by mutableStateOf(QamTab.PAGE)
+    /** The tabs that are there now, in their order: L1, R1 and the round buttons go only through these. One that could do nothing is left out, one that is only empty stays. */
+    val qamTabs: List<QamTab> get() = QamTab.entries.filter {
+        when (it) {
+            QamTab.PAGE -> browser.tab?.isStart == false
+            QamTab.NOTIFICATIONS -> Notifs.hasAccess(this)
+            else -> true
+        }
+    }
     var qamInRail = false
     var qamHints by mutableStateOf(listOf("A" to "Select", "B" to "Back"))
     var qamRail: (() -> Unit)? = null
@@ -272,7 +282,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         touched = !controller
         browser = Browser(this, prefs, this)
         browser.restore()
-        intent?.dataString?.let { if (it.startsWith("http")) browser.open(it, private = false) }
+        intent?.dataString?.let { if (it.startsWith("http")) { val t = browser.open(it, private = false); if (savedInstanceState == null && fromAnotherApp(intent)) guest = t } }
         HearthTheme.addListener(themeListener)
         if (!prefs.setupDone) setup = true else if (!prefs.tourDone) touring = true
         Updater.load(prefs)
@@ -293,7 +303,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let { if (it.startsWith("http")) { overlay = Overlay.NONE; dialog = null; browser.open(it, private = false) } }
+        guest = null
+        intent.dataString?.let { if (it.startsWith("http")) { overlay = Overlay.NONE; dialog = null; val t = browser.open(it, private = false); if (fromAnotherApp(intent)) guest = t } }
     }
 
     /** Animations, unless they are off here or Android's "Remove animations" is on. */
@@ -306,6 +317,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
         if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        // back from Android's settings with the access turned on: nothing is left to do in its window
+        if (dialog is Dlg.Access && Notifs.hasAccess(this)) { dialog = null; settingsVersion++ }
         Updater.allowed(this, ::toast)
         Updater.look(prefs)
         weeklyBackup()
@@ -381,7 +394,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Asks what is printed on the button that confirms: only the player can see it. */
     fun askLetter(then: () -> Unit = {}) {
-        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter)) { prefs.letterIs(letterNames[it]); updateLook(); then() }
+        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter), coals = true) { prefs.letterIs(letterNames[it]); updateLook(); then() }
     }
 
     fun updateController() {
@@ -416,7 +429,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onStart() { super.onStart(); away = false }
 
-    override fun onStop() { super.onStop(); away = true }
+    override fun onStop() { super.onStop(); away = true; closing = null; leaveWith = 0 }
 
     /** Called once a frame, so only on the screen. A video, or a page that fills the screen, is never talked over: it comes afterwards. */
     private fun tellWaiting() {
@@ -454,6 +467,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         downloadsAt = 0
         Sounds.select()
         captureThumb()
+        // always where it is used most: on what can be done with the page, on the start page on Wildfire's own
+        qamTab = if (browser.tab?.isStart == false) QamTab.PAGE else QamTab.WILDFIRE
         overlay = Overlay.MENU
         qamInRail = false
         cursorVisible = false
@@ -855,6 +870,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val now = SystemClock.uptimeMillis()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) closingTouched = closing
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touched = true
@@ -864,8 +880,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> barsRule.fingerUp(now)
         }
-        return super.dispatchTouchEvent(ev)
+        val taken = super.dispatchTouchEvent(ev)
+        // any tap takes the message away, except one on the hint "B": that was its second press, or it asked anew
+        if ((ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) && closing === closingTouched) closing = null
+        return taken
     }
+    private var closingTouched: Closing? = null
 
     // ---- Browser.Events ----
 
@@ -1085,13 +1105,49 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun translated(ev: KeyEvent, code: Int, action: Int = ev.action) = KeyEvent(ev.downTime, ev.eventTime, action, code, 0, ev.metaState)
 
+    /**
+     * The message "again to close Wildfire": who asked last ([b]: B, else Android's back), and until when a second press of either closes.
+     * Any other press or tap takes it away.
+     */
+    class Closing(val b: Boolean, val until: Long)
+    var closing by mutableStateOf<Closing?>(null)
+        private set
+    /** The button that closes Wildfire when it is let go: its release belongs to Wildfire too, not to what comes to the front. */
+    private var leaveWith = 0
+    /** The page another app opened with a link: with no step left, back leads to that app. */
+    private var guest: Tab? = null
+
+    /** B ([b]) or Android's back: one step back, and where none is left it asks once more before it leaves. [key] is the button pressed. */
+    private fun back(b: Boolean, key: Int) {
+        if (goBack()) { closing = null; return }
+        val now = SystemClock.uptimeMillis()
+        val again = closing.let { it != null && now < it.until }
+        if (again || (!setup && guest != null && guest === browser.tab)) { closing = null; leaveWith = key; return }
+        Sounds.notice()
+        closing = Closing(b, now + app.hearth.wildfire.firelight.FireMessageSpec.SHOW_MS)
+    }
+
+    /**
+     * Whether [intent] is a link from another app. Hearth, the home screen (its shortcuts too) and Wildfire itself, for a site's notification,
+     * don't count: from there it is a start.
+     */
+    private fun fromAnotherApp(intent: Intent): Boolean {
+        if (intent.action != Intent.ACTION_VIEW || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        val by = referrer ?: return false
+        val app = if (by.scheme == "android-app") by.host.orEmpty() else return true
+        if (app.isEmpty() || app == packageName || app.startsWith("app.hearth.home")) return false
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return runCatching { packageManager.queryIntentActivities(home, 0).none { it.activityInfo.packageName == app } }.getOrDefault(true)
+    }
+
     /** Goes one step back: whatever is open closes first. False when there is nothing to go back to. */
-    private fun goBack(fromB: Boolean): Boolean {
+    private fun goBack(): Boolean {
         if (splash) { skipSplash(); return true }
         if (touring) { tourBack?.invoke(); return true }
         sliderCancel?.let { Sounds.back(); it(); sliderCancel = null; return true }
         if (dialog != null) { closeDialog(); return true }
-        if (setup) { setupBack?.invoke(); return true }
+        // on its first step at the very first start there is nothing to go back to
+        if (setup) { if (prefs.setupStep == 0 && !prefs.setupDone) return false; setupBack?.invoke(); return true }
         if (menuMoving) { turnMenu(); return true }
         when (overlay) {
             Overlay.MENU -> { if (!qamInRail && !touched) { qamRail?.invoke(); qamInRail = true } else close(); return true }
@@ -1102,7 +1158,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (findOpen) { closeFind(); return true }
         val t = browser.tab ?: return false
         if (t.fullscreen) { t.session.exitFullScreen(); return true }
-        if (fromB && t.loading) { t.session.stop(); return true }
         if (t.canBack) { t.session.goBack(); return true }
         return false
     }
@@ -1143,6 +1198,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** The diagnostic line: the last button press, where it went and what had the focus. */
     var diagLine by mutableStateOf("Diagnostic line: press a button")
     private var diagMove = ""
+    /** The button that ended the tour, until it is let go. */
+    private var endedTour = 0
     private var diagHat = false
 
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
@@ -1186,6 +1243,19 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     private fun handleKey(ev: KeyEvent): Boolean {
+        val up = ev.action == KeyEvent.ACTION_UP
+        // the second press closes when the button is let go: Wildfire only goes to the back, as with Home. Tabs, downloads and what plays go on
+        if (leaveWith != 0 && ev.keyCode == leaveWith) {
+            if (up) { leaveWith = 0; if (ev.flags and KeyEvent.FLAG_CANCELED == 0) { leaves++; moveTaskToBack(true) } }
+            return true
+        }
+        // Start ended the tour: holding it on and letting go of it are not for the page behind
+        if (endedTour != 0 && ev.keyCode == endedTour) {
+            if (up) endedTour = 0
+            if (up || ev.repeatCount > 0) return true
+        }
+        val isBack = ev.keyCode == KeyEvent.KEYCODE_BACK || ev.keyCode == (if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B)
+        if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0 && !isBack) closing = null
         // while "Press the button you use to confirm" is open, the next A or B press decides it, as in Hearth
         if (dialog is Dlg.LearnConfirm && (ev.keyCode == KeyEvent.KEYCODE_BUTTON_A || ev.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
@@ -1210,12 +1280,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val back = if (look.confirmRight) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
         val isDpad = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
 
-        // the system's back gesture or key
+        // the system's back gesture or key: the same as B
         if (code == KeyEvent.KEYCODE_BACK) {
-            if (!down) return true
-            if (!first) return true
-            if (goBack(fromB = false)) return true
-            return super.dispatchKeyEvent(ev)
+            if (first) back(false, ev.keyCode)
+            return true
         }
         if (!isController(ev) && !isDpad) return super.dispatchKeyEvent(ev)
         // any controller button off a page ends touch mode, so the focus ring shows and A presses the focused item
@@ -1256,7 +1324,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             when (code) {
                 back -> { if (first) tourBack?.invoke(); return true }
                 confirm -> { if (!down) clickFocused(ev); return true }
-                KeyEvent.KEYCODE_BUTTON_START -> { if (first) skipTour(); return true }
+                KeyEvent.KEYCODE_BUTTON_START -> { if (first) { endedTour = ev.keyCode; skipTour() }; return true }
                 KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> return true
             }
@@ -1268,7 +1336,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // the setup moves like a panel: the D-pad and A, B goes one step back
         if (setup) {
             when (code) {
-                back -> { if (first) goBack(fromB = true); return true }
+                back -> { if (first) back(true, ev.keyCode); return true }
                 confirm -> return confirmKey(ev, down, first)
             }
             if (isDpad) return uiKey(ev)
@@ -1308,7 +1376,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (browser.tab?.isStart != false) {
             when (code) {
                 confirm -> return confirmKey(ev, down, first)
-                back -> { if (first) goBack(fromB = true); return true }
+                back -> { if (first) back(true, ev.keyCode); return true }
                 KeyEvent.KEYCODE_BUTTON_X -> { if (first) ask(Dlg.Address); return true }
                 KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
@@ -1380,7 +1448,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun dialogKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int): Boolean {
         val d = dialog
         when (code) {
-            back -> { if (first) goBack(fromB = true); return true }
+            back -> { if (first) back(true, ev.keyCode); return true }
             // on the address field A opens the keyboard; on a suggestion it opens that, like every other item
             confirm -> return if (d is Dlg.Address && !addressOnRow) held(ev.keyCode, down, first, 550, { addressKeyboard?.invoke() }) { addressKeyboard?.invoke() }
             else confirmKey(ev, down, first)
@@ -1408,7 +1476,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private fun overlayKey(ev: KeyEvent, code: Int, down: Boolean, first: Boolean, confirm: Int, back: Int): Boolean {
         when (code) {
-            back -> { if (first) goBack(fromB = true); return true }
+            back -> { if (first) back(true, ev.keyCode); return true }
             confirm -> return confirmKey(ev, down, first)
         }
         when (overlay) {
@@ -1423,8 +1491,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                     if (first) {
                         Sounds.tab()
-                        val n = QamTab.entries.size
-                        qamTab = QamTab.entries[(qamTab.ordinal + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else n - 1)) % n]
+                        val tabs = qamTabs
+                        qamTab = tabs[(tabs.indexOf(qamTab) + (if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)).mod(tabs.size)]
                         qamRail?.invoke(); qamInRail = true
                     }
                     return true
@@ -1484,10 +1552,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 }
                 return true
             }
-            back -> {
-                if (first && !goBack(fromB = true)) toast("This is the first page of the tab")
-                return true
-            }
+            back -> { if (first) back(true, ev.keyCode); return true }
             KeyEvent.KEYCODE_BUTTON_X -> return held(code, down, first, 500, { Sounds.select(); openFind() }) { ask(Dlg.Address) }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first) ask(Dlg.Bookmarks); return true }
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> {
@@ -1611,9 +1676,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun frame(dt: Float) {
         val now = SystemClock.uptimeMillis()
         if (message != null && now > messageUntil) message = null
-        tellWaiting()
+        if (closing.let { it != null && now >= it.until }) closing = null
+        // one message at a time: what else there is to say waits
+        if (closing == null) tellWaiting()
         // a new version: said once, and never over a video, the setup or the tour
-        if (message == null && !setup && !splash && !touring && !pip && browser.tab?.fullscreen != true) Updater.untold()?.let {
+        if (message == null && closing == null && !setup && !splash && !touring && !pip && browser.tab?.fullscreen != true) Updater.untold()?.let {
             Updater.tell(prefs)
             toast("Version $it is out: Settings, System", toDo = true)
         }

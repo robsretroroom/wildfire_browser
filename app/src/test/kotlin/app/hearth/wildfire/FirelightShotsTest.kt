@@ -115,7 +115,7 @@ class FirelightShotsTest {
             if (isPrivate) FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", null, false, "16:48", 82, isPrivate = true)
             else FireWildfireHeader(pal, 4, "en.wikipedia.org", "/wiki/Super_Metroid", 23, true, "16:48", 82, work = FireWork.Working, animate = false)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-            FireBottomBar(pal, band = false, left = { FireBarButton("Downloads", FireIcons.download, pal, false, short = true) }, hints = fireInOrder(listOf(FireHint("A", "Click"), FireHint("B", "Stop"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs"))))
+            FireBottomBar(pal, band = false, left = { FireBarButton("Downloads", FireIcons.download, pal, false, short = true) }, hints = fireInOrder(listOf(FireHint("A", "Click"), FireHint("B", "Back"), FireHint("X", "Address"), FireHint("Y", "Bookmarks"), FireHint("Select", "Menu"), FireHint("Start", "Tabs"))))
         }
     }
 
@@ -273,7 +273,7 @@ class FirelightShotsTest {
         Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
             Top(loading = true)
             FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { Box(Modifier.fillMaxSize().tourTarget("page")) { WikiPage() } }
-            Bottom(listOf("A" to "Click", "B" to "Stop", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), loading = true)
+            Bottom(listOf("A" to "Click", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), loading = true)
         }
     }
 
@@ -776,35 +776,6 @@ class FirelightShotsTest {
         } finally { kept.edit().remove("preReleases").commit() }
     }
 
-    /** The menu, "This page": Settings is the first row. On a page the focus starts on Reload, one press below it, on the start page on Settings. */
-    private fun menuBegins(page: Boolean) = started(MainActivity::class.java) { a ->
-        a.setup = false; a.splash = false; a.touring = false; a.dialog = null
-        a.browser.tab!!.url = if (page) "https://example.org/" else "about:blank"
-        org.junit.Assert.assertEquals(!page, a.browser.tab!!.isStart)
-        var focus: androidx.compose.ui.focus.FocusManager? = null
-        val first = androidx.compose.ui.focus.FocusRequester()
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            val look = Look(palette(ThemeMode.DARK, 0), false)
-            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
-                focus = androidx.compose.ui.platform.LocalFocusManager.current
-                ProvideFire { Column(Modifier.fillMaxSize()) { PageTab(a, first) } }
-            }
-        }
-        letRun(100)
-        fun node(word: String) = rule.onNode(hasText(word) and hasClickAction()).fetchSemanticsNode()
-        fun has(word: String) = node(word).config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true
-        rule.runOnUiThread { first.requestFocus() }
-        letRun(100)
-        val below = if (page) "Reload" else "New private tab"
-        org.junit.Assert.assertTrue("Settings stands above $below", node("Settings").boundsInRoot.bottom <= node(below).boundsInRoot.top)
-        org.junit.Assert.assertTrue("the focus starts there", has(if (page) "Reload" else "Settings"))
-        if (page) { rule.runOnUiThread { focus!!.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }; letRun(100) }
-        org.junit.Assert.assertTrue(has("Settings"))
-    }
-    @Test @Config(qualifiers = G2) fun menuBeginsOnReload() = menuBegins(true)
-    @Test @Config(qualifiers = G2) fun menuBeginsOnSettings() = menuBegins(false)
-
     /** On a 4:3 screen the first press on a controller brings the key in "Back" and nothing else, no hints either: the button with the focus keeps it, and stays where it is. */
     @Test @Config(qualifiers = SQUARE) fun setupButtonsStay() {
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); setup = true }
@@ -947,22 +918,23 @@ class FirelightShotsTest {
 
     /** The quick menu over a page, [gone] from 0 (it stands) to 1 (it is gone). */
     @Composable
-    private fun Menu(tab: QamTab, sub: String, hints: List<Pair<String, String>>, gone: Float, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    private fun Menu(tab: QamTab, sub: String, hints: List<Pair<String, String>>, gone: Float, start: Boolean = false, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
         val slide = remember { FireQuickSlide().apply { if (gone == 0f) show() else away = gone } }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
-                Top()
-                FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                Bottom(listOf("A" to "Open", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"))
+                Top(start = start)
+                if (start) Box(Modifier.weight(1f).fillMaxWidth()) { StartPageView(marks, private = false, compact = LocalCompact.current, first = remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {}) }
+                else FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+                Bottom(if (start) startHints(true) else listOf("A" to "Open", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), page = !start)
             }
-            QuickPanel(slide, tab, tab.label, sub, true, hints, remember { QamTab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }, Modifier, {}, {}, {}, { FireStatus("16:48", 82, LocalFire.current) }, rows)
+            // "This page" isn't there on the start page
+            QuickPanel(slide, QamTab.entries.filter { !start || it != QamTab.PAGE }, tab, tab.label, sub, true, hints, remember { QamTab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }, Modifier, {}, {}, {}, { FireStatus("16:48", 82, LocalFire.current) }, rows)
         }
     }
 
     @Composable
-    private fun MenuPage(gone: Float = 0f) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), gone) {
-        SettingsRow(null) {}
-        PageTiles(false, true, true, false, null, {}, {}, {}) {}
+    private fun MenuPage(gone: Float = 0f, loading: Boolean = false) = Menu(QamTab.PAGE, "en.wikipedia.org · 23 blocked", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), gone) {
+        PageTiles(loading, !loading, true, false, null, {}, {}, {}) {}
         QRow("Find in page", "Or hold X on the page", icon = Icons.find) {}
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) {}
         ZoomRow(1f, true) {}
@@ -971,15 +943,15 @@ class FirelightShotsTest {
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
         QRow("Share", icon = FireIcons.share) {}
         QRow("Add to home screen", icon = Icons.home) {}
-        WildfireRows(1, 100) {}
     }
 
-    /** On the start page there is nothing but Settings and the group Wildfire. */
+    /** What belongs to all of Wildfire: the first tab on the start page, the second one on a page. */
     @Composable
-    private fun MenuStart() = Menu(QamTab.PAGE, "Start page", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f) { SettingsRow(null) {}; WildfireRows(0, 100) {} }
+    private fun MenuWildfire(start: Boolean = false, running: Int = 0) =
+        Menu(QamTab.WILDFIRE, downloadsLine(running), listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f, start) { WildfireRows(running, 100) {} }
 
     @Composable
-    private fun MenuQuick(a: String = "Change") = Menu(QamTab.QUICK, "On battery", listOf("L1/R1" to "Tab", "A" to a, "B" to "Back"), 0f) {
+    private fun MenuQuick(a: String = "Change", start: Boolean = false) = Menu(QamTab.QUICK, "On battery", listOf("L1/R1" to "Tab", "A" to a, "B" to "Back"), 0f, start) {
         SliderRow(Icons.sun, "Brightness", 50, null, {}) {}
         SliderRow(Icons.volume, "Volume", 30, null, {}) {}
         val row = @Composable { a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit ->
@@ -987,12 +959,12 @@ class FirelightShotsTest {
         }
         row({ Tile(Icons.wifi, "Wi-Fi", "Connected", true, it) {} }, { Tile(Icons.bluetooth, "Bluetooth", "Off", false, it) {} })
         row({ Tile(Icons.moon, "Do not disturb", "Off", false, it) {} }, { Tile(Icons.rotate, "Rotation lock", "Off", false, it) {} })
-        row({ Tile(Icons.theme, "Theme", "From Hearth", true, it) {} }, { Tile(Icons.eye, "Keep awake", "Off", false, it) {} })
+        Tile(Icons.eye, "Keep awake", "Off", false, Modifier.fillMaxWidth()) {}
         QRow("Android settings", icon = Icons.phone, chevron = true) {}
     }
 
     @Composable
-    private fun MenuNotes(music: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("L1/R1" to "Tab") + if (music) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f) {
+    private fun MenuNotes(music: Boolean = false, start: Boolean = false) = Menu(QamTab.NOTIFICATIONS, "3 waiting", listOf("L1/R1" to "Tab") + if (music) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Open", "X" to "Dismiss", "B" to "Back"), 0f, start) {
         val now = remember { System.currentTimeMillis() }
         if (music) MediaView(MediaInfo("none.music", "Music", "Lo-fi beats to rest to", "Chill Hop", null, false, 65_000, 180_000, 0, 1f), 65_000, null, {}, {}) {}
         listOf(Triple("Discord", "Max", "Up for co-op tonight?"), Triple("Cauldron", "Super Metroid", "State saved"), Triple("Mail", "Your order", "It is on its way")).forEach { (app, title, text) ->
@@ -1001,21 +973,132 @@ class FirelightShotsTest {
         HButton({}, Modifier.fillMaxWidth().height(44.dp), label = "Clear all", icon = Icons.close)
     }
 
-    /** The quick menu, drawn by the app's own code: its three tabs, half way in, a greyed button of Zoom, Light and an upright phone. */
+    /** The quick menu, drawn by the app's own code: its tabs, half way in, Light and an upright phone. */
     @Test @Config(qualifiers = G2) fun realQam() = realScreen("real_qam", focus = { focusOn("Reload") }) { MenuPage() }
     @Test @Config(qualifiers = G2) fun realQamBookmark() = realScreen("real_qam_bookmark", focus = { focusOn("Bookmark") }) { MenuPage() }
-    @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Text size") }) { MenuPage() }
-    @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("Settings") }) { MenuStart() }
+    @Test @Config(qualifiers = G2) fun realQamEnd() = realScreen("real_qam_end", focus = { focusOn("Add to home screen") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamStart() = realScreen("real_qam_start", focus = { focusOn("Settings") }) { MenuWildfire(start = true) }
     @Test fun realQamPage() = realScreen("real_qam_page", focus = { focusOn("Desktop site") }) { MenuPage() }
-    @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun realQamBookmarks() = realScreen("real_qam_bookmarks", focus = { focusOn("Bookmarks") }) { MenuWildfire(running = 2) }
     @Test @Config(qualifiers = G2) fun realQamMoving() = realScreen("real_qam_moving") { MenuPage(0.5f) }
     @Test @Config(qualifiers = G2) fun realQamQuick() = realScreen("real_qam_quick", focus = { focusOn("Brightness") }) { MenuQuick() }
-    @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Theme") }) { MenuQuick("Select") }
+    @Test @Config(qualifiers = G2) fun realQamTile() = realScreen("real_qam_tile", focus = { focusOn("Keep awake") }) { MenuQuick("Select") }
     @Test @Config(qualifiers = G2) fun realQamNotifications() = realScreen("real_qam_notifications", focus = { focusOn("Max") }) { MenuNotes() }
     @Test @Config(qualifiers = G2) fun realQamMusic() = realScreen("real_qam_music", focus = { focusOnIcon("Play") }) { MenuNotes(true) }
     @Test @Config(qualifiers = G2) fun realQamMusicNext() = realScreen("real_qam_music_next", focus = { focusOnIcon("Next") }) { MenuNotes(true) }
     @Test @Config(qualifiers = G2) fun realQamLight() = realScreen("real_qam_light", ThemeMode.LIGHT, focus = { focusOn("Brightness") }) { MenuQuick() }
     @Test @Config(qualifiers = PHONE) fun realQamPhone() = realScreen("real_qam_phone", phone = true) { MenuPage() }
+
+    /** Every tab of the quick menu in each shape, on a page and on the start page. A phone is used by touch and shows no hints. */
+    private fun menuTab(tab: QamTab, start: Boolean, shape: String, mode: ThemeMode = ThemeMode.DARK) {
+        val touch = shape == "phone"
+        val on = when (tab) { QamTab.PAGE -> "Reload"; QamTab.WILDFIRE -> "Settings"; QamTab.QUICK -> "Brightness"; QamTab.NOTIFICATIONS -> "Max" }
+        realScreen("real_menu_${tab.name.lowercase()}${if (start) "_start" else ""}_$shape", mode, phone = touch, square = shape == "43" || shape == "11", focus = { if (!touch) focusOn(on) }) {
+            when (tab) { QamTab.PAGE -> MenuPage(); QamTab.WILDFIRE -> MenuWildfire(start, if (start) 0 else 1); QamTab.QUICK -> MenuQuick(start = start); QamTab.NOTIFICATIONS -> MenuNotes(start = start) }
+        }
+    }
+    @Test @Config(qualifiers = G2) fun menuPage169() = menuTab(QamTab.PAGE, false, "169")
+    @Test @Config(qualifiers = G2) fun menuWildfire169() = menuTab(QamTab.WILDFIRE, false, "169")
+    @Test @Config(qualifiers = G2) fun menuWildfireStart169() = menuTab(QamTab.WILDFIRE, true, "169")
+    @Test @Config(qualifiers = G2) fun menuQuick169() = menuTab(QamTab.QUICK, false, "169")
+    @Test @Config(qualifiers = G2) fun menuQuickStart169() = menuTab(QamTab.QUICK, true, "169")
+    @Test @Config(qualifiers = G2) fun menuNotifications169() = menuTab(QamTab.NOTIFICATIONS, false, "169")
+    @Test @Config(qualifiers = G2) fun menuNotificationsStart169() = menuTab(QamTab.NOTIFICATIONS, true, "169")
+    @Test @Config(qualifiers = SQUARE) fun menuPage43() = menuTab(QamTab.PAGE, false, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuWildfire43() = menuTab(QamTab.WILDFIRE, false, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuWildfireStart43() = menuTab(QamTab.WILDFIRE, true, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuQuick43() = menuTab(QamTab.QUICK, false, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuQuickStart43() = menuTab(QamTab.QUICK, true, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuNotifications43() = menuTab(QamTab.NOTIFICATIONS, false, "43")
+    @Test @Config(qualifiers = SQUARE) fun menuNotificationsStart43() = menuTab(QamTab.NOTIFICATIONS, true, "43")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuPage11() = menuTab(QamTab.PAGE, false, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuWildfire11() = menuTab(QamTab.WILDFIRE, false, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuWildfireStart11() = menuTab(QamTab.WILDFIRE, true, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuQuick11() = menuTab(QamTab.QUICK, false, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuQuickStart11() = menuTab(QamTab.QUICK, true, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuNotifications11() = menuTab(QamTab.NOTIFICATIONS, false, "11")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuNotificationsStart11() = menuTab(QamTab.NOTIFICATIONS, true, "11")
+    @Test @Config(qualifiers = PHONE) fun menuPagePhone() = menuTab(QamTab.PAGE, false, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuWildfirePhone() = menuTab(QamTab.WILDFIRE, false, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuWildfireStartPhone() = menuTab(QamTab.WILDFIRE, true, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuQuickPhone() = menuTab(QamTab.QUICK, false, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuQuickStartPhone() = menuTab(QamTab.QUICK, true, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuNotificationsPhone() = menuTab(QamTab.NOTIFICATIONS, false, "phone")
+    @Test @Config(qualifiers = PHONE) fun menuNotificationsStartPhone() = menuTab(QamTab.NOTIFICATIONS, true, "phone")
+    @Test @Config(qualifiers = G2) fun menuPageLight() = menuTab(QamTab.PAGE, false, "light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun menuPageAmoled() = menuTab(QamTab.PAGE, false, "amoled", ThemeMode.AMOLED)
+    @Test @Config(qualifiers = G2) fun menuWildfireLight() = menuTab(QamTab.WILDFIRE, false, "light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun menuWildfireAmoled() = menuTab(QamTab.WILDFIRE, false, "amoled", ThemeMode.AMOLED)
+    @Test @Config(qualifiers = G2) fun menuQuickLight() = menuTab(QamTab.QUICK, false, "light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun menuQuickAmoled() = menuTab(QamTab.QUICK, false, "amoled", ThemeMode.AMOLED)
+    @Test @Config(qualifiers = G2) fun menuNotificationsLight() = menuTab(QamTab.NOTIFICATIONS, false, "light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = G2) fun menuNotificationsAmoled() = menuTab(QamTab.NOTIFICATIONS, false, "amoled", ThemeMode.AMOLED)
+    /** "Stop loading" is the longest word of the four. */
+    @Test @Config(qualifiers = G2) fun menuLoading() = realScreen("real_menu_loading_169", focus = { focusOn("Stop loading") }) { MenuPage(loading = true) }
+    @Test @Config(qualifiers = SQUARE) fun menuLoadingSquare() = realScreen("real_menu_loading_43", square = true, focus = { focusOn("Stop loading") }) { MenuPage(loading = true) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuLoadingOneToOne() = realScreen("real_menu_loading_11", square = true, focus = { focusOn("Stop loading") }) { MenuPage(loading = true) }
+    @Test @Config(qualifiers = PHONE) fun menuLoadingPhone() = realScreen("real_menu_loading_phone", phone = true) { MenuPage(loading = true) }
+
+    /** No name on a tile or a row of the menu is cut, in any shape. Back and Forward are as high as the kit's tile beside them. */
+    private fun menuWords(compact: Boolean) {
+        var at by mutableIntStateOf(0)
+        val tabs = listOf<@Composable () -> Unit>({ MenuPage(loading = true) }, { MenuPage() }, { MenuWildfire() }, { MenuQuick() })
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons, LocalCompact provides compact, LocalController provides true) {
+                ProvideFire { androidx.compose.runtime.key(at) { tabs[at]() } }
+            }
+        }
+        val names = listOf(
+            listOf("Stop loading", "Bookmark", "Back", "Forward"), listOf("Reload", "Bookmark", "Back", "Forward", "Find in page", "Reader view", "Translate page", "Desktop site", "Controller to the page", "Share", "Add to home screen"),
+            listOf("Settings", "Bookmarks", "History", "Downloads", "New private tab", "Text size"), listOf("Wi-Fi", "Bluetooth", "Do not disturb", "Rotation lock", "Keep awake", "Android settings"),
+        )
+        val cut = mutableListOf<String>()
+        for (i in tabs.indices) {
+            rule.runOnIdle { at = i }
+            rule.waitForIdle()
+            for (n in names[i]) {
+                val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+                val inMenu = androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("quick menu"))
+                rule.onAllNodes(hasText(n) and inMenu and androidx.compose.ui.test.hasAnyAncestor(hasClickAction()), useUnmergedTree = true).fetchSemanticsNodes().first().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                val t = r[0]
+                val whole = !t.didOverflowHeight && (0 until t.lineCount).none { l -> t.isLineEllipsized(l) } && (0 until t.lineCount - 1).none { l -> n[t.getLineEnd(l) - 1] != ' ' }
+                if (!whole) cut += "$n (${t.lineCount} lines)"
+            }
+            if (i == 1) {
+                fun high(w: String) = rule.onAllNodes(hasText(w) and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("quick menu"))).fetchSemanticsNodes().first().size.height
+                org.junit.Assert.assertEquals(listOf(high("Bookmark"), high("Bookmark"), high("Bookmark")), listOf(high("Reload"), high("Back"), high("Forward")))
+            }
+        }
+        org.junit.Assert.assertEquals("cut", emptyList<String>(), cut)
+    }
+    @Test @Config(qualifiers = G2) fun menuWordsSideways() = menuWords(false)
+    @Test @Config(qualifiers = SQUARE) fun menuWordsOnFourToThree() = menuWords(true)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun menuWordsOnASquare() = menuWords(true)
+    @Test @Config(qualifiers = PHONE) fun menuWordsUpright() = menuWords(true)
+
+    /** The window of "Notification access", in each shape; [restricted]: Android 13 and newer. */
+    @Composable
+    private fun Access(restricted: Boolean = true) = Window { bar, hints -> AccessView(restricted, bar, Modifier, hints, {}) {} }
+    @Test @Config(qualifiers = G2) fun realAccess() = realScreen("real_access") { Access() }
+    @Test @Config(qualifiers = G2) fun realAccessOld() = realScreen("real_access_android12") { Access(false) }
+    @Test @Config(qualifiers = SQUARE) fun realAccessSquare() = realScreen("real_access_43", square = true) { Access() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realAccessOneToOne() = realScreen("real_access_11", square = true) { Access() }
+    @Test @Config(qualifiers = PHONE) fun realAccessPhone() = realScreen("real_access_phone", phone = true) { Access() }
+    @Test @Config(qualifiers = SIDEWAYS) fun realAccessSideways() = realScreen("real_access_sideways") { Access() }
+
+    /** The tour's card about the menu, in the shapes that have no picture of it yet. */
+    @Test @Config(qualifiers = SQUARE) fun realTourMenuSquare() = realScreen("real_tour_menu_43", square = true, focus = { next(3) }) { Touring() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realTourMenuOneToOne() = realScreen("real_tour_menu_11", square = true, focus = { next(3) }) { Touring() }
+    @Test @Config(qualifiers = SIDEWAYS) fun realTourMenuSideways() = realScreen("real_tour_menu_sideways", focus = { next(3) }) { Touring() }
+
+    /** "Confirm button" once it is set, as a card and below Hearth's rows, and its window and question on the other shapes. */
+    private val learnt: (Prefs) -> Unit = { it.confirmRight = true; it.letterIs("A") }
+    @Test @Config(qualifiers = G2) fun realSetupLearnt() = realScreen("real_setup_confirm") { AppSetup(0, learnt) }
+    @Test @Config(qualifiers = SQUARE) fun realSetupLearntSquare() = realScreen("real_setup_confirm_43", square = true) { AppSetup(0, learnt) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupLearntOneToOne() = realScreen("real_setup_confirm_11", square = true) { AppSetup(0, learnt) }
+    @Test @Config(qualifiers = PHONE) fun realSetupLearntPhone() = realScreen("real_setup_confirm_phone", phone = true) { Used(true) { AppSetup(0, learnt) } }
+    @Test @Config(qualifiers = G2) fun realSetupLearntHearth() = lookOfHearth { realScreen("real_setup_confirm_hearth") { AppSetup(0, learnt) } }
 
     /** The questions: one that deletes, one a website brings up, a message of a page that is long enough to scroll. */
     @Composable
@@ -1424,7 +1507,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetNotifications() = realScreen("real_set_notifications", focus = { focusOn("Notification access") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realLearn() = realScreen("real_learn") { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } }
     @Test @Config(qualifiers = G2) fun realLetter() = realScreen("real_letter") {
-        Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}) {} }
+        Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}, coals = true) {} }
     }
 
     /** The printed letter, for every answer: which button confirms, and whether the print is what Android reports. */
@@ -2581,8 +2664,14 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(licenceList(), list)
         org.junit.Assert.assertEquals("Wildfire", list.first().name)
         for (l in list) org.junit.Assert.assertTrue(l.name, l.owner.isNotBlank() && l.text.length > 500)
+        // a line that is only drawn, with dashes or equals signs: the kit leaves it out. Every other word is there, in the text and as the kit shows it
+        fun isRule(line: String) = line.trim().let { t -> t.length >= 5 && t.all { it == '-' || it == '=' } }
         fun words(t: String) = t.split(Regex("\\s+")).filter { it.isNotEmpty() && !isRule(it) }
-        fun whole(name: String, file: String) = org.junit.Assert.assertEquals(name, words(java.io.File(file).readText()), words(list.first { it.name == name }.text))
+        fun whole(name: String, file: String) {
+            val text = list.first { it.name == name }.text
+            org.junit.Assert.assertEquals(name, words(java.io.File(file).readText()), words(text))
+            org.junit.Assert.assertEquals("$name, as shown", words(text), words(fireLicenceText(text)))
+        }
         whole("Wildfire", "../LICENSE"); whole("GeckoView", "../MPL-2.0.txt"); whole("Fraunces", "../docs/FRAUNCES-OFL.txt")
         // as the kit shows them: no line that is only drawn, and a title keeps a line of its own
         for (l in list) org.junit.Assert.assertTrue(l.name, fireLicenceText(l.text).lines().none(::isRule))

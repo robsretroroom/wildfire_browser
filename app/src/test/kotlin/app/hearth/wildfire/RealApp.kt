@@ -33,13 +33,14 @@ abstract class RealApp {
     }
 
     /** The real app, used with a [controller] or by touch. */
-    protected fun inApp(controller: Boolean, test: (MainActivity) -> Unit) {
+    protected fun inApp(controller: Boolean, intent: android.content.Intent? = null, set: (Prefs) -> Unit = {}, test: (MainActivity) -> Unit) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
-        Prefs(app).also { it.animations = false; it.setupDone = true; it.tourDone = true; it.layoutMode = if (controller) 1 else 2 }
+        Prefs(app).also { it.animations = false; it.setupDone = true; it.tourDone = true; it.layoutMode = if (controller) 1 else 2 }.also(set)
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!controller)
         MainActivity.ownClock = false
         MainActivity.gamepad = true
-        val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        MainActivity.leaves = 0
+        val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         try { letRun(300); test(c.get()) } finally {
             c.pause().stop().destroy()
             MainActivity.ownClock = true; MainActivity.gamepad = null
@@ -76,8 +77,9 @@ abstract class RealApp {
     protected val steps = mutableListOf<String>()
     private fun inTime() { val s = (System.nanoTime() - began) / 1_000_000_000; check(s < 100) { "too slow: ${steps.size} steps in $s s, the last: ${steps.takeLast(5)}" } }
 
-    protected fun tap(a: MainActivity, n: SemanticsNode) {
-        val at = n.boundsInWindow.center
+    protected fun tap(a: MainActivity, n: SemanticsNode) = tap(a, n.boundsInWindow.center)
+
+    protected fun tap(a: MainActivity, at: androidx.compose.ui.geometry.Offset) {
         val now = android.os.SystemClock.uptimeMillis()
         for (what in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
             val e = android.view.MotionEvent.obtain(now, now, what, at.x, at.y, 0).also { it.source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
