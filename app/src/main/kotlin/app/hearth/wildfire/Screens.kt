@@ -26,6 +26,7 @@ import app.hearth.wildfire.firelight.FireCameraStrip
 import app.hearth.wildfire.firelight.FireFocusKind
 import app.hearth.wildfire.firelight.FireIcon
 import app.hearth.wildfire.firelight.FireIcons
+import app.hearth.wildfire.firelight.FireKeyMessage
 import app.hearth.wildfire.firelight.FireMessage
 import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.fireFocus
