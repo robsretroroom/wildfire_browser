@@ -284,7 +284,7 @@ internal fun PageTab(a: MainActivity, first: FocusRequester) {
     ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
     QRow(
         if (tab.translated) "Show the original" else "Translate page",
-        if (tab.translated) null else "On this device, nothing is sent anywhere",
+        if (tab.translated) null else "Nothing leaves this device",
         tab.pageLang?.let { langName(it) }, Icons.translate,
     ) { a.close(); a.browser.translate(tab, a::toast) }
     QRow("Desktop site", "Remembered for ${host(tab.url)}", if (tab.desktop) "On" else "Off", Icons.desktop, ember = tab.desktop) { a.browser.setDesktop(tab, !tab.desktop); a.close() }
@@ -400,7 +400,7 @@ fun ZoomRow(zoom: Float, controller: Boolean, onZoom: (Float) -> Unit) {
     val less = part(zoom > 1.01f, (zoom / 1.25f).coerceAtLeast(1f))
     val more = part(zoom < 4.99f, (zoom * 1.25f).coerceAtMost(5f))
     val grey = Modifier.graphicsLayer { alpha = 0.4f }
-    FireQuickRow("Zoom", fire, false, icon = Icons.zoom, sub = if (controller) "L2 and R2 on the page" else "Or pinch", trailing = {
+    FireQuickRow("Zoom", fire, false, icon = Icons.zoom, sub = if (controller) "Or L2 and R2" else "Or pinch", trailing = {
         FireStepper(
             "${(zoom * 100).roundToInt()}%", fire, minusModifier = if (zoom > 1.01f) less.modifier else grey.then(less.modifier),
             plusModifier = if (zoom < 4.99f) more.modifier else grey.then(more.modifier), minusFocused = less.focused, plusFocused = more.focused,

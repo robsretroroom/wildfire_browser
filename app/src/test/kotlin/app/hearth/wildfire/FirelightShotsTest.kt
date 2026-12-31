@@ -938,7 +938,7 @@ class FirelightShotsTest {
         QRow("Find in page", "Or hold X on the page", icon = Icons.find) {}
         QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) {}
         ZoomRow(1f, true) {}
-        QRow("Translate page", "On this device, nothing is sent anywhere", "Portuguese", Icons.translate) {}
+        QRow("Translate page", "Nothing leaves this device", "Portuguese", Icons.translate) {}
         QRow("Desktop site", "Remembered for en.wikipedia.org", "On", Icons.desktop, ember = true) {}
         QRow("Controller to the page", "For web games. Hold Select to get it back", "Off", Icons.pad, ember = false) {}
         QRow("Share", icon = FireIcons.share) {}
