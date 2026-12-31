@@ -430,6 +430,9 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, si
 
 // ---- clock and battery ----
 
+/** Only for the test pictures of the real app: a time that stays. */
+internal var fixedClock: Pair<String, Int?>? = null
+
 /** Hearth's StatusBar: the time, a battery outline that fills with the charge, and the percent. */
 @Composable
 fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
@@ -451,6 +454,7 @@ fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
 /** The time, formatted the phone's way, and the battery in percent (null without one), refreshed every 30 seconds. */
 @Composable
 fun rememberClock(): Pair<String, Int?> {
+    fixedClock?.let { return it }
     val ctx = LocalContext.current
     var time by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(-1) }

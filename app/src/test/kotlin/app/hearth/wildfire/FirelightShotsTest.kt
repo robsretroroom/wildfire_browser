@@ -1720,7 +1720,8 @@ class FirelightShotsTest {
      */
     private fun withCamera(cut: Int, upright: Boolean, test: (MainActivity) -> Unit) {
         Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE; it.animations = false }
-        started(MainActivity::class.java) { a ->
+        fixedClock = "16:48" to 82
+        try { started(MainActivity::class.java) { a ->
             val root = a.findViewById<android.view.ViewGroup>(android.R.id.content)
             val edge = if (upright) androidx.core.graphics.Insets.of(0, cut, 0, 0) else androidx.core.graphics.Insets.of(cut, 0, 0, 0)
             val type = androidx.core.view.WindowInsetsCompat.Type.displayCutout()
@@ -1737,12 +1738,12 @@ class FirelightShotsTest {
             a.splash = false; a.touring = false; a.dialog = null
             letRun(400)
             test(a)
-        }
+        } } finally { fixedClock = null }
     }
 
     /** What the camera's test opens, one after the other, each with something that stands in its header. */
     private val cameraScreens: List<Triple<String, String, (MainActivity) -> Unit>> = listOf(
-        Triple("start", "Search or type an address") { it.setup = false },
+        Triple("start", "Search or type an address") { it.setup = false; it.browser.tab!!.url = "" },
         Triple("page", "example.org") { it.browser.tab!!.url = "https://example.org/" },
         Triple("bookmarks", "Bookmarks") { it.dialog = Dlg.Bookmarks },
         Triple("settings", "Settings") { it.dialog = null; it.overlay = Overlay.SETTINGS },
@@ -2256,7 +2257,8 @@ class FirelightShotsTest {
             }
             // under the page: the frame, or a bar
             got.clear()
-            a.cursorVisible = true; a.cursorX = v.width / 2f; a.cursorY = v.height + 3f
+            // at the side, where no hint and no button stands: a hint's touch area is as high as the bar
+            a.cursorVisible = true; a.cursorX = 1f; a.cursorY = v.height + 3f
             a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, confirm)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, confirm))
             org.junit.Assert.assertEquals("hidden $hidden: beside the page", emptyList<Pair<Float, Float>>(), got.toList())
         }
