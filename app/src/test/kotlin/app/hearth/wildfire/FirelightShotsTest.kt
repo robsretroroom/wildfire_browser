@@ -1764,7 +1764,7 @@ class FirelightShotsTest {
                 org.junit.Assert.assertTrue("$name: no $words", found.isNotEmpty())
                 // the last one drawn lies on top
                 tops[name] = found.last().boundsInRoot
-                if (name == "page") tops["the page"] = Rect(a.pageLeft, a.pageTop, a.pageLeft, a.pageTop)
+                if (name == "page") tops["the page"] = IntArray(2).also { a.geckoView!!.getLocationInWindow(it) }.let { (x, y) -> Rect(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat()) }
             }
         }
         return tops
