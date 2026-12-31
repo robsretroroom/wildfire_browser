@@ -135,6 +135,12 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
     }
 }
 
+/** The hints of every window with buttons, whatever the words on them are: B does what the way out does. */
+internal val WINDOW_HINTS = listOf("A" to "Select", "B" to "Back")
+
+/** The hint of a window whose only button is Close. B closes it too. */
+internal val CLOSE_HINTS = listOf("A" to "Close")
+
 /**
  * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar) and below the camera's strip, the focus
  * inside. It comes from its data alone, so the pictures can draw it too. What stands
@@ -217,7 +223,7 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
     var works by remember { mutableStateOf(true) }
     val start = startOf(options)
     DialogFrame(
-        title, bar, trap, first, listOfNotNull(if (works) "A" to "Select" else null, "B" to "Cancel"), onHints, onClose, buttonsTop = 0.dp,
+        title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, buttonsTop = 0.dp,
         content = { ChoiceRows(options, start, first, several = false, onFocus = { works = options[it].enabled }, onPick = onPick) },
     ) {}
 }
@@ -365,7 +371,7 @@ fun SeveralView(
     val now = options.getOrNull(at)
     val press = if (now == null) "Select" else if (!now.enabled) null else if (now.chosen) "Unselect" else "Select"
     DialogFrame(
-        title, bar, trap, first, listOfNotNull(press?.let { "A" to it }, "Start" to "Done", "B" to "Cancel"), onHints, onClose, buttonsTop = 16.dp,
+        title, bar, trap, first, listOfNotNull(press?.let { "A" to it }, "Start" to "Done", "B" to "Back"), onHints, onClose, buttonsTop = 16.dp,
         content = { ChoiceRows(options, start, first, several = true, onFocus = { at = it }, onPick = onTurn) },
     ) {
         BasicText("${options.count { it.chosen }} selected", Modifier.weight(1f), style = fireText(FireType.BODY, fire.sub), maxLines = 1)
@@ -386,7 +392,7 @@ private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
 fun ConfirmView(title: String, message: String, yes: String, no: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onNo: () -> Unit, onYes: () -> Unit) {
     val first = remember(title) { FocusRequester() }
     DialogFrame(
-        title, bar, trap, first, listOf("A" to "Select", "B" to no), onHints, onNo, text = message.takeIf { it.isNotEmpty() && it.length <= SHORT },
+        title, bar, trap, first, WINDOW_HINTS, onHints, onNo, text = message.takeIf { it.isNotEmpty() && it.length <= SHORT },
         content = if (message.length > SHORT) ({ LongText(message) }) else null,
     ) {
         DialogButton(no, focusRequester = first) { onNo() }
@@ -406,7 +412,7 @@ fun TypeView(
     val first = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
     DialogFrame(
-        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
+        title, bar, trap, first, WINDOW_HINTS, onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
         content = {
             // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard; a line of it always shows
             if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 6.dp))
@@ -468,7 +474,7 @@ private fun PromptDialog(a: MainActivity, bar: Dp, d: Dlg.Prompt) = key(d.prompt
 fun MessageView(title: String, text: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     DialogFrame(
-        title, bar, trap, first, listOf("A" to "Select", "B" to "Close"), onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
+        title, bar, trap, first, WINDOW_HINTS, onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
         content = if (text.length > SHORT) ({ LongText(text) }) else null,
     ) { DialogButton("OK", main = true, focusRequester = first) { onClose() } }
 }
@@ -486,7 +492,7 @@ fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (Lis
     val item = rememberFocusItem({}, first, onFocus = { onBar = true }, enabled = false)
     DisposableEffect(onBar) { MainActivity.sideways = onBar; onDispose { MainActivity.sideways = false } }
     DialogFrame(
-        title, bar, trap, first, listOf(if (onBar) "\u25C0\u25B6" to "Change" else "A" to "Select", "B" to "Cancel"), onHints, onClose,
+        title, bar, trap, first, if (onBar) listOf("\u25C0\u25B6" to "Change", "B" to "Cancel") else WINDOW_HINTS, onHints, onClose,
         content = {
             Row(
                 Modifier.onPreviewKeyEvent { e ->
@@ -526,8 +532,7 @@ private fun SliderDialog(a: MainActivity, d: Dlg.Slider, bar: Dp) {
 fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onUpdate: () -> Unit) {
     val fire = LocalFire.current
     val first = remember { FocusRequester() }
-    val hints = listOf("A" to "Select", "B" to "Later")
-    SideEffect { onHints(hints) }
+    SideEffect { onHints(WINDOW_HINTS) }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }
         FireScrim(fire, Modifier.tap { onClose() })
@@ -568,11 +573,10 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
     val fire = LocalFire.current
     val anim = LocalAnim.current
     val first = remember { FocusRequester() }
-    val hints = listOf("A" to "Select", "B" to "Close")
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 80.dp.toPx() }
-    SideEffect { onHints(hints) }
+    SideEffect { onHints(CLOSE_HINTS) }
     DisposableEffect(step, anim) {
         onScroller { dir -> scope.launch { if (anim) scroll.animateScrollBy(dir * step) else scroll.scrollBy(dir * step) } }
         onDispose { onScroller(null) }
@@ -596,8 +600,7 @@ fun AboutView(version: String, bar: Dp, trap: Modifier, onHints: (List<Pair<Stri
     val fire = LocalFire.current
     val first = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    val hints = listOf("A" to "Select", "B" to "Close")
-    SideEffect { onHints(hints) }
+    SideEffect { onHints(CLOSE_HINTS) }
     ScrollBySteps(scroll, 80.dp, onScroller)
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }

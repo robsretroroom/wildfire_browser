@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1794,6 +1795,80 @@ class FirelightShotsTest {
             test(a)
         } } finally { fixedClock = null }
     }
+
+    /** What the windows show in the bar: "A Close" when Close is the only button, else "A Select" and "B Back". */
+    @Test @Config(qualifiers = G2) fun windowHints() {
+        var hints = emptyList<Pair<String, String>>()
+        val say: (List<Pair<String, String>>) -> Unit = { hints = it }
+        val bar = FireSpec.BAR
+        val both = listOf("A" to "Select", "B" to "Back")
+        val notes = fireUpdateNotes("- One")
+        val slider = @Composable { SliderView("Sound volume", 60, bar, Modifier, say, {}, {}) {} }
+        val list = @Composable { SeveralView("Lists", listOf(Choice("One", true), Choice("Two", false)), bar, Modifier, say, {}, {}) {} }
+        val windows = listOf<Triple<String, List<Pair<String, String>>, @Composable () -> Unit>>(
+            Triple("about", listOf("A" to "Close")) { AboutView("0.3.0", bar, Modifier, say, {}) {} },
+            Triple("what changed", listOf("A" to "Close")) { ChangesView("0.3.0", notes, bar, Modifier, say, {}) {} },
+            Triple("question", both) { ConfirmView("Clear?", "", "Clear", "Not now", bar, Modifier, say, {}) {} },
+            Triple("choice", both) { PickView("Theme", listOf(Choice("Dark", true)), bar, Modifier, say, {}) {} },
+            Triple("typing", both) { TypeView("New folder", "", "", "Create", bar, Modifier, say, {}) {} },
+            Triple("message", both) { MessageView("example.org", "Hello", bar, Modifier, say) {} },
+            Triple("new version", both) { UpdateView(FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"), notes, bar, Modifier, say, {}) {} },
+            // the next A or B is the answer here
+            Triple("learn the button", emptyList()) { LearnConfirmView(bar, Modifier, say) {} },
+            Triple("slider, on its bar", listOf("\u25C0\u25B6" to "Change", "B" to "Cancel"), slider),
+            Triple("slider, on a button", both, slider),
+            Triple("several, on a chosen one", listOf("A" to "Unselect", "Start" to "Done", "B" to "Back"), list),
+            Triple("several, on a button", listOf("A" to "Select", "Start" to "Done", "B" to "Back"), list),
+        )
+        var at by mutableIntStateOf(0)
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { androidx.compose.runtime.key(at) { windows[at].third() } }
+            }
+        }
+        windows.forEachIndexed { i, (name, words, _) ->
+            rule.runOnIdle { at = i }
+            rule.waitForIdle()
+            if (name == "slider, on a button") focusOn("Save")
+            if (name == "several, on a button") focusOn("Done")
+            rule.waitForIdle()
+            org.junit.Assert.assertEquals(name, words, hints)
+        }
+    }
+
+    /**
+     * The first step of the setup in the real app: the window that waits for the confirm button, the one that asks for its letter and the message
+     * after it. None has hints, and none lies on "Next".
+     */
+    private fun overTheSetup(picture: String?, upright: Boolean = false) = withCamera(0, upright) { a ->
+        a.prefs.setupStep = 0; a.setup = true; a.settingsVersion++
+        letRun(400)
+        fun box(words: String) = rule.onNode(hasText(words) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        fun draw(name: String) { if (picture != null) a.window.decorView.captureRoboImage("build/screens/real_setup_$name$picture.png") }
+        val next = box("Next")
+        val u = next.height / 56
+        // the card ends 22 below its last button, and 8 more below the last row of a list
+        a.dialog = Dlg.LearnConfirm
+        letRun(400)
+        org.junit.Assert.assertTrue("the button: ${box("Cancel")} $next", box("Cancel").bottom + 22 * u <= next.top)
+        draw("learn")
+        a.askLetter { a.toast("Confirm button set", ok = true) }
+        letRun(400)
+        org.junit.Assert.assertTrue("its letter: ${box("Y")} $next", box("Y").bottom + 30 * u <= next.top)
+        draw("letter")
+        (a.dialog as Dlg.Pick).let { a.dialog = null; it.onPick(0) }
+        letRun(400)
+        val said = rule.onNode(hasText("Confirm button set"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val end = said.center.y + FireMessageSpec.HEIGHT.value / 2 * u
+        org.junit.Assert.assertEquals("the message stands 12 above Next", next.top - 12 * u, end, 2f)
+        draw("learnt")
+    }
+    @Test @Config(qualifiers = G2) fun overTheSetupSideways() = overTheSetup("")
+    @Test @Config(qualifiers = SQUARE) fun overTheSetupOnFourToThree() = overTheSetup("_43")
+    @Test @Config(qualifiers = CAMERA_PHONE) fun overTheSetupUpright() = overTheSetup("_phone", upright = true)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun overTheSetupOnASquare() = overTheSetup(null)
+    @Test @Config(qualifiers = SIDEWAYS) fun overTheSetupOnAPhoneSideways() = overTheSetup(null)
 
     /** What the camera's test opens, one after the other, each with something that stands in its header. */
     private val cameraScreens: List<Triple<String, String, (MainActivity) -> Unit>> = listOf(

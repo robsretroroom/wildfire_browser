@@ -301,7 +301,9 @@ fun BrowserScreen(a: MainActivity) {
         if (a.prefs.diag) DiagLine(a)
 
         a.message?.let { m ->
-            FireMessage(m.text, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = FireSpec.BAR + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = m.ok)
+            // 12 above the bar; in the setup 12 above its buttons, which are 56 high and stand 16 above the edge
+            val under = if (a.setup) SETUP_BUTTONS else FireSpec.BAR
+            FireMessage(m.text, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = under + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = m.ok)
         }
         }
         }
@@ -309,6 +311,9 @@ fun BrowserScreen(a: MainActivity) {
     }
     }
 }
+
+/** How far the setup's large buttons reach up from the lower edge. */
+private val SETUP_BUTTONS = 72.dp
 
 /**
  * The screen box, the page and the header's address bar, to give MainActivity the screen's size and the page's place

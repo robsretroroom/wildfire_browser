@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-rc16
+
+The sixteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- The same hints in every window
+- Windows with only Close show "A Close"
+- Setup: a message no longer touches "Next"
+- Windows with other buttons show "A Select" and "B Back". The words on the buttons and what B does stay the same.
+
+The source of the Firelight kit (kit 41), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d5612c8
+
 ## 0.3.0-rc15
 
 The fifteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
