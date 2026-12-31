@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     companion object {
         /** Off only in the tests, which bring their own clock: Compose's real one would outlive a test and disturb the next ones. */
         internal var ownClock = true
+        /** Only for the tests: whether a gamepad is connected, in place of what Android says. */
+        internal var gamepad: Boolean? = null
         var instance: MainActivity? = null
         /** What X removes: the focused bookmark, visit, download, tab or notification. */
         var removeFocused: (() -> Unit)? = null
@@ -846,7 +848,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         pressing = false
     }
 
-    fun hasGamepad(): Boolean = InputDevice.getDeviceIds().any { id ->
+    fun hasGamepad(): Boolean = gamepad ?: InputDevice.getDeviceIds().any { id ->
         val d = InputDevice.getDevice(id) ?: return@any false
         !d.isVirtual && d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
     }

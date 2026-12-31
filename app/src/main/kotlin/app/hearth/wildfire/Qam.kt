@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -156,7 +157,7 @@ fun QuickPanel(
         }
         val place = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(FireQuickSpec.PANEL_WIDTH, maxWidth * 0.62f))
-        Box(place.fireQuickPlace(slide, compact)) {
+        Box(place.fireQuickPlace(slide, compact).testTag("quick menu")) {
             if (compact) Column(Modifier.fillMaxSize().fireWildfirePanel(fire, true).solid()) {
                 // the row of tabs counts as part of the edge: the menu can be pulled down by it
                 Row(
