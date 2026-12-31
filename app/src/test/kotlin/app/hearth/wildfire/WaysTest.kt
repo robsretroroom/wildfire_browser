@@ -171,9 +171,10 @@ class WaysTest : RealApp() {
         }
     }
 
-    private fun drawsMessage(name: String, setup: Boolean) = inApp(true, set = { it.setupDone = !setup; it.setupStep = 0; it.accent = accentNames.indexOf("Orange") }) { a ->
+    private fun drawsMessage(name: String, setup: Boolean) {
+        // before the app starts, or it would draw the real time
         fixedClock = "16:48" to 82
-        try {
+        try { inApp(true, set = { it.setupDone = !setup; it.setupStep = 0; it.accent = accentNames.indexOf("Orange") }) { a ->
             if (!setup) a.browser.tab!!.url = ""
             letRun(300)
             a.key(B); letRun(100)
@@ -183,7 +184,7 @@ class WaysTest : RealApp() {
             if (setup) assertTrue("$at", at.bottom <= item(a, "Next").boundsInWindow.top)
             draw(a, "real_closing_$name")
             if (!setup) { letRun(3200); a.key(BACK); letRun(100); draw(a, "real_closing_${name}_android") }
-        } finally { fixedClock = null }
+        } } finally { fixedClock = null }
     }
     @Test @Config(qualifiers = WIDE) fun messageSideways() = drawsMessage("start", false)
     @Test @Config(qualifiers = FOUR_TO_THREE) fun messageOnFourToThree() = drawsMessage("start_43", false)
@@ -278,6 +279,8 @@ class WaysTest : RealApp() {
         val tabs = a.browser.tabs.size
         menu(a)
         tap(a, item(a, "Wildfire")); assertEquals(QamTab.WILDFIRE, a.qamTab)
+        // the list is moved until the row is in view, as a finger would
+        generateSequence(item(a, "Text size")) { it.parent }.first { SemanticsActions.ScrollBy in it.config }.config[SemanticsActions.ScrollBy].action?.invoke(0f, 2000f); letRun(700)
         tap(a, item(a, "Text size")); letRun(300)
         assertTrue(a.dialog is Dlg.Pick)
         val size = a.prefs.textSize
@@ -383,7 +386,8 @@ class WaysTest : RealApp() {
             key?.let { a.tourRects[it] }?.let { r ->
                 assertTrue("$card lies over $key: $r, from ${title.top} to ${go.bottom}", r.bottom <= title.top || r.top >= go.bottom)
             }
-            a.key(A); letRun(200)
+            if (controller) a.key(A) else tap(a, item(a, if (last) "Start browsing" else "Next"))
+            letRun(200)
         }
         assertFalse(a.touring)
     }
