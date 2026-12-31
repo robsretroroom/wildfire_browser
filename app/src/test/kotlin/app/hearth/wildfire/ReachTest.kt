@@ -45,13 +45,16 @@ class ReachTest : RealApp() {
         fun here(): SemanticsNode = focused(a).let { assertTrue("$where: the focus is lost after ${found.values.lastOrNull()}", it != null); it!! }.also { found[it.id] = words(it) }
         fun step(way: Int): Boolean { val was = here().id; a.key(way); return here().id != was }
         fun done() = found.values.flatten().containsAll(want)
+        fun onARoundButton() = QamTab.entries.any { words(here()) == listOf(it.label) }
         // on a round button: from there into the list, to the left where they stand beside it, else down
-        fun intoTheList() { if (QamTab.entries.any { words(here()) == listOf(it.label) }) step(if (a.compact) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_LEFT) }
-        intoTheList()
+        if (onARoundButton()) step(if (a.compact) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_LEFT)
         var turns = 0
-        while (!done() && step(KeyEvent.KEYCODE_DPAD_UP) && turns++ < 40) { }
-        // up from the first row leads to the round buttons, which stand a little higher
-        if (!done()) intoTheList()
+        var top = here().id
+        while (!done() && step(KeyEvent.KEYCODE_DPAD_UP) && turns++ < 40) {
+            // up from the first row leads to the round buttons, which stand a little higher: back to that row, which the D-pad led to just before
+            if (onARoundButton()) { putFocus(items(a).first { it.id == top }); break }
+            top = here().id
+        }
         turns = 0
         do {
             val row = here()
