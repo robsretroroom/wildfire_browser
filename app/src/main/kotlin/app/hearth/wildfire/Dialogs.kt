@@ -136,7 +136,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
 }
 
 /**
- * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar), the focus
+ * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar) and below the camera's strip, the focus
  * inside. It comes from its data alone, so the pictures can draw it too. What stands
  * above the buttons gives way to them, so a long text or a list in [content] takes `weight(1f, fill = false)` and scrolls. The focus starts on [first].
  */
@@ -153,7 +153,7 @@ fun DialogFrame(
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).then(if (tight) CloserWhenLow else Modifier).solid(),
+            title, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).then(if (tight) CloserWhenLow else Modifier).solid(),
             text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons,
         )
     }
@@ -534,7 +534,7 @@ fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifi
         val later = rememberFocusItem(onClose)
         val go = rememberFocusItem(onUpdate, first)
         FireUpdateDialog(
-            update, notes, fire, Modifier.align(Alignment.Center).solid(), laterFocused = later.focused, updateFocused = go.focused,
+            update, notes, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), laterFocused = later.focused, updateFocused = go.focused,
             laterModifier = later.modifier, updateModifier = go.modifier, animate = LocalAnim.current,
         )
     }
@@ -582,7 +582,7 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
         FireScrim(fire, Modifier.tap { onClose() })
         val close = rememberFocusItem(onClose, first)
         FireChangesDialog(
-            "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).solid(), name = BuildConfig.UPDATE_NAME,
+            "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), name = BuildConfig.UPDATE_NAME,
             closeFocused = close.focused, closeModifier = close.modifier, animate = anim, scroll = scroll,
         )
     }
@@ -603,7 +603,7 @@ fun AboutView(version: String, bar: Dp, trap: Modifier, onHints: (List<Pair<Stri
         LaunchedEffect(Unit) { first.tryFocus() }
         FireScrim(fire, Modifier.tap { onClose() })
         FireAboutDialog(
-            FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).solid(),
+            FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(),
             basedOn = listOf("Based on GeckoView, Firefox\u2019s engine, by Mozilla. With uBlock Origin by Raymond Hill and contributors."), scroll = scroll,
         ) { DialogButton("Close", main = true, focusRequester = first) { onClose() } }
     }

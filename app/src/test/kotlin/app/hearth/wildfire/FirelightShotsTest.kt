@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -67,6 +68,12 @@ private const val G2 = "w830dp-h467dp-land-xhdpi"
 
 /** A 4:3 handheld in the app's own units: as high as the G2, so narrow enough for the compact layout, but with a controller. */
 private const val SQUARE = "w622dp-h467dp-land-xhdpi"
+
+/** A square handheld and a phone held sideways, in the app's own units. */
+private const val ONE_TO_ONE = "w467dp-h467dp-xhdpi"
+/** A phone as Android names it, for the real app, which makes its own units. */
+private const val CAMERA_PHONE = "w411dp-h891dp-port-xhdpi"
+private const val SIDEWAYS = "w1010dp-h466dp-land-hdpi"
 private val G2_ROOM = 240.dp
 
 /** The accent of the real pictures: the same one Hearth's are drawn with, so the two apps can be compared. */
@@ -521,7 +528,7 @@ class FirelightShotsTest {
     @Test fun realTabsFocusStart() = realScreen("real_tabs_focus_start", focus = { focusOn("Start page") }) { Tabs() }
     @Test fun realTabsFocusPrivate() = realScreen("real_tabs_focus_private", focus = { focusOn("Private tab") }) { Tabs(privateStart = true) }
 
-    /** A window with a list over the dimmed page; it ends above the hint bar, which shows the window's hints. On a phone there is no hint bar. */
+    /** A window with a list over the dimmed page; it ends above the hint bar, which shows the window's hints, on 4:3 too. On a phone used by touch there is no hint bar. */
     @Composable
     private fun Window(view: @Composable (androidx.compose.ui.unit.Dp, (List<Pair<String, String>>) -> Unit) -> Unit) {
         var hints by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
@@ -531,7 +538,7 @@ class FirelightShotsTest {
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
                 Bottom(hints, downloads = false)
             }
-            view(if (LocalCompact.current) 0.dp else FireSpec.BAR) { hints = it }
+            view(if (LocalCompact.current && !LocalController.current) 0.dp else FireSpec.BAR) { hints = it }
         }
     }
 
@@ -797,7 +804,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun menuBeginsOnReload() = menuBegins(true)
     @Test @Config(qualifiers = G2) fun menuBeginsOnSettings() = menuBegins(false)
 
-    /** On a 4:3 screen the first press on a controller brings the hints: the button with the focus keeps it, and stays where it is. */
+    /** On a 4:3 screen the first press on a controller brings the key in "Back" and nothing else, no hints either: the button with the focus keeps it, and stays where it is. */
     @Test @Config(qualifiers = SQUARE) fun setupButtonsStay() {
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); setup = true }
         var pad by mutableStateOf(false)
@@ -817,19 +824,22 @@ class FirelightShotsTest {
             rule.onNode(hasText(word) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
             rule.waitForIdle()
             org.junit.Assert.assertTrue("$step: focus", focused())
-            org.junit.Assert.assertEquals("$step: no hints yet", 0, hints())
             val place = next().boundsInRoot
-            org.junit.Assert.assertTrue("$step: in the last line, $place", place.bottom > rule.onRoot().fetchSemanticsNode().size.height - 56 * rule.density.density)
+            val all = rule.onRoot().fetchSemanticsNode().size
+            val u = rule.density.density
+            org.junit.Assert.assertEquals("$step: 16 above the edge", all.height - 16 * u, place.bottom, 1.5f)
+            org.junit.Assert.assertEquals("$step: 56 high", 56 * u, place.height, 1.5f)
+            org.junit.Assert.assertEquals("$step: at the right, also alone", all.width - 24 * u, place.right, 1.5f)
             rule.runOnIdle { pad = true }
             rule.waitForIdle()
-            org.junit.Assert.assertEquals("$step: the hints", 1, hints())
+            org.junit.Assert.assertEquals("$step: no hints", 0, hints())
             org.junit.Assert.assertEquals("$step: it moved", place, next().boundsInRoot)
             org.junit.Assert.assertTrue("$step: it lost the focus", focused())
         }
     }
 
     /**
-     * The setup on a phone held upright, [wide] units: in every step the buttons stand in the last line, no word is cut, the line stands clear
+     * The setup on a phone held upright, [wide] units: in every step the buttons stand in one large row, 16 above the edge, no word is cut, the row stands clear
      * of Android's own bar and above an open keyboard, and neither that nor a controller's first press takes the focus or moves them.
      */
     private fun setupUpright(wide: Int) {
@@ -874,7 +884,7 @@ class FirelightShotsTest {
                     val at = n.positionInRoot
                     val b = n.boundsInRoot
                     org.junit.Assert.assertTrue("$step, $where: $w is cut, $b of ${n.size}", kotlin.math.abs(b.width - n.size.width) <= 1f && kotlin.math.abs(b.height - n.size.height) <= 1f && at.x >= 0f && at.x + n.size.width <= screen.width)
-                    org.junit.Assert.assertTrue("$step, $where: $w stands at $b, not over $end", b.bottom <= end && b.top >= end - 56 * u)
+                    org.junit.Assert.assertTrue("$step, $where: $w stands at $b, not over $end", b.bottom <= end - 15 * u && b.top >= end - 73 * u)
                     val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
                     rule.onNode(hasText(w) and androidx.compose.ui.test.hasAnyAncestor(hasClickAction()), useUnmergedTree = true).fetchSemanticsNode()
                         .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
@@ -1678,8 +1688,22 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetupLook() = realScreen("real_setup_look") { AppSetup(3) }
     @Test @Config(qualifiers = PHONE) fun realSetupLookPhone() = realScreen("real_setup_look_phone", phone = true) { AppSetup(3) }
     @Test @Config(qualifiers = SQUARE) fun realSetupLookSquare() = realScreen("real_setup_look_43", square = true) { AppSetup(3) }
-    /** The same without a controller: no hints, and the buttons where they are with them. */
+    /** The same without a controller: only the key in "Back" is gone. */
     @Test @Config(qualifiers = SQUARE) fun realSetupLookSquareTouch() = realScreen("real_setup_look_43_touch", square = true) { androidx.compose.runtime.CompositionLocalProvider(LocalController provides false) { AppSetup(3) } }
+    /** Every step in 16:9 used by touch, and a step with cards on a phone sideways and upright, on 4:3 and on a square screen, by touch and with a controller. */
+    @Composable
+    private fun Used(controller: Boolean, content: @Composable () -> Unit) = androidx.compose.runtime.CompositionLocalProvider(LocalController provides controller, LocalTouched provides !controller) { content() }
+    @Test @Config(qualifiers = G2) fun realSetupWelcomeTouch() = realScreen("real_setup_welcome_touch") { Used(false) { AppSetup(0) } }
+    @Test @Config(qualifiers = G2) fun realSetupSearchTouch() = realScreen("real_setup_search_touch") { Used(false) { AppSetup(1) } }
+    @Test @Config(qualifiers = G2) fun realSetupExtrasTouch() = realScreen("real_setup_extras_touch") { Used(false) { AppSetup(2) } }
+    @Test @Config(qualifiers = G2) fun realSetupLookTouch() = realScreen("real_setup_look_touch") { Used(false) { AppSetup(3) } }
+    @Test @Config(qualifiers = G2) fun realSetupDoneTouch() = realScreen("real_setup_done_touch") { Used(false) { AppSetup(4) } }
+    @Test @Config(qualifiers = SQUARE) fun realSetupSquareTouch() = realScreen("real_setup_43_touch", square = true) { Used(false) { AppSetup(2) } }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupOneToOne() = realScreen("real_setup_11", square = true) { AppSetup(2) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupOneToOneTouch() = realScreen("real_setup_11_touch", square = true) { Used(false) { AppSetup(2) } }
+    @Test @Config(qualifiers = SIDEWAYS) fun realSetupSideways() = realScreen("real_setup_sideways") { AppSetup(2) }
+    @Test @Config(qualifiers = SIDEWAYS) fun realSetupSidewaysTouch() = realScreen("real_setup_sideways_touch") { Used(false) { AppSetup(2) } }
+    @Test @Config(qualifiers = PHONE) fun realSetupExtrasPhonePad() = realScreen("real_setup_extras_phone_pad", phone = true) { Used(true) { AppSetup(2) } }
     /** With Hearth on the device: its two switches, and the confirm button only while Hearth does not set it. */
     @Test @Config(qualifiers = G2) fun realSetupHearth() = lookOfHearth { realScreen("real_setup_hearth") { AppSetup(0) } }
     @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom"; it.hearthLetter = "A" } } }
@@ -1689,6 +1713,118 @@ class FirelightShotsTest {
     @Test fun realSetupLight() = realScreen("real_setup_light", ThemeMode.LIGHT) { AppSetup(2) { it.themeIndex = 0 } }
     @Test @Config(qualifiers = PHONE) fun realSetupPhone() = realScreen("real_setup_phone", phone = true) { AppSetup(0) }
     @Test @Config(qualifiers = PHONE) fun realSetupExtrasPhone() = realScreen("real_setup_extras_phone", phone = true) { AppSetup(2) }
+
+    /**
+     * The real app with a camera cutout as Android reports it, [cut] pixels of its edge: at the top held upright, at the left sideways. The black dot
+     * stands for the camera.
+     */
+    private fun withCamera(cut: Int, upright: Boolean, test: (MainActivity) -> Unit) {
+        Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.accent = ORANGE; it.animations = false }
+        started(MainActivity::class.java) { a ->
+            val root = a.findViewById<android.view.ViewGroup>(android.R.id.content)
+            val edge = if (upright) androidx.core.graphics.Insets.of(0, cut, 0, 0) else androidx.core.graphics.Insets.of(cut, 0, 0, 0)
+            val type = androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, i -> androidx.core.view.WindowInsetsCompat.Builder(i).setInsets(type, edge).build() }
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, androidx.core.view.WindowInsetsCompat.Builder().build())
+            if (cut > 0) root.addView(
+                object : android.view.View(a) {
+                    override fun onDraw(c: android.graphics.Canvas) {
+                        val at = cut * 0.55f
+                        c.drawCircle(if (upright) width / 2f else at, if (upright) at else height / 2f, cut * 0.3f, android.graphics.Paint().apply { color = android.graphics.Color.BLACK; isAntiAlias = true })
+                    }
+                },
+            )
+            a.splash = false; a.touring = false; a.dialog = null
+            letRun(400)
+            test(a)
+        }
+    }
+
+    /** What the camera's test opens, one after the other, each with something that stands in its header. */
+    private val cameraScreens: List<Triple<String, String, (MainActivity) -> Unit>> = listOf(
+        Triple("start", "Search or type an address") { it.setup = false },
+        Triple("page", "example.org") { it.browser.tab!!.url = "https://example.org/" },
+        Triple("bookmarks", "Bookmarks") { it.dialog = Dlg.Bookmarks },
+        Triple("settings", "Settings") { it.dialog = null; it.overlay = Overlay.SETTINGS },
+        Triple("licences", "Licences") { it.dialog = Dlg.Licences() },
+        Triple("tabs", "Tabs") { it.dialog = null; it.overlay = Overlay.TABS },
+        Triple("setup", "STEP 3 OF 5") { it.overlay = Overlay.NONE; it.prefs.setupStep = 2; it.setup = true; it.settingsVersion++ },
+    )
+
+    /** Where the header's words of every screen stand, and how high the web page starts, with a camera of [cut] pixels. [draw]: the pictures too. */
+    private fun cameraTops(cut: Int, upright: Boolean, draw: Boolean = false): Map<String, Rect> {
+        val tops = linkedMapOf<String, Rect>()
+        withCamera(cut, upright) { a ->
+            for ((name, words, open) in cameraScreens) {
+                open(a)
+                letRun(500)
+                if (draw) a.window.decorView.captureRoboImage("build/screens/real_camera_$name.png")
+                val found = rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                org.junit.Assert.assertTrue("$name: no $words", found.isNotEmpty())
+                // the last one drawn lies on top
+                tops[name] = found.last().boundsInRoot
+                if (name == "page") tops["the page"] = Rect(a.pageLeft, a.pageTop, a.pageLeft, a.pageTop)
+            }
+        }
+        return tops
+    }
+
+    /** Held upright the camera's room is left once: with a camera everything stands lower by what the strip grows, and by no more. */
+    @Test @Config(qualifiers = CAMERA_PHONE) fun cameraUpright() {
+        val without = cameraTops(0, true)
+        val cut = 80
+        val with = cameraTops(cut, true, draw = true)
+        // the strip is 24 units high without a camera: a phone 411 dp wide has 466 units
+        val strip = 24 * 411 * 2 / 466f
+        for ((name, at) in without) {
+            val moved = with.getValue(name).top - at.top
+            when (name) {
+                // the words of the setup stand above its buttons, at the bottom
+                "setup" -> org.junit.Assert.assertEquals(name, 0f, moved, 2f)
+                // in the middle of what the strip leaves
+                "bookmarks" -> org.junit.Assert.assertEquals(name, (cut - strip) / 2, moved, 2f)
+                else -> org.junit.Assert.assertEquals(name, cut - strip, moved, 2f)
+            }
+            org.junit.Assert.assertTrue("$name lies under the camera", with.getValue(name).top >= cut)
+        }
+    }
+
+    /** Sideways everything moves beside the camera, as before, and a video in full screen takes the whole screen in both. */
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun cameraSideways() {
+        val without = cameraTops(0, false)
+        val with = cameraTops(80, false)
+        for ((name, at) in without) org.junit.Assert.assertEquals("$name: not lower", at.top, with.getValue(name).top, 2f)
+        org.junit.Assert.assertEquals("beside it", 80f, with.getValue("the page").left - without.getValue("the page").left, 2f)
+        cameraFull(false)
+    }
+    @Test @Config(qualifiers = CAMERA_PHONE) fun cameraFullUpright() = cameraFull(true)
+    private fun cameraFull(upright: Boolean) = withCamera(80, upright) { a ->
+        a.setup = false
+        a.browser.tab!!.url = "https://example.org/"; a.browser.tab!!.fullscreen = true
+        letRun(400)
+        val v = a.geckoView!!
+        org.junit.Assert.assertEquals(listOf(0f, 0f), listOf(a.pageLeft, a.pageTop))
+        org.junit.Assert.assertEquals(a.window.decorView.width to a.window.decorView.height, v.width to v.height)
+    }
+
+    /** A tap in the bar above a hint is the hint's too, in the bar of a page and in the other one. */
+    @Test @Config(qualifiers = G2) fun hintsReachTheBarsEdge() {
+        val got = mutableListOf<String>()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPress provides { got += it }) {
+                ProvideFire { Column { BrowseBar(listOf("A" to "Open", "B" to "Back")); HintBar(listOf("X" to "Address", "Y" to "Bookmarks")) } }
+            }
+        }
+        val u = rule.density.density
+        fun tap(words: String, above: Boolean) {
+            val b = rule.onAllNodes(hasText(words), useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+            val at = androidx.compose.ui.geometry.Offset(b.center.x, b.center.y + (if (above) -25 else 25) * u)
+            rule.onRoot().performTouchInput { down(at); up() }
+            rule.waitForIdle()
+        }
+        for (w in listOf("Open", "Back", "Address", "Bookmarks")) { tap(w, true); tap(w, false) }
+        org.junit.Assert.assertEquals(listOf("A", "A", "B", "B", "X", "X", "Y", "Y"), got)
+    }
 
     /** Every step starts on its first item, the last on its button; B goes back; the button says "Skip" where tasks are left. */
     @Test @Config(qualifiers = G2) fun setupSteps() {

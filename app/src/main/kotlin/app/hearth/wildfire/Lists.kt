@@ -147,7 +147,7 @@ fun ListWindow(
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
+            title, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
             content = {
                 if (top != null) {
                     val across = rememberScrollState()

@@ -64,6 +64,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -171,11 +173,13 @@ fun BrowserScreen(a: MainActivity) {
     // one for each tab, whether its bars show or not
     val work = pageWork(tab)
     val saving = downloadsWork()
+    val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+    val above = WindowInsets.displayCutout.union(WindowInsets.statusBars)
     FireBackdrop(fire) {
     Box(
         Modifier.fillMaxSize().then(if (framed) Modifier.background(fire.bg) else Modifier)
-            // keep clear of the camera: upright the bars start below it, sideways they start beside it
-            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout)),
+            // keep clear of the camera: sideways everything starts beside it; upright the strip with the time and battery holds its room
+            .then(if (full) Modifier else Modifier.windowInsetsPadding(if (upright) WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.displayCutout)),
     ) {
     // measured without the keyboard: nothing changes its size, or between a phone's and a handheld's layout, when it opens
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -190,6 +194,7 @@ fun BrowserScreen(a: MainActivity) {
         val compact = widthPx / pxPerUnit < ScaleSpec.COMPACT_BELOW
         a.compact = compact
         CompositionLocalProvider(
+            LocalStrip provides if (upright && compact && !full) with(Density(pxPerUnit, 1f)) { maxOf(24.dp, above.getTop(this).toDp()) } else 0.dp,
             LocalDensity provides Density(pxPerUnit, 1f),
             LocalCompact provides compact,
             LocalController provides a.controller,
@@ -199,7 +204,8 @@ fun BrowserScreen(a: MainActivity) {
             LocalHaptics provides a.prefs.haptics,
         ) {
         // the keyboard only takes room away: everything ends above it
-        Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
+        // a wide screen held upright, as a tablet's, has no strip: there everything starts below the camera
+        Box(Modifier.fillMaxSize().then(if (!full && upright && !compact) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)) else Modifier).then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
         val touchPhone = !fireShowsHints((widthPx / pxPerUnit).dp, a.controller)
         val hidden = a.barsGone && !full && !addressing && tab != null && !tab.isStart
         // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
@@ -283,10 +289,10 @@ fun BrowserScreen(a: MainActivity) {
         if (a.menuUp) QuickMenu(a)
         if (a.setup) SetupScreen(a)
         spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
-        // the hint bar under a dialog: the page's, or the one of the setup or of Settings; the tab view's stands elsewhere
+        // the hint bar under a dialog: the page's, or the one of Settings; the tab view's stands elsewhere, and the setup has none
         val barUnder = when {
-            a.setup || a.overlay == Overlay.SETTINGS -> !touchPhone
-            a.overlay == Overlay.TABS -> false
+            a.setup || a.overlay == Overlay.TABS -> false
+            a.overlay == Overlay.SETTINGS -> !touchPhone
             else -> hintBar
         }
         DialogHost(a, if (barUnder) FireSpec.BAR else 0.dp)
@@ -791,7 +797,7 @@ fun TabsFrame(
         Column(
             // on a phone the page always shows below it, however many tabs there are: a tap there closes it
             Modifier.padding(bottom = if (compact && !LocalController.current) 64.dp else 0.dp).fillMaxWidth().fireSolid(fire, shape).solid()
-                .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp, top = if (compact) 40.dp else 20.dp),
+                .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp, top = if (compact) maxOf(24.dp, LocalStrip.current) + 16.dp else 20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

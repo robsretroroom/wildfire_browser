@@ -119,6 +119,8 @@ fun TourView(
         val height = with(d) { maxHeight.toPx() }
         val edge = with(d) { FireSpec.EDGE.toPx() }
         val gap = with(d) { 18.dp.toPx() }
+        // never under the camera
+        val least = edge + with(d) { LocalStrip.current.toPx() }
         // a hint has no edge of its own: its glow gets some room after the word
         val key = hint?.let { Rect(it.left, it.top, it.right + with(d) { 7.dp.toPx() }, it.bottom) }
         val items = listOfNotNull(target, key)
@@ -133,9 +135,9 @@ fun TourView(
             val p = m.measure(c)
             val y = when {
                 anchor.bottom + gap + p.height + edge <= height -> anchor.bottom + gap
-                anchor.top - gap - p.height >= edge -> anchor.top - gap - p.height
+                anchor.top - gap - p.height >= least -> anchor.top - gap - p.height
                 else -> minOf(anchor.bottom, height) - 2 * edge - p.height
-            }.coerceIn(edge, maxOf(edge, height - p.height - edge))
+            }.coerceIn(least, maxOf(least, height - p.height - edge))
             val x = (anchor.center.x - p.width / 2f).coerceIn(edge, maxOf(edge, width - p.width - edge))
             layout(p.width, p.height) { p.place(x.toInt(), y.toInt()) }
         }

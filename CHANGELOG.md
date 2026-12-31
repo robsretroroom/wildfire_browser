@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-rc14
+
+The fourteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- On phones the top is no longer too far down
+- Setup: large buttons in one row
+- Hints are easier to tap
+- Held upright, the room for the camera was left twice. Now only the strip with the time and battery leaves it, on every screen. Both stand a little further in from the sides.
+- Setup: "Back" and "Next" are large and stand in the same place in every step. There are no hints any more; with a controller, "Back" shows the button that goes back. Held upright, the logo stands at the top of every step and the choices near the thumb.
+- Hints: a tap above or below a hint in the bar counts too.
+
+The source of the Firelight kit (kit 41), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d5612c8
+
 ## 0.3.0-rc13
 
 The thirteenth test version of 0.3.0 "Firelight", with kit 40. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

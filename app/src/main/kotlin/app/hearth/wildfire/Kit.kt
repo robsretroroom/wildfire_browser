@@ -98,6 +98,8 @@ import java.util.Date
 val LocalLook = staticCompositionLocalOf { Look(palette(ThemeMode.DARK, 0), false) }
 /** Narrow screen (a phone held upright): the touch layout, as in Hearth. See ScaleSpec. */
 val LocalCompact = staticCompositionLocalOf { false }
+/** How high the strip with the time and battery is on a narrow screen held upright, with the camera's room; 0 elsewhere. What doesn't stand in a column below the strip keeps clear of it by this. */
+val LocalStrip = staticCompositionLocalOf { 0.dp }
 /** A controller is in use ([MainActivity.controller]): a narrow screen shows the button hints. */
 val LocalController = staticCompositionLocalOf { true }
 /** The last input was a finger ([MainActivity.touched]): for words that name what to press. */
@@ -406,12 +408,12 @@ fun HintOf(hint: FireHint) {
 /** The hints of a bar, Firelight's: measured and dropped by priority, each one a touch target, key and word, and a tour target. */
 @Composable
 fun FireHintsOf(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
-    FireHintRow(fireHints(hints), modifier) { HintOf(it) }
+    FireHintRow(fireHints(hints), modifier, reach = FireSpec.BAR) { HintOf(it) }
 }
 
 /**
  * Hearth's hint bar: 56 units high, right-aligned, grey keys and grey words. "A" stands for the confirm button, "B" for back,
- * whichever they are. Every hint is a touch target. A narrow screen without a controller shows no hints, as in Hearth.
+ * whichever they are. Every hint is a touch target, as high as the bar. A narrow screen without a controller shows no hints, as in Hearth.
  */
 @Composable
 fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, side: Dp = -1.dp, always: Boolean = false) {

@@ -135,6 +135,10 @@ private fun hearthButtons(s: Prefs) = s.hearthLayout && HearthTheme.status == He
 @Composable
 private fun canLearn() = LocalController.current || !LocalCompact.current
 
+/** A phone held upright; not a 4:3 or square screen, which is narrow too. */
+@Composable
+private fun heldUpright() = LocalCompact.current && LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+
 const val EMBER_PAGE = "https://github.com/robsretroroom/ember_keyboard/releases"
 
 /** Ember, the controller keyboard, or another keyboard of the family, is installed. */
@@ -159,7 +163,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choices(list: ScrollS
 
 /**
  * The first-time setup in the kit's frame, as in Hearth: on a wide screen a glass panel at the left with the logo, whose fire grows with
- * each step, and the steps as embers; the step itself on the right. Everything here can be changed later in Settings.
+ * each step, and the steps as embers; the step itself on the right. Held upright both stand at the top. Below stands one large row of buttons, and no hints. Everything here can be changed later in Settings.
  * [phoneStatus] is the clock and battery of a phone: the pictures pass fixed ones.
  */
 @Composable
@@ -167,9 +171,9 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val fire = LocalFire.current
     val compact = LocalCompact.current
-    val touch = compact && !LocalController.current
+    val upright = heldUpright()
     // 4:3: narrow and not high either. Look goes without its line there, so all accent colours are in view
-    val low = compact && LocalConfiguration.current.let { it.screenWidthDp >= it.screenHeightDp }
+    val low = compact && !upright
     val steps = SetupStep.entries.filter { it != SetupStep.LOOK || !hearthLook(a.prefs) }
     val step = steps.first { it.ordinal >= a.prefs.setupStep || it == SetupStep.DONE }
     val i = steps.indexOf(step)
@@ -181,17 +185,16 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     // a phone without Hearth has nothing to set on the first step
     val bare = step == SetupStep.WELCOME && !HearthTheme.installed && !canLearn()
     val trap = rememberTrap(hold = true) { a.dialog == null && a.setup }
-    val hints = if (touch) emptyList() else fireHints(
-        a.dialogHints ?: ((if (rows.works) listOf("A" to "Select") else emptyList()) + (if (i > 0) listOf("B" to "Back") else emptyList())),
-    )
+    // while a controller is in use, "Back" shows the key that goes back
+    val key = if (LocalController.current) LocalLook.current.backLetter else null
     FireBackdrop(fire, Modifier.then(trap).solid()) {
-        // Android's own bar at the bottom is hidden in Wildfire; where Android shows it all the same, as in a split screen, the last line stands above it
+        // Android's own bar at the bottom is hidden in Wildfire; where Android shows it all the same, as in a split screen, the buttons stand above it
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
             if (compact) phoneStatus()
             CompositionLocalProvider(LocalSettingRows provides rows) {
                 Box(Modifier.weight(1f)) {
                     FireSetupFrame(
-                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), text = text(step).takeUnless { low && step == SetupStep.LOOK }, compact = compact, animate = LocalAnim.current, hints = hints, bar = !touch,
+                        FireApp.Wildfire, fire, steps.map { it.label }, i, title(step), compact = compact, upright = upright, text = text(step).takeUnless { low && step == SetupStep.LOOK }, animate = LocalAnim.current,
                         content = {
                             key(step) {
                                 Choices(rows.list) {
@@ -208,8 +211,8 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
                         buttons = {
                             // from the second step on, as B does
                             if (i > 0) {
-                                val back = rememberFocusItem({ a.setupBack?.invoke() }, onFocus = { rows.works = true })
-                                FireButton("Back", fire, back.focused, back.modifier, animate = LocalAnim.current)
+                                val back = rememberFocusItem({ a.setupBack?.invoke() })
+                                FireWideButton("Back", fire, back.focused, back.modifier, key = key, animate = LocalAnim.current)
                             }
                             // one button that stays and only changes its words; a step that can be left out says "Skip" until its tasks are done
                             val word = when (step) {
@@ -222,12 +225,9 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
                                     if (step == SetupStep.SEARCH) a.askNotificationsOnce()
                                     if (step == SetupStep.DONE) a.finishSetup() else go(steps[i + 1])
                                 },
-                                if (step == SetupStep.DONE || bare) rows.first else null, onFocus = { rows.works = true },
+                                if (step == SetupStep.DONE || bare) rows.first else null,
                             )
-                            FireButton(
-                                word, fire, next.focused, next.modifier, style = if (word == "Skip") FireButtonStyle.Glass else FireButtonStyle.Primary,
-                                animate = LocalAnim.current,
-                            )
+                            FireWideButton(word, fire, next.focused, next.modifier, main = word != "Skip", animate = LocalAnim.current)
                         },
                     )
                 }
@@ -324,7 +324,7 @@ private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
         themeNames.forEachIndexed { i, name ->
             FocusBox(
                 { onChoose(i) }, Modifier.height(40.dp), RoundedCornerShape(50), Color.Transparent, if (i == chosen) rows.first else null,
-                onFocus = { rows.works = true }, contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center,
                 restLook = if (i == chosen) Modifier.background(fire.text.copy(alpha = 0.14f), RoundedCornerShape(50)) else Modifier,
             ) {
                 T(name, Modifier.padding(horizontal = 16.dp), FireType.BODY, LocalPal.current.text, if (i == chosen) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
@@ -333,7 +333,7 @@ private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
     }
 }
 
-/** The step's two tasks, a coal until they are done, and Ember beside them. Two cards in a row, one on an upright phone. */
+/** The step's two tasks, a coal until they are done, and Ember beside them. Two cards in a row, one on a phone held upright. */
 @Composable
 private fun Extras(a: MainActivity) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
@@ -353,7 +353,7 @@ private fun Extras(a: MainActivity) {
             }
         }
     }
-    val each = if (LocalCompact.current) 1 else 2
+    val each = if (heldUpright()) 1 else 2
     Column(Modifier.padding(vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
         cards.chunked(each).forEach { line ->
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
@@ -366,8 +366,7 @@ private fun Extras(a: MainActivity) {
 
 @Composable
 private fun Option(title: String, sub: String, modifier: Modifier, focusRequester: FocusRequester?, task: FireSetupTask?, onClick: () -> Unit) {
-    val rows = LocalSettingRows.current
-    val item = rememberFocusItem(onClick, focusRequester, onFocus = { rows.works = true })
+    val item = rememberFocusItem(onClick, focusRequester)
     FireOptionCard(title, sub, LocalFire.current, item.focused, modifier.fillMaxWidth().then(item.modifier), LocalAnim.current, task)
 }
 
