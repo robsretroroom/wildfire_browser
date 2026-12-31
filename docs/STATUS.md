@@ -1,8 +1,8 @@
 # Status
 
-Up to date on 30 December 2026. How we work is in `CLAUDE.md`.
+Up to date on 31 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc13** (version code 24, commit `1042f1c`, kit 40 = `56e4fca`). The newest full version is 0.2.0. Nothing is unfinished.
+**Newest test version: 0.3.0-rc14** (version code 25, commit `ab15e07`, kit 41 = `d5612c8`). The newest full version is 0.2.0. Nothing is unfinished.
 
 ## List for the next version
 
@@ -18,9 +18,11 @@ Empty. Paul adds to it, and says "start".
 
 No result from a device is known here for these. Drop what works.
 - **Backups (rc13), on a real device:** the tests use a folder in memory, not Android's own list of files. "Back up now" has to make a file in Documents/Hearth/Wildfire, "Restore" has to read it, a second start within a week makes none, and with more than ten the oldest goes.
-- **Updates:** rc12 has to find rc13. The backup before an update runs for the first time when rc13 updates to a later version.
+- **Updates:** rc13 has to find rc14, and make its first backup before an update: silently, after the download.
 - **Licences:** L1 and R1 scroll the text; on 4:3 and on a phone A or a tap opens it, B goes back to the list.
-- **Setup** on a real phone upright and on 4:3: start by touch, then press a button on a controller. Next stays where it is.
+- **The top held upright (rc14)** on Paul's phone, beside Hearth: the strip with the time and battery, then the header directly below, on every screen.
+- **Setup** on a real phone upright and on 4:3: start by touch, then press a button on a controller. Only the key in "Back" comes, with the right letter, and Next stays where it is.
+- **Hints:** a tap above or below a hint in the bar counts; with the cursor too, right below the page.
 - **Downloads** on real sites: pause and continue, Wi-Fi off and on, leaving Wildfire, the notification, the percent with several files; no lit ember or coal in the address bar after tapping a download link.
 - **Fast scrolling** on a real stick, R3 pressed short and held, and a list with several choices on a real page (no test covers the handover to the page).
 - **The frame:** the cursor at the page's edges, on the download button and between the hints; hints sliding in "With the cursor".
@@ -76,6 +78,8 @@ The full versions come out in this order, each one still only when Paul says so:
 - A screen over the page fills itself with the theme's background first, or the web view shines through. A press on an empty spot of a bar falls through to the page unless the bar has `solid()`.
 - One unit of the screen is a share of its short side (`ScaleSpec.kt`): a phone 360 to 411 wide has 444 to 467 of them.
 - The alpha that `firelight-kit` builds ("Firelight", 0.2.9.9) installs beside the normal app and doesn't find the normal Hearth. That is normal.
+- `real_camera_*` are the real app held upright with a camera cutout as Android reports it (`withCamera` in the tests; `fixedClock` keeps their time the same). Only the strip leaves the camera's room there; what doesn't stand in a column below it keeps clear by `LocalStrip`.
+- `tools/wait-for-build.sh` shows at most 90 lines of a job: with many changed pictures, read `FIRECHANGE` in the log itself.
 - Pictures that aren't named `real_*` are samples of the design, not Wildfire's screens.
 - The icon is only drawn (`ic_launcher_*.xml`); there are no ready-made `mipmap-*dpi` pictures.
 - A download without a known size can't be checked for its size at the end.
