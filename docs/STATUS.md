@@ -2,7 +2,7 @@
 
 Up to date on 31 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc14** (version code 25, commit `ab15e07`, kit 41 = `d5612c8`). The newest full version is 0.2.0. Nothing is unfinished.
+**Newest test version: 0.3.0-rc15** (version code 26, commit `e3f929f`, kit 41 = `d5612c8`). The newest full version is 0.2.0. Nothing is unfinished.
 
 ## List for the next version
 
@@ -18,8 +18,9 @@ Empty. Paul adds to it, and says "start".
 
 No result from a device is known here for these. Drop what works.
 - **Backups (rc13), on a real device:** the tests use a folder in memory, not Android's own list of files. "Back up now" has to make a file in Documents/Hearth/Wildfire, "Restore" has to read it, a second start within a week makes none, and with more than ten the oldest goes.
-- **Updates:** rc13 has to find rc14, and make its first backup before an update: silently, after the download.
+- **Updates:** the installed version has to find rc15. From rc13 on it makes a backup before the update, silently, after the download, if something changed since the newest one.
 - **Licences:** L1 and R1 scroll the text; on 4:3 and on a phone A or a tap opens it, B goes back to the list.
+- **4:3 or square handheld (rc15):** Settings and Licences with the time and battery in the header, the setup without them, the start page and web pages with the strip.
 - **The top held upright (rc14)** on Paul's phone, beside Hearth: the strip with the time and battery, then the header directly below, on every screen.
 - **Setup** on a real phone upright and on 4:3: start by touch, then press a button on a controller. Only the key in "Back" comes, with the right letter, and Next stays where it is.
 - **Hints:** a tap above or below a hint in the bar counts; with the cursor too, right below the page.
@@ -36,6 +37,9 @@ No result from a device is known here for these. Drop what works.
 - The page of licences lists every library in the app, checked against the build's own list on 30 December. A new Firefox can bring new ones: `gradle :app:dependencies --configuration releaseRuntimeClasspath` shows them.
 - Bookmarks, History and Downloads are windows, not pages. No search field on the start page. The quick menu looks like Hearth's, not like the old boards. A web page itself is never restyled.
 - Of several messages that come while Wildfire is away, only the last one shows. "Download finished" waits while anything plays in the open tab, music too.
+- "Skip" in the setup is glass, never in the accent. "Confirm button" is a card while it stands alone, and a row below Hearth's rows.
+- The time and battery stand in the strip held upright; on 4:3 and square in the header of Settings and Licences, nowhere in the setup, and in the strip on the start page and web pages, whose bar is full.
+- Licences: lines made only of dashes or equals signs become empty lines, the indents stay (the kit knows titles by them), and no word is ever changed.
 - Every question starts on its way out ("Cancel"), because it deletes something or a website brought it up.
 - The weekly backup is Hearth's: on at first, only when something changed since the newest one, silent. The newest ten stay, those from "Back up now" included. Wildfire sees and deletes only files it wrote itself since it was installed. The backup before an update is made also when the weekly one is off.
 - The backup holds every setting except what belongs to the device. Open tabs, history, downloads and passwords stay out. Downloads go to Android's Download folder, internal or SD card: its folder picker can't choose that one.
