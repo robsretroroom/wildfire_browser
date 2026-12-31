@@ -45,6 +45,8 @@ class ReachTest : RealApp() {
         fun here(): SemanticsNode = focused(a).let { assertTrue("$where: the focus is lost after ${found.values.lastOrNull()}", it != null); it!! }.also { found[it.id] = words(it) }
         fun step(way: Int): Boolean { val was = here().id; a.key(way); return here().id != was }
         fun done() = found.values.flatten().containsAll(want)
+        // on a round button first: from there into the list, to the left where they stand beside it, else down
+        if (QamTab.entries.any { here().let(::words) == listOf(it.label) }) step(if (a.compact) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_LEFT)
         var turns = 0
         while (!done() && step(KeyEvent.KEYCODE_DPAD_UP) && turns++ < 40) { }
         turns = 0
@@ -72,8 +74,9 @@ class ReachTest : RealApp() {
             while (list != null && SemanticsActions.ScrollBy !in list.config) list = list.parent
             if (list != null) {
                 val room = list.boundsInRoot
-                val by = if (n.positionInRoot.y + n.size.height > room.bottom) n.positionInRoot.y + n.size.height - room.bottom else if (n.positionInRoot.y < room.top) n.positionInRoot.y - room.top else 0f
-                if (by != 0f) { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, by); letRun(48) }
+                val y = n.positionInRoot.y
+                // up to its top, so the ones after it come into view with it
+                if (y < room.top || y + n.size.height > room.bottom) { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, y - room.top); letRun(700) }
             }
             val at = now() ?: return@flatMap emptyList()
             // boundsInRoot is what is left of it after the lists cut it: all of it has to be there
@@ -120,7 +123,7 @@ class ReachTest : RealApp() {
         letRun(300)
         fun row() = items(a).first { "Notification access" in words(it) }
         if (controller) { putFocus(row()); letRun(100); a.key(KeyEvent.KEYCODE_BUTTON_A) }
-        else { var list = row().parent; while (SemanticsActions.ScrollBy !in list!!.config) list = list.parent; list.config[SemanticsActions.ScrollBy].action?.invoke(0f, row().positionInRoot.y - list.boundsInRoot.center.y); letRun(100); tap(a, row()) }
+        else { var list = row().parent; while (SemanticsActions.ScrollBy !in list!!.config) list = list.parent; list.config[SemanticsActions.ScrollBy].action?.invoke(0f, row().positionInRoot.y - list.boundsInRoot.center.y); letRun(700); tap(a, row()) }
         letRun(300)
         if (a.dialog != null) { all += if (controller) walk(a, "the window of Notification access", OF_THE_ACCESS) else look(a, false); a.closeDialog(); letRun(300) }
         a.settingsBack(); a.settingsBack()
