@@ -4,32 +4,22 @@ import android.view.KeyEvent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-
-/** A handheld, a 4:3 one and a phone, as Android names them: the real app makes its own units. */
-private const val WIDE = "w830dp-h467dp-land-xhdpi"
-private const val FOUR_TO_THREE = "w622dp-h467dp-land-xhdpi"
-private const val UPRIGHT = "w411dp-h891dp-port-xhdpi"
 
 /** What the page's menu can do, by the words on it. */
 private val OF_THE_PAGE = listOf(
@@ -51,41 +41,7 @@ private val IN_SETTINGS = mapOf("Theme" to "AMOLED")
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = WIDE, application = android.app.Application::class)
-class ReachTest {
-    @get:Rule
-    val rule = createComposeRule()
-
-    private fun letRun(ms: Long) {
-        rule.mainClock.autoAdvance = false
-        repeat((ms / 16).toInt() + 1) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); rule.mainClock.advanceTimeBy(16) }
-    }
-
-    /** The real app, used with a [controller] or by touch. */
-    private fun inApp(controller: Boolean, test: (MainActivity) -> Unit) {
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
-        Prefs(app).also { it.animations = false; it.setupDone = true; it.tourDone = true; it.layoutMode = if (controller) 1 else 2 }
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!controller)
-        MainActivity.ownClock = false
-        MainActivity.gamepad = true
-        val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
-        try { letRun(300); test(c.get()) } finally {
-            c.pause().stop().destroy()
-            MainActivity.ownClock = true; MainActivity.gamepad = null
-            Notifs.connected = false; Notifs.items = emptyList(); Notifs.media = null
-        }
-    }
-
-    private fun MainActivity.key(code: Int) {
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        letRun(16)
-    }
-
-    /** What is written on an item, or read out for its icon. */
-    private fun words(n: SemanticsNode): List<String> =
-        (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).ifEmpty { listOf("(only an icon)") }
-
-    private fun focused(): SemanticsNode? = rule.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().lastOrNull()
-
+class ReachTest : RealApp() {
     /** Everything the D-pad leads to from the item that has the focus now. */
     private fun walk(a: MainActivity, where: String): Set<String> {
         val first = focused()
@@ -121,17 +77,6 @@ class ReachTest {
             val n = one.fetchSemanticsNode()
             if (onScreen(a, n.boundsInRoot)) words(n) else emptyList()
         }.toSet()
-    }
-
-    private fun tap(a: MainActivity, n: SemanticsNode) {
-        val at = n.boundsInWindow.center
-        val now = android.os.SystemClock.uptimeMillis()
-        for (what in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
-            val e = android.view.MotionEvent.obtain(now, now, what, at.x, at.y, 0).also { it.source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
-            a.dispatchTouchEvent(e); e.recycle()
-            letRun(16)
-        }
-        letRun(100)
     }
 
     /** What the menu holds, tab by tab. */

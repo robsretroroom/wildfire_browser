@@ -1,0 +1,72 @@
+package app.hearth.wildfire
+
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import org.junit.Rule
+
+/** A handheld, a 4:3 one, a square one and a phone, as Android names them: the real app makes its own units. */
+internal const val WIDE = "w830dp-h467dp-land-xhdpi"
+internal const val FOUR_TO_THREE = "w622dp-h467dp-land-xhdpi"
+internal const val SQUARE_SCREEN = "w467dp-h467dp-xhdpi"
+internal const val UPRIGHT = "w411dp-h891dp-port-xhdpi"
+
+/** For tests that use the real app as a player does: with the buttons of a controller, which have the focus, or with a finger. */
+abstract class RealApp {
+    @get:Rule(order = 0)
+    val register = object : org.junit.rules.TestWatcher() {
+        override fun starting(description: org.junit.runner.Description) {
+            val app = org.robolectric.RuntimeEnvironment.getApplication()
+            org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    protected fun letRun(ms: Long) {
+        rule.mainClock.autoAdvance = false
+        repeat((ms / 16).toInt() + 1) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); rule.mainClock.advanceTimeBy(16) }
+    }
+
+    /** The real app, used with a [controller] or by touch. */
+    protected fun inApp(controller: Boolean, test: (MainActivity) -> Unit) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        Prefs(app).also { it.animations = false; it.setupDone = true; it.tourDone = true; it.layoutMode = if (controller) 1 else 2 }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!controller)
+        MainActivity.ownClock = false
+        MainActivity.gamepad = true
+        val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        try { letRun(300); test(c.get()) } finally {
+            c.pause().stop().destroy()
+            MainActivity.ownClock = true; MainActivity.gamepad = null
+            Notifs.connected = false; Notifs.items = emptyList(); Notifs.media = null
+        }
+    }
+
+    protected fun MainActivity.key(code: Int) {
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        letRun(16)
+    }
+
+    /** What is written on an item, or read out for its icon. */
+    protected fun words(n: SemanticsNode): List<String> =
+        (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).ifEmpty { listOf("(only an icon)") }
+
+    protected fun focused(): SemanticsNode? = rule.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().lastOrNull()
+
+    protected fun tap(a: MainActivity, n: SemanticsNode) {
+        val at = n.boundsInWindow.center
+        val now = android.os.SystemClock.uptimeMillis()
+        for (what in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(now, now, what, at.x, at.y, 0).also { it.source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
+            a.dispatchTouchEvent(e); e.recycle()
+            letRun(16)
+        }
+        letRun(100)
+    }
+}
