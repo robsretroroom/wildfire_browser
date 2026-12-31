@@ -2,13 +2,124 @@
 
 Up to date on 31 December 2026. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc16** (version code 27, commit `5f48808`, kit 41 = `d5612c8`). The newest full version is 0.2.0. Nothing is unfinished.
+## Handover (31 December 2026, 0.3.0-rc17 is half done)
+
+Paul stopped the work here: another Claude account finishes this version. He said "start" for it, so it may be built, tested and released as a pre-release under the rules in his message at the end of this section. **Nothing of rc17 is released, and no release was running.** `release-0.3.0` is still rc16 (`5f48808`), `main` is untouched (`dd8b747`).
+
+**Two states on `firelight-kit`:**
+- `0a9d083`: rc16's app with kit 42 and the new test `ReachTest`, **still with the old menus**. This is the last commit that was built: 384 tests ran, 1 failed.
+- The commit with this handover: on top of it the app code for the new menus. **It was never compiled, never tested and no picture of it was seen.** It carries `[skip ci]`. `FirelightShotsTest.kt` does not fit it yet and will not compile.
+
+**Done**
+- `firelight_kit` is at `cbb11ad` (kit 42). Its part of `CHANGES.md` and everything new in the guide on the kit's `main` since kit 41 are read. No difference between the guide and Paul's message was found.
+- `ReachTest.kt` (every action of the quick menu can be reached) and `RealApp.kt` (the real app with real key presses or a finger, for this and further tests). Two small things in the app serve only the tests: `MainActivity.gamepad` and the test tag "quick menu" in `Qam.kt`.
+
+**Tests, on today's menus (`0a9d083`, run 52975802581)**
+- Passed: all 378 older ones, and of `ReachTest` sideways by touch, 4:3 with a controller and by touch, upright with a controller and by touch.
+- **Failed: `ReachTest.sidewaysWithAController`.** In every tab it only finds the first row. All items are there and the same walk works on 4:3 and upright, so the test's own walking is suspected, not the menu: held sideways the way to the right leads to the round buttons, and `putFocus` may not bring the focus back into the list. This is not proven.
+- Paul's order: this test has to pass on **today's** menus first. So repair it on top of `0a9d083`, see it pass there, and only then go on with the new menus.
+
+**Half done: written, not compiled** (all in `app/src/main/kotlin/app/hearth/wildfire/`)
+- Point 2: `Qam.kt` (tab "Wildfire", `WildfireTab`, `downloadsLine`, Theme gone, "Keep awake" wide, four tiles in one row on a low sheet, `fireTileHeight()`), `MainActivity.kt` (`qamTabs`, where the menu opens, L1 and R1).
+- Point 3: `Dialogs.kt` (`Dlg.Access`, `AccessView`), `Settings.kt` (the row opens it while the access is off).
+- Point 4: `MainActivity.kt` (`back`, `goBack`, `Closing`, `guest`, `fromAnotherApp`, `moveTaskToBack` when the button is let go), `Screens.kt` (`ClosingMessage`, always "B Back"), `AndroidManifest.xml` (a query for home screens, to tell a start from there).
+- Point 5: `Tour.kt`; in `MainActivity.kt` the release of Start is kept from the page (`endedTour`).
+- Point 6: `Setup.kt`, `Dialogs.kt` (window for the button, coals in the question for the letter).
+- Point 8: `Kit.kt` and `Settings.kt` (`onFirst`). `Licences.kt`: our own `isRule` went, as kit 42 asks.
+
+**Left**
+1. `ReachTest` as above, then compile the new code and run the same test on the new menus.
+2. `FirelightShotsTest.kt`: `Menu` (`QuickPanel` now takes the list of tabs), `MenuPage`, `MenuStart`, `MenuQuick` and `menuBegins` still have the old menu; `isRule` is used in `licencesAreWhole` and needs a copy in the test; the board `Browse` still says "B Stop".
+3. New tests: where the menu opens; L1, R1 and round buttons only through the tabs that are there; a tab that goes away; closing with B and with a real `KEYCODE_BACK` (page, start page, first setup step, 3 seconds, another press or tap, a link from another app, a start from Hearth or the home screen); B while a page loads; Start on every tour card, also after going back; the tour card never over its target; the setup's words and spaces; point 7; a tap on L1 and on R1; a window opened by finger and a tap on the hint "A".
+4. The pictures Paul asks for, and the comparison of every changed screen.
+5. To look at closely: "Stop loading" and "Bookmark" in the row of four on 4:3, and more so on a square screen. If a word is cut, stop and show Paul.
+6. Version 0.3.0-rc17 (versionCode 28), `CHANGELOG.md`, `README.md` (B and the quick menu), then the release and this page.
+
+**Changed pictures.** Seen so far, from kit 42 alone and expected ("Later" is quiet now): `real_update`, `real_update_light`, `real_update_phone`. They are not saved to `docs/firelight-pictures` yet. Expected with the rest: every `real_qam*` and `real_flare_qam*`, the tour, the first setup step, `real_setup_extras*` (rows of cards 12 apart), `real_setup_learn*`, `real_setup_letter*`, `real_learn`, `real_letter`, and `wildfire_browse` ("B Back"). The licences should look the same.
+
+**Chosen by the chat, not by Paul** (check them, or tell him)
+- With the access on, the row "Notification access" opens Android's list at once, as before. The window is only there while it is off, and closes by itself when the access was turned on.
+- With access but no connection to Android yet, the tab Notifications is there and reads as empty.
+- The row "Downloads" keeps its own "1 running" beside the new line under the title.
+- "Run the setup again" from Settings: on its first step B does nothing, as before; the message is only for the very first start.
+- Wildfire ignores Android's text size, so its own screens have no large letters to test (it is under "Later").
+
+**Decisions of Paul not written down before:** all of them for this version are in his message, here in full:
+
+~~~text
+Start: the next test version of Wildfire, with kit 42.
+
+BEFORE YOU BEGIN
+- Set the submodule firelight_kit to commit cbb11addca156a04a7f6a6b69c6b6142d56122ce (kit 42). Read the part "Kit 42" in its CHANGES.md.
+- Read the guide, FIRELIGHT.md, in its newest version on the main branch of firelight_kit. It is newer than the kit's commit. Look up every point below there. Where this message and the guide differ, stop and ask me.
+- Go through the points one by one. If the app already does one of them, leave it and say so in the report. Do nothing that isn't in this message or on your own list from me.
+- Nothing here needs a new saved setting. If you find that one is needed, stop and ask me.
+
+1. FIRST, ON TODAY'S MENUS
+Before you move a single row, build the test "every action can be reached". It lists every action of today's menus by name and passes only if each one can be reached sideways, held upright and on 4:3, with a controller and by touch, on a page and on the start page. It has to pass on today's menus. Then change the menus. Then the same test has to pass again: no action may be missing, only its place may be new. For a row in the settings it is enough that the row is there.
+
+2. QUICK MENU
+- Tabs in this order: This page, Wildfire (new, icon FireIcons.globe), Quick settings, Notifications. "This page" isn't there on the start page, "Notifications" isn't there without access. A tab that is only empty stays.
+- L1, R1 and the round buttons go only through the tabs that are there: one shared list instead of QamTab.entries.
+- On a page the menu opens on "This page" with the focus on Reload. On the start page it opens on "Wildfire" with the focus on Settings. It no longer opens on the tab used last.
+- If a tab goes away while it is open, the menu moves to Quick settings and the focus stays in the menu.
+- "This page": Reload (or Stop loading), Bookmark, Back, Forward, Open in <app>, Find in page, Reader view, Zoom, Translate page, Desktop site, Controller to the page, Share, Add to home screen. Each with the condition it has today.
+- "Wildfire": Settings, Bookmarks, History, Downloads, New private tab, Text size. The line under the title: "1 download running", "2 downloads running", or "Nothing is downloading".
+- "Quick settings" loses Theme, which stays in Settings, Look and sound. "Keep awake" becomes a tile as wide as the row. "Android settings" and the rest stay.
+- Where the menu is a low sheet on 4:3 (the large size), Reload, Bookmark, Back and Forward stand in one row of four, so that the next row is in view. If a word is cut there, stop and show me.
+- Reload, Bookmark, Back and Forward are as high as the kit's tiles: fireTileHeight().
+
+3. NOTIFICATION ACCESS, BEFORE THE TAB GOES
+The tab without access has the button "Allow restricted settings" (Android 13 and newer). First it moves: the row "Notification access" in Settings, System opens a window with that step and "Turn on Wildfire". Only when both can be reached there may the tab go.
+
+4. CLOSING WILDFIRE, AND A FAULT
+- The fault: Android's back gesture does nothing where no step is left. dispatchKeyEvent hands Android the press of KEYCODE_BACK but swallows its release.
+- B and Android's back (gesture or button) always do the same and go back one step, also while a page loads. B no longer stops a loading page. The hint on a page is always "B Back", never "B Stop". Loading is stopped with "Stop loading" in the quick menu, or by touch with the button for it.
+- Where no step is left (the start page, the first page of any tab, the setup's first step at the very first start) the first press shows a message for 3 seconds: after B "Press B again to close Wildfire", with the printed letter; after Android's back "Go back again to close Wildfire". A second press of either kind in that time closes. Any other press or tap takes the message away. Use FireKeyMessage. "This is the first page of the tab" goes.
+- Closing means moveTaskToBack, never finish: tabs, private tabs, downloads and what is playing carry on as with Home.
+- A page that another app opened with a link: while it is open and no step is left, the first press goes back to that app, without a message. A start from Hearth or the home screen doesn't count.
+- Test all of it with B and with a real back gesture (press and release of KEYCODE_BACK).
+
+5. TOUR
+- Start only ends the tour, on every card, also after going back a card. The page behind never gets that press.
+- With a controller every card shows the hint "Start Skip tour", the first card too, in the bar or on the card. The one exception is a last card whose button only ends the tour: no hint there, but Start still ends it.
+- By touch there is a button "Skip tour" only where that hint isn't shown. Never both.
+- "Back" and "Skip tour" are quiet buttons (FireButtonStyle.Quiet).
+- The card "The quick menu": "Select opens it: this page, Wildfire with its settings, bookmarks, history and downloads, and quick settings." By touch: "This button opens it: ...", the same words after that. The card never covers what it points at, on 4:3, square and a phone. If it would, shorten the text and show me.
+
+6. SETUP AND WINDOWS
+- "Confirm button", as a card and as a row below Hearth's rows: before it is learned "Press here, then press the button you use to confirm", after it "A confirms. Press to change", with the printed letter, without an ember, and in the row without a value at the right.
+- The window that waits for the button, here and in the settings: title "Press the button you use to confirm", sentence "Then choose the letter on it.", button "Cancel". In the question for the letter a lit ember stands on the current one and a coal on the other.
+- Rows of cards stand 12 apart, two cards beside each other 24, in every shape.
+
+7. SETTINGS
+They already open on the page that was open last. Check only that coming back from a window or a page inside a page the focus is on the row that was left.
+
+8. KIT
+- FireHint has onFirst now: with "L1/R1" a tap on L1 does what L1 does, in the settings, the licences and the quick menu.
+
+TESTS AND PICTURES
+- Every point gets a test, or a picture where only the look changes. No old check is loosened.
+- Compare every changed screen in 16:9, 4:3, square and on a phone, upright and sideways, also with large letters. If something is cut off, overlaps, or starts to scroll that didn't before, stop and show me the picture.
+- Test each changed screen with a controller and by touch. The focus is always visible, also after a window closes.
+- Open a window by finger and tap the hint "A": it only ever presses something in that window, never what lies behind it.
+- One picture of each tab of the quick menu in 16:9, 4:3 and on a phone held upright, on a page and on the start page, one of each also in Light and AMOLED.
+
+THE RELEASE
+- When every test ran and passed (read the log) and only the expected pictures changed, release it as a pre-release yourself.
+- Stop before the release and report to me first if anything changes in backups, restoring, saves, or deleting and moving files, or if data could get lost.
+- The report has ten lines at most: version, tests, which pictures changed and why, which points were done already, what only I can try. Update your docs/STATUS.md.
+
+These instructions come on top of the changes I have already decided with you in this chat; those stay. If something here clashes with one of them, stop at that point and ask me before you change anything there.
+~~~
+
+**Newest test version: 0.3.0-rc16** (version code 27, commit `5f48808`, kit 41 = `d5612c8`). The newest full version is 0.2.0. 0.3.0-rc17 is half done.
 
 ## List for the next version
 
-**The next version waits for kit 42** (Paul, 31 December). Don't build it before that kit is out and Paul says "start".
+Started on 31 December with kit 42, see "Handover" above.
 
-1. **The new menus,** in all apps in the same round. What they are comes with kit 42; nothing about them is known here yet.
+1. **The new menus,** in all apps in the same round: Paul's message is under "Handover".
 2. **"Confirm button" card in the setup:** once the button is set, its second line breaks and leaves "it" alone on a line of its own. "A confirms. Press to change" in place of "A confirms. Press here to change it" (`Setup.kt`); check in a picture that it fits on one line.
 
 Paul adds to it.

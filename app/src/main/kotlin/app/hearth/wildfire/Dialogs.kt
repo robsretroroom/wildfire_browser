@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 
 /** What opens over everything else, as Hearth's dialogs. B or a touch beside it closes it. */
 sealed class Dlg {
-    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val onPick: (Int) -> Unit) : Dlg()
+    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val coals: Boolean = false, val onPick: (Int) -> Unit) : Dlg()
     class Confirm(
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
         val onNo: () -> Unit = {}, val onYes: () -> Unit,
@@ -97,6 +97,8 @@ sealed class Dlg {
     object Downloads : Dlg()
     /** Waits for the button that should confirm, as in Hearth. */
     object LearnConfirm : Dlg()
+    /** How the notifications of other apps come into the quick menu: the two steps in Android's settings. */
+    object Access : Dlg()
     class Prompt(val tab: Tab, val prompt: PagePrompt) : Dlg()
     /** A line of text to type, such as a folder's name. */
     class TextEntry(val title: String, val value: String, val ok: String = "OK", val onDone: (String) -> Unit) : Dlg()
@@ -125,6 +127,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.History -> HistoryDialog(a, bar)
         is Dlg.Downloads -> DownloadsDialog(a, bar)
         is Dlg.LearnConfirm -> LearnConfirmDialog(a, bar)
+        is Dlg.Access -> AccessDialog(a, bar)
         is Dlg.Prompt -> PromptDialog(a, bar, d)
         is Dlg.TextEntry -> TextEntryDialog(a, bar, d)
         is Dlg.Passwords -> PasswordsDialog(a, bar)
@@ -215,16 +218,18 @@ private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit
 /** One line of a list to choose from. A [heading] only names the ones after it. */
 class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true, val heading: Boolean = false, val sub: String? = null)
 
-/** A list to choose one from: the kit's rows, a lit ember on the current choice. The focus starts there, or on the first one. */
+/** A list to choose one from, under a [text] or without: the kit's rows, a lit ember on the current choice, and with [coals] a coal on the others. The focus starts there, or on the first one. */
 @Composable
-fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onPick: (Int) -> Unit) {
+fun PickView(
+    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, text: String? = null, coals: Boolean = false, onPick: (Int) -> Unit,
+) {
     val first = remember { FocusRequester() }
     // a greyed one can have the focus, but A does nothing on it
     var works by remember { mutableStateOf(true) }
     val start = startOf(options)
     DialogFrame(
-        title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, buttonsTop = 0.dp,
-        content = { ChoiceRows(options, start, first, several = false, onFocus = { works = options[it].enabled }, onPick = onPick) },
+        title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, text = text, buttonsTop = 0.dp,
+        content = { ChoiceRows(options, start, first, several = false, coals = coals, onFocus = { works = options[it].enabled }, onPick = onPick) },
     ) {}
 }
 
@@ -232,9 +237,9 @@ fun PickView(title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHi
 private fun startOf(options: List<Choice>) =
     options.indexOfFirst { it.chosen && it.enabled }.let { if (it < 0) options.indexOfFirst { o -> o.enabled && !o.heading } else it }
 
-/** The rows of a list to choose from. [several]: more than one can be chosen, so every row that is not chosen shows a coal. */
+/** The rows of a list to choose from. [several]: more than one can be chosen. [coals]: a row that is not chosen shows a coal. */
 @Composable
-private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: FocusRequester, several: Boolean, onFocus: (Int) -> Unit, onPick: (Int) -> Unit) {
+private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: FocusRequester, several: Boolean, coals: Boolean = several, onFocus: (Int) -> Unit, onPick: (Int) -> Unit) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
     val scroll = rememberScrollState()
@@ -285,7 +290,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
                 val says = if (several) Modifier.semantics { toggleableState = ToggleableState(o.chosen) } else Modifier
                 FireRow(
                     o.label, fire, item.focused, spot.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
-                    sub = o.sub, ember = if (o.chosen) true else if (several) false else null, animate = anim,
+                    sub = o.sub, ember = if (o.chosen) true else if (coals) false else null, animate = anim,
                 )
             }
         }
@@ -382,7 +387,7 @@ fun SeveralView(
 
 @Composable
 private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
-    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
+    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }, coals = d.coals) { i -> a.dialog = null; d.onPick(i) }
 
 /**
  * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out:
@@ -637,8 +642,31 @@ fun LearnConfirmView(bar: Dp, trap: Modifier, onHints: (List<Pair<String, String
     val cancel = remember { FocusRequester() }
     DialogFrame(
         "Press the button you use to confirm", bar, trap, cancel, emptyList(), onHints, onClose,
-        text = "It is one of the four on the right. Wildfire sets the rest from it. You can change it later in Settings, Controls.",
+        text = "Then choose the letter on it.",
     ) { DialogButton("Cancel", focusRequester = cancel) { onClose() } }
+}
+
+/** The steps to the notifications of other apps. It stays open behind Android's settings, so both can be done one after the other, and closes by itself once the access is there. */
+@Composable
+private fun AccessDialog(a: MainActivity, bar: Dp) =
+    AccessView(android.os.Build.VERSION.SDK_INT >= 33, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { restricted ->
+        a.startSafe(
+            if (restricted) android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.packageName))
+            else android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+        )
+    }
+
+/** [restricted]: Android 13 and newer may grey Wildfire out first; that step is there only then. [onStep] gets true for it, false for turning the access on. */
+@Composable
+fun AccessView(restricted: Boolean, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onStep: (restricted: Boolean) -> Unit) {
+    val steps = listOfNotNull(
+        if (restricted) Choice("Allow restricted settings", false, sub = "If Android greys Wildfire out: \u22EE in App info") else null,
+        Choice("Turn on Wildfire", false, sub = "Notification access, in Android's settings"),
+    )
+    PickView(
+        "Notification access", steps, bar, trap, onHints, onClose,
+        text = "Wildfire can show the notifications of your other apps in the quick menu. Nothing is stored or sent anywhere.",
+    ) { onStep(restricted && it == 0) }
 }
 
 /** The saved sign-ins: the row copies the password, X or the round X removes it. */
