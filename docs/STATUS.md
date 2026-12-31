@@ -6,7 +6,12 @@ Up to date on 31 December 2026. How we work is in `CLAUDE.md`.
 
 ## List for the next version
 
-Empty. Paul adds to it, and says "start".
+**The next version waits for kit 42** (Paul, 31 December). Don't build it before that kit is out and Paul says "start".
+
+1. **The new menus,** in all apps in the same round. What they are comes with kit 42; nothing about them is known here yet.
+2. **"Confirm button" card in the setup:** once the button is set, its second line breaks and leaves "it" alone on a line of its own. "A confirms. Press to change" in place of "A confirms. Press here to change it" (`Setup.kt`); check in a picture that it fits on one line.
+
+Paul adds to it.
 
 ## Open faults
 
