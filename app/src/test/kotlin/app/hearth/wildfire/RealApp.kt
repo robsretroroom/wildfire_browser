@@ -57,7 +57,7 @@ abstract class RealApp {
 
     /** What is written on an item, or read out for its icon. */
     protected fun words(n: SemanticsNode): List<String> =
-        (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).ifEmpty { listOf("(only an icon)") }
+        (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).filter { it.isNotEmpty() }.ifEmpty { listOf("(only an icon)") }
 
     /** Everything on the screen, read straight from it: asking the rule waits each time until the app stands still. */
     protected fun nodes(a: MainActivity): List<SemanticsNode> {
