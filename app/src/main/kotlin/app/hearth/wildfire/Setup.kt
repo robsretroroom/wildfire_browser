@@ -137,7 +137,7 @@ private fun canLearn() = LocalController.current || !LocalCompact.current
 
 /** A phone held upright; not a 4:3 or square screen, which is narrow too. */
 @Composable
-private fun heldUpright() = LocalCompact.current && LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+internal fun heldUpright() = LocalCompact.current && LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
 
 const val EMBER_PAGE = "https://github.com/robsretroroom/ember_keyboard/releases"
 
@@ -164,7 +164,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choices(list: ScrollS
 /**
  * The first-time setup in the kit's frame, as in Hearth: on a wide screen a glass panel at the left with the logo, whose fire grows with
  * each step, and the steps as embers; the step itself on the right. Held upright both stand at the top. Below stands one large row of buttons, and no hints. Everything here can be changed later in Settings.
- * [phoneStatus] is the clock and battery of a phone: the pictures pass fixed ones.
+ * [phoneStatus] is the clock and battery of a phone held upright: the pictures pass fixed ones.
  */
 @Composable
 fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneStatus() }) {
@@ -190,7 +190,8 @@ fun SetupScreen(a: MainActivity, phoneStatus: @Composable () -> Unit = { PhoneSt
     FireBackdrop(fire, Modifier.then(trap).solid()) {
         // Android's own bar at the bottom is hidden in Wildfire; where Android shows it all the same, as in a split screen, the buttons stand above it
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
-            if (compact) phoneStatus()
+            // 4:3 and square screens show no time here: the step gets the room
+            if (upright) phoneStatus()
             CompositionLocalProvider(LocalSettingRows provides rows) {
                 Box(Modifier.weight(1f)) {
                     FireSetupFrame(
@@ -252,6 +253,8 @@ private fun text(step: SetupStep) = when (step) {
     SetupStep.DONE -> "Anything marked Later is in Settings whenever you want it. Press a row to change it now."
 }
 
+private const val LEARN = "Press here, then press the button you use to confirm"
+
 /** Everything about Hearth, when it is on this device, and the button that confirms, unless Hearth sets it. */
 @Composable
 private fun Welcome(a: MainActivity) {
@@ -267,10 +270,10 @@ private fun Welcome(a: MainActivity) {
         }
         Setting("Use Hearth's button layout", "The same button confirms in both apps", on = s.hearthLayout, last = !learn && !letter) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
     }
-    if (learn) Setting(
-        "Confirm button", "Press here, then press the button you use to confirm", value = a.look.letters.value.takeIf { s.letterPrint.isNotEmpty() }, opens = true,
-        first = !hearth, last = true,
-    ) { a.dialog = Dlg.LearnConfirm }
+    val known = a.look.letters.value.takeIf { s.letterPrint.isNotEmpty() }
+    // below Hearth's rows it is a row like them; alone it is a card, as in "A few extras"
+    if (learn && hearth) Setting("Confirm button", LEARN, value = known, opens = true, last = true) { a.dialog = Dlg.LearnConfirm }
+    if (learn && !hearth) Cards(listOf { m -> Option("Confirm button", if (known == null) LEARN else "$known. Press here to change it", m, LocalSettingRows.current.first, null) { a.dialog = Dlg.LearnConfirm } })
     if (letter) Setting(
         "Letter on the button", "The one printed on the button that confirms", value = if (s.letterPrint.isEmpty()) "Not set" else a.look.confirmLetter, opens = true, last = true,
     ) { a.askLetter() }
@@ -315,12 +318,12 @@ private fun LookPicker(a: MainActivity) {
 /** The four themes fit side by side from this width on. */
 private val THEME_ROW_FROM = 400.dp
 
-/** All themes side by side, as in Hearth's setup. */
+/** All themes side by side, as in Hearth's setup, beginning in line with the step's title and text. */
 @Composable
 private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
     val fire = LocalFire.current
     val rows = LocalSettingRows.current
-    Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fireGlass(fire, RoundedCornerShape(50)).padding(3.dp)) {
+    Row(Modifier.padding(vertical = 2.dp).fireGlass(fire, RoundedCornerShape(50)).padding(3.dp)) {
         themeNames.forEachIndexed { i, name ->
             FocusBox(
                 { onChoose(i) }, Modifier.height(40.dp), RoundedCornerShape(50), Color.Transparent, if (i == chosen) rows.first else null,
@@ -333,7 +336,7 @@ private fun ThemeRow(chosen: Int, onChoose: (Int) -> Unit) {
     }
 }
 
-/** The step's two tasks, a coal until they are done, and Ember beside them. Two cards in a row, one on a phone held upright. */
+/** The step's two tasks, a coal until they are done, and Ember beside them. */
 @Composable
 private fun Extras(a: MainActivity) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
@@ -353,6 +356,12 @@ private fun Extras(a: MainActivity) {
             }
         }
     }
+    Cards(cards)
+}
+
+/** Cards of a step: two in a row, one on a phone held upright. A single one is as wide as it would be beside another. */
+@Composable
+private fun Cards(cards: List<@Composable (Modifier) -> Unit>) {
     val each = if (heldUpright()) 1 else 2
     Column(Modifier.padding(vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
         cards.chunked(each).forEach { line ->

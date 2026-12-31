@@ -1704,6 +1704,60 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SIDEWAYS) fun realSetupSideways() = realScreen("real_setup_sideways") { AppSetup(2) }
     @Test @Config(qualifiers = SIDEWAYS) fun realSetupSidewaysTouch() = realScreen("real_setup_sideways_touch") { Used(false) { AppSetup(2) } }
     @Test @Config(qualifiers = PHONE) fun realSetupExtrasPhonePad() = realScreen("real_setup_extras_phone_pad", phone = true) { Used(true) { AppSetup(2) } }
+    /** The first step's card: half the row on 4:3 and square, the whole row on a phone held upright with a controller. */
+    @Test @Config(qualifiers = SQUARE) fun realSetupWelcomeSquare() = realScreen("real_setup_welcome_43", square = true) { AppSetup(0) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupWelcomeOneToOne() = realScreen("real_setup_welcome_11", square = true) { AppSetup(0) }
+    @Test @Config(qualifiers = PHONE) fun realSetupWelcomePhonePad() = realScreen("real_setup_welcome_phone_pad", phone = true) { Used(true) { AppSetup(0) } }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSettingsOneToOne() = realScreen("real_settings_11", square = true) { AppSettings(null) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetLookOneToOne() = realScreen("real_set_look_11", square = true) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realLicencesOneToOne() = realScreen("real_licences_11", square = true) { Licences() }
+
+    /** The time and battery: held upright in the strip, else in the header of Settings and Licences; the setup has them only held upright. */
+    private fun timeStands(upright: Boolean, compact: Boolean) {
+        var at by mutableStateOf(0)
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); look = resolveLook(prefs); overlay = Overlay.SETTINGS }
+        val strip = @Composable { BasicText("the strip") }
+        val header = @Composable { BasicText("the header") }
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalCompact provides compact) {
+                ProvideFire {
+                    when (at) {
+                        0, 1 -> SettingsScreen(a, "0.3.0", strip, header)
+                        2, 3 -> LicencesPage(remember { licenceList() }, if (at == 3 && compact) 1 else -1, {}, Modifier, {}, strip, header) {}
+                        else -> SetupScreen(a, strip)
+                    }
+                }
+            }
+        }
+        for (screen in 0..4) {
+            rule.runOnIdle { at = screen; a.settingsDetail = screen == 1; a.setup = screen == 4 }
+            rule.waitForIdle()
+            fun there(words: String) = rule.onAllNodes(hasText(words)).fetchSemanticsNodes().size
+            org.junit.Assert.assertEquals("screen $screen: the strip", if (upright) 1 else 0, there("the strip"))
+            org.junit.Assert.assertEquals("screen $screen: the header", if (upright || screen == 4) 0 else 1, there("the header"))
+        }
+    }
+    @Test @Config(qualifiers = PHONE) fun timeStandsUpright() = timeStands(upright = true, compact = true)
+    @Test @Config(qualifiers = SQUARE) fun timeStandsOnFourToThree() = timeStands(upright = false, compact = true)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun timeStandsOnASquare() = timeStands(upright = false, compact = true)
+    @Test @Config(qualifiers = G2) fun timeStandsSideways() = timeStands(upright = false, compact = false)
+
+    /** The choice of the theme begins where the title and the text above it begin. */
+    private fun themeInLine(compact: Boolean) {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalCompact provides compact) { ProvideFire { AppSetup(3) } }
+        }
+        rule.waitForIdle()
+        fun left(n: androidx.compose.ui.test.SemanticsNodeInteraction) = n.fetchSemanticsNode().positionInRoot.x
+        // the first theme stands 3 inside the pill
+        org.junit.Assert.assertEquals(left(rule.onNode(hasText("Make it yours"))), left(rule.onNode(hasText("Light") and hasClickAction())) - 3 * rule.density.density, 1f)
+    }
+    @Test @Config(qualifiers = G2) fun themeInLineSideways() = themeInLine(false)
+    @Test @Config(qualifiers = SQUARE) fun themeInLineOnFourToThree() = themeInLine(true)
+    @Test @Config(qualifiers = PHONE) fun themeInLineUpright() = themeInLine(true)
+
     /** With Hearth on the device: its two switches, and the confirm button only while Hearth does not set it. */
     @Test @Config(qualifiers = G2) fun realSetupHearth() = lookOfHearth { realScreen("real_setup_hearth") { AppSetup(0) } }
     @Test @Config(qualifiers = G2) fun realSetupHearthOn() = lookOfHearth { realScreen("real_setup_hearth_on") { AppSetup(0) { it.matchHearth = true; it.hearthLayout = true; it.hearthConfirm = "bottom"; it.hearthLetter = "A" } } }
@@ -2051,7 +2105,7 @@ class FirelightShotsTest {
         step(0); focusOn("Confirm button")
         rule.runOnIdle { a.prefs.confirmRight = true; a.prefs.letterIs("A"); a.updateLook() }
         rule.waitForIdle()
-        rule.onNode(hasText("A confirms") and hasText("Confirm button") and hasClickAction()).assertExists()
+        rule.onNode(hasText("A confirms", substring = true) and hasText("Confirm button") and hasClickAction()).assertExists()
         step(1); pick("Search engine", 4, "Google"); pressShows("Ad blocker"); pick("Tracking protection", 0, "Standard")
         step(2); pressShows("Get Ember")
         step(3); pressShows("AMOLED")
@@ -2455,6 +2509,11 @@ class FirelightShotsTest {
         fun words(t: String) = t.split(Regex("\\s+")).filter { it.isNotEmpty() && !isRule(it) }
         fun whole(name: String, file: String) = org.junit.Assert.assertEquals(name, words(java.io.File(file).readText()), words(list.first { it.name == name }.text))
         whole("Wildfire", "../LICENSE"); whole("GeckoView", "../MPL-2.0.txt"); whole("Fraunces", "../docs/FRAUNCES-OFL.txt")
+        // as the kit shows them: no line that is only drawn, and a title keeps a line of its own
+        for (l in list) org.junit.Assert.assertTrue(l.name, fireLicenceText(l.text).lines().none(::isRule))
+        fun lines(name: String) = fireLicenceText(list.first { it.name == name }.text).lines().map { it.trim() }
+        org.junit.Assert.assertEquals(listOf("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"), lines("Wildfire").take(2))
+        org.junit.Assert.assertEquals(listOf("Apache License", "Version 2.0, January 2004"), lines("Guava").take(2))
         whole("Google Play services", "../Android-SDK-License.txt"); whole("AndroidX and Jetpack Compose", "../Apache-2.0.txt"); whole("Bluetooth icon from Lucide", "../ISC-Lucide.txt")
     }
 

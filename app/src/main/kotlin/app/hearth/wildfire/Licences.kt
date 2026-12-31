@@ -25,8 +25,8 @@ internal fun isRule(line: String) = line.trim().let { t -> t.length >= 5 && t.al
  * [read] gives a file of the repo, which the build copies into the app. A new part of the app needs a row here and a line in NOTICE.md.
  */
 internal fun licences(read: (String) -> String): List<FireLicence> {
-    // the kit joins the lines of a paragraph; a deep indent and the lines of dashes under a heading mean nothing in a text that fills its width
-    fun text(file: String) = read(file).lines().filterNot(::isRule).joinToString("\n") { it.trim() }.trim()
+    // the kit joins the lines of a paragraph and knows a title by its deep indent, so the indents stay. A line that is only drawn becomes an empty one
+    fun text(file: String) = read(file).lines().joinToString("\n") { if (isRule(it)) "" else it.trimEnd() }.trim('\n')
     val gpl = text("LICENSE")
     val apache = text("Apache-2.0.txt")
     return listOf(
@@ -66,13 +66,15 @@ internal fun LicencesPage(
     val compact = LocalCompact.current
     val touch = compact && !LocalController.current
     val side = if (compact) 16.dp else 28.dp
-    val right: @Composable () -> Unit = { if (!compact) status() }
+    // as in Settings: the strip beside the camera only held upright, else the time and battery in the header
+    val strip = heldUpright()
+    val right: @Composable () -> Unit = { if (!strip) status() }
     val rows = remember { list.map { FocusRequester() } }
     // the licence that had the focus last
     var at by remember { mutableIntStateOf(0) }
     FireBackdrop(fire, trap.solid()) {
         Column(Modifier.fillMaxSize()) {
-            if (compact) phoneStatus()
+            if (strip) phoneStatus()
             BoxWithConstraints(Modifier.weight(1f)) {
                 val narrow = maxWidth < FIRE_LICENCES_WIDE
                 // turned while a text was open: it stands beside the list now

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0-rc15
+
+The fifteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- 4:3 and square screens: more room
+- Setup: "Confirm button" is a card
+- Licences: titles stand on their own line
+- 4:3 and square screens: in Settings and Licences the time and battery stand in the header, as in Hearth. The setup shows no time there, so its steps have more room.
+- Setup: the choice of the theme begins in line with the title.
+
+The source of the Firelight kit (kit 41), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d5612c8
+
 ## 0.3.0-rc14
 
 The fourteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

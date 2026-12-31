@@ -72,12 +72,14 @@ fun SettingsScreen(
     val touch = compact && !LocalController.current
     val page = a.settingsPage.coerceIn(0, SettingsPages.cards.lastIndex)
     val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.SETTINGS }
-    val right: @Composable () -> Unit = { if (!compact) status() }
+    // held upright the time and battery stand in the strip beside the camera, on every other screen, 4:3 and square too, in the header
+    val strip = heldUpright()
+    val right: @Composable () -> Unit = { if (!strip) status() }
     FireBackdrop(fire, Modifier.then(trap).solid()) {
         // where the focus waits while one page is swapped for another, so it does not jump to the back button on the way
         Box(Modifier.size(1.dp).focusRequester(a.settingsPark).focusProperties { canFocus = a.settingsParked }.focusable())
         Column(Modifier.fillMaxSize()) {
-            if (compact) phoneStatus()
+            if (strip) phoneStatus()
             Box(Modifier.weight(1f)) {
                 if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
             }
