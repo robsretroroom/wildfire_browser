@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0-rc17
+
+The seventeenth test version of 0.3.0 "Firelight", with kit 42. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- The quick menu has a tab for Wildfire
+- B and Android's back always go one step back
+- Start ends the tour on every card
+- Quick menu: "This page" is only there while a page is open, and the menu opens there on Reload. On the start page it opens on the new tab "Wildfire", with Settings, Bookmarks, History, Downloads, New private tab and Text size. The theme is only in Settings now.
+- Quick menu on 4:3: Reload, Bookmark, Back and Forward stand in one row where their words fit.
+- Where no step back is left, a message asks for a second press before Wildfire closes. Closing only leaves it: tabs, downloads and what is playing carry on. Android's back gesture did nothing there before.
+- B no longer stops a page that loads. "Stop loading" is in the quick menu.
+- A page that another app opened: back leads to that app.
+- Notifications: both steps to turn them on are in Settings, System, "Notification access". The tab is only there once they are on.
+- The tour never shows "Skip tour" twice, and with a controller the first card has the hint too.
+- Setup: shorter words for the confirm button, and the cards stand closer together.
+- A tap on the hint L1 goes back a tab or a page, a tap on R1 goes forward.
+
+The source of the Firelight kit (kit 42), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/cbb11ad
+
 ## 0.3.0-rc16
 
 The sixteenth test version of 0.3.0 "Firelight", with kit 41. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

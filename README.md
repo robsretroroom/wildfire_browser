@@ -23,7 +23,7 @@ Wildfire needs **Android 12 or newer** (0.2.0: Android 8) on a 64-bit ARM device
 | Button | On a page | In Wildfire's panels |
 |---|---|---|
 | A | Open the focused link (with the cursor showing: click) | Choose |
-| B | Back a page | Close |
+| B | One step back, also while the page loads. Where none is left, a second press closes Wildfire | Back, or close |
 | X | Address bar; held: find in page | Close a tab (Tabs), remove a bookmark, visit, download or notification |
 | Y | Bookmarks | New tab (Tabs) |
 | D-pad | Jump from link to link | Move |
@@ -36,6 +36,10 @@ Wildfire needs **Android 12 or newer** (0.2.0: Android 8) on a 64-bit ARM device
 | L2 / R2 | Zoom the page out / in, both together back to 100% | |
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
+
+Android's back, as a gesture or a button, does the same as B. Closing only leaves Wildfire: tabs, downloads and what is playing carry on. A page that another app opened leads back to that app.
+
+The quick menu has the tabs This page (only while a page is open), Wildfire (settings, bookmarks, history, downloads, a new private tab, the text size), Quick settings and Notifications (only with notification access, which you turn on in Settings › System). Stop loading is there too, in place of Reload.
 
 If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Hearth). Holding A on an item does what a long press does.
 
