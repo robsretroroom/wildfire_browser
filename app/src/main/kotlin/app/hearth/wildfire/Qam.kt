@@ -61,8 +61,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,21 +340,53 @@ fun PageTiles(
     val bookmark = @Composable { m: Modifier -> Tile(Icons.bookmark, "Bookmark", if (saved) "Saved" else "Not saved", saved, m, onBookmark) }
     val toBack = @Composable { m: Modifier -> ActTile(Icons.back, "Back", back, m, null, onBack) }
     val toForward = @Composable { m: Modifier -> ActTile(FireIcons.forward, "Forward", forward, m, null, onForward) }
-    // where the menu is a low sheet, all four stand in one row, so that the next row is in view
-    val low = LocalCompact.current && !heldUpright()
-    (if (low) listOf(listOf(reload, bookmark, toBack, toForward)) else listOf(listOf(reload, bookmark), listOf(toBack, toForward))).forEach { line ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { line.forEach { it(Modifier.weight(1f)) } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // all four stand in one row, so that the next row is in view, wherever their words fit; else two by two
+        val lines = if (fourFit((maxWidth - 30.dp) / 4)) listOf(listOf(reload, bookmark, toBack, toForward)) else listOf(listOf(reload, bookmark), listOf(toBack, toForward))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            lines.forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { line.forEach { it(Modifier.weight(1f)) } } }
+        }
     }
 }
 
-/** A tile that does something and has no state: the kit's row, as high as [Tile]. Greyed it can have the focus, but A does nothing. */
+/**
+ * Whether the words of the four fit in tiles [wide] each: no word is cut or broken, a name has two lines at most. It counts what a tile can say later
+ * too (Stop loading, Not saved), so nothing moves when a page starts or ends loading.
+ */
+@Composable
+private fun fourFit(wide: Dp): Boolean {
+    val measure = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val name = fireText(FireType.BUTTON, Color.Black, FontWeight.SemiBold)
+    val tile = fireText(FireType.QUICK, Color.Black, FontWeight.SemiBold)
+    val state = fireText(FireType.CAPS, Color.Black)
+    return remember(wide, density, name, tile, state) {
+        fun width(words: String, style: TextStyle) = with(density) { measure.measure(words, style, maxLines = 1).size.width.toDp() }
+        // what the kit's row and tile leave beside the icon: 16 at each side, 18 and 12; 14 at each side, 20 and 12, with larger letters less air
+        val row = wide - 62.dp
+        val toggle = wide - (if (density.fontScale > 1f) 46.dp else 60.dp)
+        listOf("Reload", "Stop", "loading", "Back", "Forward").all { width(it, name) <= row } &&
+            width("Bookmark", tile) <= toggle && listOf("Saved", "Not saved").all { width(it, state) + 12.dp <= toggle }
+    }
+}
+
+/** A tile that does something and has no state: the kit's row, as high as [Tile]; its name may take two lines, so it stands in the row's free place. Greyed it can have the focus, but A does nothing. */
 @Composable
 private fun ActTile(icon: List<String>, title: String, enabled: Boolean, modifier: Modifier, focusRequester: FocusRequester?, onClick: () -> Unit) {
     FocusBox(
         onClick, modifier.then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }), focusRequester = focusRequester, enabled = enabled, plain = true,
         onFocus = { if (enabled) menuHints("A" to "Select", "B" to "Back") else menuHints("B" to "Back") },
     ) {
-        FireQuickRow(title, LocalFire.current, LocalItemFocused.current, Modifier.height(fireTileHeight()), icon = icon, animate = LocalAnim.current, trailing = {})
+        val fire = LocalFire.current
+        val on = LocalItemFocused.current
+        val anim = LocalAnim.current
+        FireQuickRow("", fire, on, Modifier.height(fireTileHeight()), animate = anim, trailing = {}, leading = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // as the kit draws them in this row
+                FireIcon(icon, fireInk(on, fire.onFocusAccent, fire.text, anim), size = 18.dp, stroke = 2f)
+                BasicText(title, style = fireText(FireType.BUTTON, fireInk(on, fire.onFocus, fire.text, anim), FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        })
     }
 }
 

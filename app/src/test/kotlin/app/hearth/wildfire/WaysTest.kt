@@ -247,6 +247,93 @@ class WaysTest : RealApp() {
     @Test @Config(qualifiers = FOUR_TO_THREE) fun menuWaysOnFourToThree() = menuWays()
     @Test @Config(qualifiers = UPRIGHT) fun menuWaysUpright() = menuWays()
 
+    /** Reload becomes Stop loading and back while the menu is open: the focus stays on that tile, and nothing moves. */
+    private fun loadingInTheMenu() = inApp(true) { a ->
+        page(a)
+        menu(a)
+        fun places() = listOf("Bookmark", "Back", "Forward", "Find in page").map { n -> item(a, n).boundsInWindow }
+        val at = item(a, "Reload").boundsInWindow
+        val rest = places()
+        assertEquals(listOf("Reload"), onFocus(a))
+        repeat(2) {
+            a.browser.tab!!.progress = 30; letRun(300)
+            assertEquals("the focus", listOf("Stop loading"), onFocus(a))
+            assertEquals("the tile", at, item(a, "Stop loading").boundsInWindow); assertEquals("the others", rest, places())
+            a.browser.tab!!.progress = 100; letRun(300)
+            assertEquals("the focus", listOf("Reload"), onFocus(a))
+            assertEquals("the tile", at, item(a, "Reload").boundsInWindow); assertEquals("the others", rest, places())
+        }
+        // all four are equally high
+        assertEquals(1, listOf("Reload", "Bookmark", "Back", "Forward").map { item(a, it).size.height }.distinct().size)
+    }
+    @Test @Config(qualifiers = WIDE) fun loadingInTheMenuSideways() = loadingInTheMenu()
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun loadingInTheMenuOnFourToThree() = loadingInTheMenu()
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun loadingInTheMenuOnASquare() = loadingInTheMenu()
+    @Test @Config(qualifiers = UPRIGHT) fun loadingInTheMenuUpright() = loadingInTheMenu()
+
+    /** The D-pad among the four: in one row on 4:3, two by two elsewhere, and down from the lowest row to "Find in page". */
+    private fun fourByDpad(inOneRow: Boolean) = inApp(true) { a ->
+        page(a)
+        a.browser.tab!!.let { it.canBack = true; it.canForward = true; it.app = null }
+        menu(a)
+        fun go(key: Int, to: String) { a.key(key); letRun(100); assertEquals(to, onFocus(a)?.first()) }
+        val up = KeyEvent.KEYCODE_DPAD_UP; val down = KeyEvent.KEYCODE_DPAD_DOWN; val left = KeyEvent.KEYCODE_DPAD_LEFT; val right = KeyEvent.KEYCODE_DPAD_RIGHT
+        assertEquals("Reload", onFocus(a)?.first())
+        go(right, "Bookmark")
+        if (inOneRow) {
+            go(right, "Back"); go(right, "Forward"); go(left, "Back"); go(left, "Bookmark"); go(left, "Reload")
+            for (n in 0..3) { go(down, "Find in page"); putFocus(item(a, listOf("Reload", "Bookmark", "Back", "Forward")[n])) }
+        } else {
+            go(down, "Forward"); go(left, "Back"); go(up, "Reload"); go(down, "Back"); go(right, "Forward"); go(up, "Bookmark"); go(left, "Reload")
+            go(down, "Back"); go(down, "Find in page")
+            putFocus(item(a, "Forward")); go(down, "Find in page")
+        }
+    }
+    @Test @Config(qualifiers = WIDE) fun fourByDpadSideways() = fourByDpad(false)
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun fourByDpadOnFourToThree() = fourByDpad(true)
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun fourByDpadOnASquare() = fourByDpad(false)
+    @Test @Config(qualifiers = UPRIGHT) fun fourByDpadUpright() = fourByDpad(false)
+
+    /** On every tab of the real menu no text is cut with "…" and no word is broken in two, whatever state its rows are in. */
+    private fun nothingIsCut(controller: Boolean) = inApp(controller) { a ->
+        val cut = linkedSetOf<String>()
+        fun look(where: String) {
+            fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+            val root = (a.composeView as androidx.compose.ui.node.RootForTest).semanticsOwner.unmergedRootSemanticsNode
+            val texts = all(all(root).first { it.config.getOrNull(SemanticsProperties.TestTag) == "quick menu" }).filter { SemanticsActions.GetTextLayoutResult in it.config }
+            assertTrue("$where: ${texts.size} texts", texts.size > 3)
+            for (n in texts) {
+                val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+                n.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                val t = r[0]; val s = t.layoutInput.text.text
+                val short = (0 until t.lineCount).any { t.isLineEllipsized(it) } || t.didOverflowHeight || t.didOverflowWidth
+                val broken = (0 until t.lineCount - 1).any { !s[t.getLineEnd(it) - 1].isWhitespace() }
+                if (short || broken) cut += "$where: $s"
+            }
+        }
+        page(a)
+        access(a, true)
+        Notifs.media = MediaInfo("none.music", "Music", "Lo-fi", "Chill Hop", null, true, 65_000, 180_000, 0, 1f)
+        Notifs.items = listOf(NItem("one", "none.one", "Discord", "Max", "Up for co-op?", 0L, false, null, true))
+        val t = a.browser.tab!!
+        t.canBack = true; t.zoom = 5f; t.pageLang = "pt"; t.app = "Example" to Intent(Intent.ACTION_VIEW)
+        for (state in 0..2) {
+            t.progress = if (state == 1) 30 else 100
+            t.translated = state == 2; t.desktop = state == 2
+            menu(a)
+            for (tab in a.qamTabs) { a.qamTab = tab; letRun(300); look("$tab") }
+            if (state == 0) { a.qamTab = QamTab.PAGE; letRun(200); a.toggleBookmark(); letRun(300); look("saved") }
+            a.leaveMenu(); letRun(300)
+        }
+        t.url = ""; letRun(200); menu(a); look("the start page"); a.leaveMenu(); letRun(300)
+        assertEquals("cut", emptyList<String>(), cut.toList())
+    }
+    @Test @Config(qualifiers = WIDE) fun nothingIsCutSideways() = nothingIsCut(true)
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun nothingIsCutOnFourToThree() = nothingIsCut(true)
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun nothingIsCutOnASquare() = nothingIsCut(true)
+    @Test @Config(qualifiers = UPRIGHT) fun nothingIsCutUpright() = nothingIsCut(false)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun nothingIsCutOnAPhoneSideways() = nothingIsCut(false)
+
     @Test fun downloadsInWords() = assertEquals(listOf("Nothing is downloading", "1 download running", "2 downloads running"), listOf(0, 1, 2).map(::downloadsLine))
 
     /** A tap on L1 does what L1 does, one on R1 what R1 does, in the menu, the settings and the licences. */
