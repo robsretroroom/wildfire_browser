@@ -34,7 +34,6 @@ fun Modifier.tourTarget(key: String) = this.onGloballyPositioned { MainActivity.
 /** One card: what it lights ([target]), the controller key it explains ([key], lit in the hint bar too), and its words. */
 private class TourStep(val target: String?, val key: String?, val title: String, val pad: String, val touch: String, val touchTarget: String? = target)
 
-private const val MENU_HOLDS = "Wildfire with its settings, bookmarks, history and downloads, and quick settings"
 private const val MENU_BOOKMARKS = "The quick menu opens your bookmarks and their folders, and saves the page you are on."
 
 /** The setup already covered the settings: the tour only shows the buttons, five cards. */
@@ -49,8 +48,8 @@ private fun tourSteps(ember: Boolean, look: Look) = listOf(
         "Start slides your tabs down from the top, with a new tab there. R1 shows the private tabs, L1 the normal ones. Down from a tab reaches its X.",
         "This button slides your tabs down from the top. Swipe a tab sideways, or touch its X, to close it."),
     TourStep("menu", "Select", "The quick menu",
-        "Select opens it: this page, $MENU_HOLDS.",
-        "This button opens it: this page, $MENU_HOLDS."),
+        "Select opens it: this page, quick settings, notifications and Wildfire's settings.",
+        "This button opens it: this page, quick settings, notifications and Wildfire's settings."),
     TourStep(null, "Y", "Bookmarks",
         "${look.yLetter} opens your bookmarks and their folders. Save the page you are on from the quick menu.",
         "This button opens your bookmarks and their folders. Save the page you are on from the quick menu.", touchTarget = "bookmarks"),
@@ -144,21 +143,19 @@ fun TourView(
         }
         val last = step == count - 1
         FireTourCard(title, text, step, count, fire, place.width(min(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)).pointerInput(Unit) { detectTapGestures { } }) {
-            // the button on the last card only ends the tour itself: there is nothing left to skip, though Start still ends it there
-            if (step > 0) {
-                val back = rememberFocusItem(onBack)
-                FireButton("Back", fire, back.focused, back.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
-            }
-            // Start skips on every card, and the hint says it; the button is only there where that hint isn't
-            if (!controller && !last) {
+            // two buttons that stay on every card and only change their words, so the focus never leaves them
+            val back = rememberFocusItem(onBack)
+            FireButton(if (step == 0) "Skip tour" else "Back", fire, back.focused, back.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
+            // Start skips on every card, by touch a button does; the first card says it on its own button, on the last there is nothing left to skip
+            if (!controller && step > 0 && !last) {
                 val skip = rememberFocusItem(onSkip)
                 FireButton("Skip tour", fire, skip.focused, skip.modifier, style = FireButtonStyle.Quiet, animate = LocalAnim.current)
             }
-            if (controller && !last) {
-                if (step > 0) Spacer(Modifier.weight(1f))
-                fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it) }
-            }
             Spacer(Modifier.weight(1f))
+            if (controller && step > 0 && !last) {
+                fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it) }
+                Spacer(Modifier.weight(1f))
+            }
             val go = rememberFocusItem(onNext, next)
             FireButton(if (last) "Start browsing" else "Next", fire, go.focused, go.modifier, style = FireButtonStyle.Primary, animate = LocalAnim.current)
         }

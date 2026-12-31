@@ -389,9 +389,7 @@ fun fireHints(hints: List<Pair<String, String>>): List<FireHint> {
     val made = hints.map { (k, v) ->
         val keys = k.split("/")
         val shown = keys.joinToString("/") { part -> when (part) { "A" -> look.confirmLetter; "B" -> look.backLetter; "X" -> look.xLetter; "Y" -> look.yLetter; else -> part } }
-        // two keys that go two ways: each has its own tap, and the word goes with the second
-        val two = k == "L1/R1"
-        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onFirst = if (two) HintButton("L1", press) else null, onClick = HintButton(if (two) "R1" else keys[0], press))
+        FireHint(shown, v, app.hearth.wildfire.firelight.firePriority(k), onClick = HintButton(if (k == "L1/R1") "R1" else keys[0], press))
     }
     return fireInOrder(made) { (it.onClick as HintButton).role }
 }

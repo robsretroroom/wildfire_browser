@@ -214,13 +214,14 @@ fun BrowserScreen(a: MainActivity) {
         // "With the cursor": on a web page the hints lie over its lower edge, so nothing moves when they come and go
         val hintsOver = hintBar && a.prefs.hintMode == HINTS_CURSOR && tab != null && !tab.isStart
         val hints = @Composable {
+            val loading = tab?.loading == true
             val own = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
             // a dialog ends above the bar and has its own hints
             else if (a.dialogHints != null) a.dialogHints.orEmpty()
             // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
             else if (a.findOpen) findHints
             else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
-                "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to "Back", "X" to "Address",
+                "A" to (if (a.cursorVisible) "Click" else "Open"), "B" to (if (loading) "Stop" else "Back"), "X" to "Address",
                 "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
             )
             // the app's own button, only on a wide screen; a window and typing an address have none
@@ -299,23 +300,16 @@ fun BrowserScreen(a: MainActivity) {
         if (a.touring) TourOverlay(a)
         if (a.prefs.diag) DiagLine(a)
 
-        // 12 above the bar; in the setup 12 above its buttons, which are 56 high and stand 16 above the edge
-        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (a.setup) SETUP_BUTTONS else FireSpec.BAR) + FireSpec.EDGE, start = 16.dp, end = 16.dp)
-        val closing = a.closing
-        if (closing != null) ClosingMessage(closing.b, place) else a.message?.let { m -> FireMessage(m.text, fire, place, ok = m.ok) }
+        a.message?.let { m ->
+            // 12 above the bar; in the setup 12 above its buttons, which are 56 high and stand 16 above the edge
+            val under = if (a.setup) SETUP_BUTTONS else FireSpec.BAR
+            FireMessage(m.text, fire, Modifier.align(Alignment.BottomCenter).padding(bottom = under + FireSpec.EDGE, start = 16.dp, end = 16.dp), ok = m.ok)
         }
         }
+        }
     }
     }
     }
-}
-
-/** Where no step back is left: another press closes Wildfire. After B ([b]) it shows the letter printed on it, after Android's back only words. */
-@Composable
-fun ClosingMessage(b: Boolean, modifier: Modifier = Modifier) {
-    val fire = LocalFire.current
-    if (b) FireKeyMessage("Press", fire, modifier, key = LocalLook.current.backLetter, after = "again to close Wildfire")
-    else FireKeyMessage("Go back again to close Wildfire", fire, modifier)
 }
 
 /** How far the setup's large buttons reach up from the lower edge. */

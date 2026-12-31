@@ -87,12 +87,12 @@ fun SettingsScreen(
     }
 }
 
-/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Those of an open dialog come first. A tap on L1 goes to the page before, on R1 to the next. */
+/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Those of an open dialog come first. A tap on L1/R1 goes to the next page. */
 @Composable
 private fun settingsHints(a: MainActivity, touch: Boolean, vararg own: Pair<String, String>): List<FireHint> {
     if (touch) return emptyList()
     val shown = a.dialogHints ?: (own.toList() + ("L1/R1" to "Page"))
-    return fireHints(shown).map { h -> if ((h.onClick as? HintButton)?.role == "R1") h.copy(onFirst = { a.turnSettings(-1) }, onClick = { a.turnSettings(1) }) else h }
+    return fireHints(shown).map { h -> if ((h.onClick as? HintButton)?.role == "R1") h.copy(onClick = { a.turnSettings(1) }) else h }
 }
 
 @Composable
@@ -491,7 +491,7 @@ private fun SystemPage(a: MainActivity, version: String) {
     Setting(
         "Notification access", "Your notifications in the quick menu", "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
         if (Notifs.hasAccess(a)) "On" else "Off", opens = true,
-    ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
+    ) { a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     Group("Help")
     Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }

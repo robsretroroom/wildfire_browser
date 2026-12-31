@@ -17,13 +17,16 @@ import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
 
+/** A line that is only drawn, with dashes or equals signs. */
+internal fun isRule(line: String) = line.trim().let { t -> t.length >= 5 && t.all { it == '-' || it == '=' } }
+
 /**
  * Every part Wildfire contains, with its owner and the full text of its licence: Wildfire first, then what it is based on, then the rest.
  * [read] gives a file of the repo, which the build copies into the app. A new part of the app needs a row here and a line in NOTICE.md.
  */
 internal fun licences(read: (String) -> String): List<FireLicence> {
-    // the kit joins the lines of a paragraph, knows a title by its deep indent, so the indents stay, and leaves out lines that are only drawn
-    fun text(file: String) = read(file).lines().joinToString("\n") { it.trimEnd() }.trim('\n')
+    // the kit joins the lines of a paragraph and knows a title by its deep indent, so the indents stay. A line that is only drawn becomes an empty one
+    fun text(file: String) = read(file).lines().joinToString("\n") { if (isRule(it)) "" else it.trimEnd() }.trim('\n')
     val gpl = text("LICENSE")
     val apache = text("Apache-2.0.txt")
     return listOf(

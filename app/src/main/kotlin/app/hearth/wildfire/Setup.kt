@@ -272,9 +272,8 @@ private fun Welcome(a: MainActivity) {
     }
     val known = a.look.letters.value.takeIf { s.letterPrint.isNotEmpty() }
     // below Hearth's rows it is a row like them; alone it is a card, as in "A few extras"
-    val says = if (known == null) LEARN else "$known. Press to change"
-    if (learn && hearth) Setting("Confirm button", says, opens = true, last = true) { a.dialog = Dlg.LearnConfirm }
-    if (learn && !hearth) Cards(listOf { m -> Option("Confirm button", says, m, LocalSettingRows.current.first, null) { a.dialog = Dlg.LearnConfirm } })
+    if (learn && hearth) Setting("Confirm button", LEARN, value = known, opens = true, last = true) { a.dialog = Dlg.LearnConfirm }
+    if (learn && !hearth) Cards(listOf { m -> Option("Confirm button", if (known == null) LEARN else "$known. Press here to change it", m, LocalSettingRows.current.first, null) { a.dialog = Dlg.LearnConfirm } })
     if (letter) Setting(
         "Letter on the button", "The one printed on the button that confirms", value = if (s.letterPrint.isEmpty()) "Not set" else a.look.confirmLetter, opens = true, last = true,
     ) { a.askLetter() }
@@ -360,11 +359,11 @@ private fun Extras(a: MainActivity) {
     Cards(cards)
 }
 
-/** Cards of a step: two in a row, 24 apart, one on a phone held upright; the rows stand 12 apart. A single one is as wide as it would be beside another. */
+/** Cards of a step: two in a row, one on a phone held upright. A single one is as wide as it would be beside another. */
 @Composable
 private fun Cards(cards: List<@Composable (Modifier) -> Unit>) {
     val each = if (heldUpright()) 1 else 2
-    Column(Modifier.padding(vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
         cards.chunked(each).forEach { line ->
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 line.forEach { it(Modifier.weight(1f).fillMaxHeight()) }

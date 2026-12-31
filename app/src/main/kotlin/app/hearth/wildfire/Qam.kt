@@ -8,7 +8,9 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
@@ -81,9 +83,9 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** The tabs of the quick menu in their order. Which of them are there says [MainActivity.qamTabs]. */
+/** The tabs of the quick menu, as in Hearth: the page, quick settings and notifications. */
 enum class QamTab(val label: String, val icon: List<String>) {
-    PAGE("This page", Icons.page), WILDFIRE("Wildfire", FireIcons.globe), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
+    PAGE("This page", Icons.page), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
 }
 
 /**
@@ -100,25 +102,19 @@ fun QuickMenu(a: MainActivity) {
     val stands = a.overlay == Overlay.MENU && a.qamSlide.fullyOpen
     LaunchedEffect(stands) { if (stands) listFirst.tryFocus() }
     a.qamRail = { rail[a.qamTab]?.tryFocus() }
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val tabs = a.qamTabs
-    // a tab that goes away while it is open: the menu moves on to Quick settings, and the focus stays in the menu
-    val tab = if (a.qamTab in tabs) a.qamTab else QamTab.QUICK
-    LaunchedEffect(tab) { if (a.qamTab != tab) { a.qamTab = tab; androidx.compose.runtime.withFrameNanos { }; if (stands) listFirst.startHere() } }
     // as in Hearth's quick menu: pulls the controller in, keeps it inside, and takes it back when a row it was on disappears
     val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.MENU && a.qamSlide.fullyOpen }
     val battery = rememberBatteryLine()
-    val (title, sub) = qamHeader(a, tab, battery)
+    val (title, sub) = qamHeader(a, battery)
     // L1 and R1 switch the tabs, except while a slider is being changed
     val hints = a.dialogHints ?: ((if (a.sliderCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + a.qamHints)
     QuickPanel(
-        a.qamSlide, tabs, tab, title, sub, Notifs.items.isNotEmpty(), hints, rail, trap,
+        a.qamSlide, a.qamTab, title, sub, Notifs.items.isNotEmpty(), hints, rail, trap,
         onTab = { Sounds.tab(); a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
         onLetGo = { open -> if (open) a.overlay = Overlay.MENU else if (a.overlay == Overlay.MENU) a.close() },
     ) {
-        when (tab) {
+        when (a.qamTab) {
             QamTab.PAGE -> PageTab(a, listFirst)
-            QamTab.WILDFIRE -> WildfireTab(a, listFirst)
             QamTab.QUICK -> QuickTab(a, listFirst)
             QamTab.NOTIFICATIONS -> NotificationsTab(a, listFirst)
         }
@@ -128,7 +124,7 @@ fun QuickMenu(a: MainActivity) {
 /** The quick menu from its data alone, so the pictures can draw it too: the panel, its round tabs, the header, the rows and the hints. */
 @Composable
 fun QuickPanel(
-    slide: FireQuickSlide, tabs: List<QamTab>, tab: QamTab, title: String, sub: String, waiting: Boolean, hints: List<Pair<String, String>>, rail: Map<QamTab, FocusRequester>,
+    slide: FireQuickSlide, tab: QamTab, title: String, sub: String, waiting: Boolean, hints: List<Pair<String, String>>, rail: Map<QamTab, FocusRequester>,
     trap: Modifier, onTab: (QamTab) -> Unit, onAside: () -> Unit, onLetGo: (open: Boolean) -> Unit,
     status: @Composable () -> Unit = { StatusBar() }, rows: @Composable ColumnScope.() -> Unit,
 ) {
@@ -138,7 +134,7 @@ fun QuickPanel(
         // the dark behind it fades along; it lies beside the panel, never around it
         Box(Modifier.fillMaxSize().drawBehind { drawRect(fire.scrim, alpha = 1f - slide.away) }.tap(onAside))
         val railButtons: @Composable () -> Unit = {
-            tabs.forEach { t -> RailButton(t, t == tab, t == QamTab.NOTIFICATIONS && waiting, rail.getValue(t)) { onTab(t) } }
+            QamTab.entries.forEach { t -> RailButton(t, t == tab, t == QamTab.NOTIFICATIONS && waiting, rail.getValue(t)) { onTab(t) } }
         }
         val body: @Composable (Modifier) -> Unit = { m ->
             // beside the round tabs the same room on both sides: 18 from the handle, and 18 to the buttons (8 here, 10 in their bar)
@@ -180,21 +176,17 @@ fun QuickPanel(
     }
 }
 
-private fun qamHeader(a: MainActivity, tab: QamTab, battery: String): Pair<String, String> {
+private fun qamHeader(a: MainActivity, battery: String): Pair<String, String> {
     val t = a.browser.tab
-    return tab.label to when (tab) {
-        QamTab.PAGE -> if (t == null) "" else listOf(host(t.url), "${t.blocked} blocked").joinToString(" · ")
-        QamTab.WILDFIRE -> downloadsLine(Downloads.items.count { it.state == DState.RUNNING })
-        QamTab.QUICK -> battery
-        QamTab.NOTIFICATIONS -> if (Notifs.items.isEmpty()) "Nothing new" else "${Notifs.items.size} waiting"
+    return when (a.qamTab) {
+        QamTab.PAGE -> a.qamTab.label to if (t == null || t.isStart) "Start page" else listOf(host(t.url), "${t.blocked} blocked").joinToString(" · ")
+        QamTab.QUICK -> "Quick settings" to battery
+        QamTab.NOTIFICATIONS -> "Notifications" to when {
+            !Notifs.connected -> "Needs notification access"
+            Notifs.items.isEmpty() -> "Nothing new"
+            else -> "${Notifs.items.size} waiting"
+        }
     }
-}
-
-/** The line under "Wildfire" in the quick menu. */
-fun downloadsLine(running: Int): String = when (running) {
-    0 -> "Nothing is downloading"
-    1 -> "1 download running"
-    else -> "$running downloads running"
 }
 
 /** "On battery" or "Charging, full in 40 min", looked at every 10 seconds. */
@@ -261,70 +253,52 @@ fun QRow(
 
 // ---- This page ----
 
-/** What can be done with the open page; it is there only while one is open. The focus starts on Reload. */
 @Composable
 internal fun PageTab(a: MainActivity, first: FocusRequester) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val tab = a.browser.tab ?: return
-    val saved = a.prefs.bookmarks.any { it.url == tab.url }
-    PageTiles(
-        tab.loading, saved, tab.canBack, tab.canForward, first,
-        onReload = { if (tab.loading) tab.session.stop() else tab.session.reload(); a.close() }, onBookmark = { a.toggleBookmark() },
-        onBack = { tab.session.goBack(); a.close() }, onForward = { tab.session.goForward(); a.close() },
-    )
-    tab.app?.let { (name, intent) ->
-        QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.leaveMenu(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it", ok = false) } }
-    }
-    QRow("Find in page", if (!a.touched) "Or hold ${LocalLook.current.xLetter} on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
-    QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
-    ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
-    QRow(
-        if (tab.translated) "Show the original" else "Translate page",
-        if (tab.translated) null else "On this device, nothing is sent anywhere",
-        tab.pageLang?.let { langName(it) }, Icons.translate,
-    ) { a.close(); a.browser.translate(tab, a::toast) }
-    QRow("Desktop site", "Remembered for ${host(tab.url)}", if (tab.desktop) "On" else "Off", Icons.desktop, ember = tab.desktop) { a.browser.setDesktop(tab, !tab.desktop); a.close() }
-    if (a.hasGamepad()) {
-        QRow("Controller to the page", "For web games. Hold Select to get it back", if (a.prefs.isPad(host(tab.url))) "On" else "Off", Icons.pad, ember = a.prefs.isPad(host(tab.url))) {
-            a.setPad(tab, !a.prefs.isPad(host(tab.url))); a.close()
+    val t = a.browser.tab
+    val page = t != null && !t.isStart
+    // the way into the settings is the first row; on a page the focus starts below it, on what is used most
+    SettingsRow(if (page) null else first) { a.leaveMenu(); a.openSettings() }
+    if (page) {
+        val tab = t!!
+        val saved = a.prefs.bookmarks.any { it.url == tab.url }
+        PageTiles(
+            tab.loading, saved, tab.canBack, tab.canForward, first,
+            onReload = { if (tab.loading) tab.session.stop() else tab.session.reload(); a.close() }, onBookmark = { a.toggleBookmark() },
+            onBack = { tab.session.goBack(); a.close() }, onForward = { tab.session.goForward(); a.close() },
+        )
+        tab.app?.let { (name, intent) ->
+            QRow("Open in $name", "This page has its own app", icon = Icons.app) { a.leaveMenu(); runCatching { a.startActivity(intent) }.onFailure { a.toast("$name could not open it", ok = false) } }
         }
+        QRow("Find in page", if (!a.touched) "Or hold ${LocalLook.current.xLetter} on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
+        QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
+        ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
+        QRow(
+            if (tab.translated) "Show the original" else "Translate page",
+            if (tab.translated) null else "On this device, nothing is sent anywhere",
+            tab.pageLang?.let { langName(it) }, Icons.translate,
+        ) { a.close(); a.browser.translate(tab, a::toast) }
+        QRow("Desktop site", "Remembered for ${host(tab.url)}", if (tab.desktop) "On" else "Off", Icons.desktop, ember = tab.desktop) { a.browser.setDesktop(tab, !tab.desktop); a.close() }
+        if (a.hasGamepad()) {
+            QRow("Controller to the page", "For web games. Hold Select to get it back", if (a.prefs.isPad(host(tab.url))) "On" else "Off", Icons.pad, ember = a.prefs.isPad(host(tab.url))) {
+                a.setPad(tab, !a.prefs.isPad(host(tab.url))); a.close()
+            }
+        }
+        QRow("Share", icon = FireIcons.share) { a.share() }
+        QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
     }
-    QRow("Share", icon = FireIcons.share) { a.share() }
-    QRow("Add to home screen", icon = Icons.home) { a.addShortcut() }
-}
-
-// ---- Wildfire ----
-
-/** What belongs to all of Wildfire, not only to a page. Settings comes first, and the focus starts there. */
-@Composable
-internal fun WildfireTab(a: MainActivity, first: FocusRequester) {
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val running = Downloads.items.count { it.state == DState.RUNNING }
-    WildfireRows(running, a.prefs.textSize, first) { row ->
+    WildfireRows(running, a.prefs.textSize) { row ->
         when (row) {
-            WildfireRow.SETTINGS -> { a.leaveMenu(); a.openSettings() }
+            WildfireRow.PRIVATE -> a.newTab(true)
             WildfireRow.BOOKMARKS -> { a.leaveMenu(); a.dialog = Dlg.Bookmarks }
             WildfireRow.HISTORY -> { a.leaveMenu(); a.dialog = Dlg.History }
             WildfireRow.DOWNLOADS -> { a.leaveMenu(); a.dialog = Dlg.Downloads }
-            WildfireRow.PRIVATE -> a.newTab(true)
             WildfireRow.TEXT -> a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(a.prefs.textSize)) { i -> a.setTextSize(textSizes[i]) }
         }
     }
 }
-
-enum class WildfireRow { SETTINGS, BOOKMARKS, HISTORY, DOWNLOADS, PRIVATE, TEXT }
-
-@Composable
-fun WildfireRows(running: Int, textSize: Int, first: FocusRequester? = null, onRow: (WildfireRow) -> Unit) {
-    QRow("Settings", icon = Icons.settings, chevron = true, focusRequester = first) { onRow(WildfireRow.SETTINGS) }
-    QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { onRow(WildfireRow.BOOKMARKS) }
-    QRow("History", icon = Icons.history, chevron = true) { onRow(WildfireRow.HISTORY) }
-    QRow("Downloads", if (running > 0) "$running running" else null, icon = FireIcons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
-    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) { onRow(WildfireRow.PRIVATE) }
-    QRow("Text size", "Of every page", "$textSize%", Icons.text) { onRow(WildfireRow.TEXT) }
-}
-
-// ---- This page, its parts ----
 
 /** What is used most: Reload (or Stop loading), Bookmark with its state, Back and Forward. One that can do nothing is greyed. */
 @Composable
@@ -332,14 +306,13 @@ fun PageTiles(
     loading: Boolean, saved: Boolean, back: Boolean, forward: Boolean, first: FocusRequester?,
     onReload: () -> Unit, onBookmark: () -> Unit, onBack: () -> Unit, onForward: () -> Unit,
 ) {
-    val reload = @Composable { m: Modifier -> ActTile(if (loading) Icons.close else Icons.reload, if (loading) "Stop loading" else "Reload", true, m, first, onReload) }
-    val bookmark = @Composable { m: Modifier -> Tile(Icons.bookmark, "Bookmark", if (saved) "Saved" else "Not saved", saved, m, onBookmark) }
-    val toBack = @Composable { m: Modifier -> ActTile(Icons.back, "Back", back, m, null, onBack) }
-    val toForward = @Composable { m: Modifier -> ActTile(FireIcons.forward, "Forward", forward, m, null, onForward) }
-    // where the menu is a low sheet, all four stand in one row, so that the next row is in view
-    val low = LocalCompact.current && !heldUpright()
-    (if (low) listOf(listOf(reload, bookmark, toBack, toForward)) else listOf(listOf(reload, bookmark), listOf(toBack, toForward))).forEach { line ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { line.forEach { it(Modifier.weight(1f)) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActTile(if (loading) Icons.close else Icons.reload, if (loading) "Stop loading" else "Reload", true, Modifier.weight(1f), first, onReload)
+        Tile(Icons.bookmark, "Bookmark", if (saved) "Saved" else "Not saved", saved, Modifier.weight(1f), onBookmark)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActTile(Icons.back, "Back", back, Modifier.weight(1f), null, onBack)
+        ActTile(FireIcons.forward, "Forward", forward, Modifier.weight(1f), null, onForward)
     }
 }
 
@@ -350,8 +323,25 @@ private fun ActTile(icon: List<String>, title: String, enabled: Boolean, modifie
         onClick, modifier.then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }), focusRequester = focusRequester, enabled = enabled, plain = true,
         onFocus = { if (enabled) menuHints("A" to "Select", "B" to "Back") else menuHints("B" to "Back") },
     ) {
-        FireQuickRow(title, LocalFire.current, LocalItemFocused.current, Modifier.height(fireTileHeight()), icon = icon, animate = LocalAnim.current, trailing = {})
+        FireQuickRow(title, LocalFire.current, LocalItemFocused.current, Modifier.height(74.dp), icon = icon, animate = LocalAnim.current, trailing = {})
     }
+}
+
+enum class WildfireRow { PRIVATE, BOOKMARKS, HISTORY, DOWNLOADS, TEXT }
+
+/** The first row of the menu: Wildfire's settings. */
+@Composable
+fun SettingsRow(first: FocusRequester?, onClick: () -> Unit) = QRow("Settings", icon = Icons.settings, chevron = true, focusRequester = first, onClick = onClick)
+
+/** The group for all of Wildfire, not only this page. */
+@Composable
+fun WildfireRows(running: Int, textSize: Int, onRow: (WildfireRow) -> Unit) {
+    BasicText("WILDFIRE", Modifier.padding(start = 4.dp, top = 6.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
+    QRow("New private tab", "No history, cookies go when it closes", icon = Icons.mask) { onRow(WildfireRow.PRIVATE) }
+    QRow("Bookmarks", icon = Icons.bookmark, chevron = true) { onRow(WildfireRow.BOOKMARKS) }
+    QRow("History", icon = Icons.history, chevron = true) { onRow(WildfireRow.HISTORY) }
+    QRow("Downloads", if (running > 0) "$running running" else null, icon = app.hearth.wildfire.firelight.FireIcons.download, chevron = true) { onRow(WildfireRow.DOWNLOADS) }
+    QRow("Text size", "Of every page", "$textSize%", Icons.text) { onRow(WildfireRow.TEXT) }
 }
 
 /** The page's zoom: − and + beside the level, as L2 and R2 do on the controller. A greyed button does nothing, so it has no hint. */
@@ -418,11 +408,17 @@ private fun QuickTab(a: MainActivity, first: FocusRequester) {
             tick++
         }
     }
-    val awake = a.keepAwake
-    Tile(Icons.eye, "Keep awake", if (awake) "On" else "Off", awake, Modifier.fillMaxWidth()) {
-        a.keepAwake = !awake
-        if (a.keepAwake) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        tick++
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // always lit, as in Hearth: a theme is never off
+        Tile(Icons.theme, "Theme", if (a.prefs.matchHearth) "From Hearth" else themeNames[a.prefs.themeIndex.coerceIn(0, 3)], true, Modifier.weight(1f)) {
+            if (a.prefs.matchHearth) a.toast("Hearth sets the theme")
+            else { a.prefs.themeIndex = (a.prefs.themeIndex + 1) % themeNames.size; a.updateLook() }
+        }
+        val awake = a.keepAwake
+        Tile(Icons.eye, "Keep awake", if (awake) "On" else "Off", awake, Modifier.weight(1f)) {
+            a.keepAwake = !awake
+            if (a.keepAwake) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
     QRow("Android settings", icon = Icons.phone, chevron = true) { a.startSafe(Intent(Settings.ACTION_SETTINGS)) }
 }
@@ -513,6 +509,21 @@ fun SliderRow(icon: List<String>, title: String, start: Int, focus: FocusRequest
 @Composable
 private fun NotificationsTab(a: MainActivity, first: FocusRequester) {
     a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val ctx = LocalContext.current
+    if (!Notifs.hasAccess(ctx) || !Notifs.connected) {
+        MenuText("Wildfire can show the notifications of your other apps here, as Hearth does. Nothing is stored or sent anywhere.")
+        if (Build.VERSION.SDK_INT >= 33) {
+            MenuText("Android 13 and newer: App info › ⋮ › Allow restricted settings")
+            QRow("Allow restricted settings", icon = Icons.lock, focusRequester = first) {
+                a.startSafe(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+            }
+        }
+        QRow("Turn on Wildfire", "Notification access, in Android's settings", icon = Icons.bell, chevron = true,
+            focusRequester = if (Build.VERSION.SDK_INT >= 33) null else first) {
+            a.startSafe(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        return
+    }
     var focusUsed = false
     fun req(): FocusRequester? = if (!focusUsed) { focusUsed = true; first } else null
     Notifs.media?.let { m -> MediaCard(m, req()) }
