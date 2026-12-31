@@ -1855,7 +1855,7 @@ class FirelightShotsTest {
         draw("learn")
         a.askLetter { a.toast("Confirm button set", ok = true) }
         letRun(400)
-        org.junit.Assert.assertTrue("its letter: ${box("Y")} $next", box("Y").bottom + 30 * u <= next.top)
+        org.junit.Assert.assertTrue("its letter: ${box(letterNames.last())} $next", box(letterNames.last()).bottom + 30 * u <= next.top)
         draw("letter")
         (a.dialog as Dlg.Pick).let { a.dialog = null; it.onPick(0) }
         letRun(400)
