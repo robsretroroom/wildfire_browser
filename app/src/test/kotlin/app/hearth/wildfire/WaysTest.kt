@@ -306,9 +306,9 @@ class WaysTest : RealApp() {
                 val r = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
                 n.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
                 val t = r[0]; val s = t.layoutInput.text.text
-                val short = (0 until t.lineCount).any { t.isLineEllipsized(it) } || t.didOverflowHeight || (0 until t.lineCount).any { t.getLineRight(it) > t.size.width + 1f }
+                val short = (0 until t.lineCount).any { t.isLineEllipsized(it) } || t.didOverflowHeight || t.lineCount == 1 && t.multiParagraph.intrinsics.maxIntrinsicWidth > t.size.width + 1f
                 val broken = (0 until t.lineCount - 1).any { !s[t.getLineEnd(it) - 1].isWhitespace() }
-                if (short || broken) cut += "$where: $s"
+                if (short || broken) cut += "$where: $s (${t.multiParagraph.intrinsics.maxIntrinsicWidth.toInt()} in ${t.size.width}, ${t.lineCount} lines)"
             }
         }
         page(a)
