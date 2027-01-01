@@ -23,8 +23,8 @@ import kotlin.math.abs
 class BarsTest : RealApp() {
     /** A web page is open. [taken]: it uses every finger itself. */
     private fun onAPage(controller: Boolean = true, taken: () -> Boolean = { false }, late: Long = 0, set: (Prefs) -> Unit = {}, test: (MainActivity) -> Unit) = inApp(controller, set = set) { a ->
-        // Firefox's own files for the phone can't be loaded here: that is the only thing that may have gone wrong at the start
-        (a.dialog as? Dlg.Crash)?.let { assertTrue("Wildfire closed by itself: ${it.report}", "UnsatisfiedLinkError" in it.report); a.dialog = null; letRun(100) }
+        // Firefox's own files for the phone can't be loaded here: that is the only thing that may have gone wrong at the start, and it is told once
+        (a.dialog as? Dlg.Crash)?.let { assertTrue("Wildfire closed by itself: ${it.report}", "GeckoLoader.loadMozGlue" in it.report); a.dialog = null; letRun(100) }
         val t = a.browser.tab!!
         MainActivity.engineTouch = { _, _ -> }
         MainActivity.touchAnswer = { answer -> val is_ = taken(); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ answer(is_) }, late) }
@@ -307,13 +307,25 @@ class BarsTest : RealApp() {
             stick(a, right = 1f, ms = 600); a.dpad(KeyEvent.KEYCODE_DPAD_DOWN); assertFalse("by scrolling. ${state(a)}", a.barsGone)
             hold(a); assertTrue("held. ${state(a)}", a.barsGone); hold(a); assertFalse(a.barsGone)
         }
-        onAPage { a ->
+        onAPage(set = { it.hideBars = true }) { a ->
             controller(true)
             a.browser.tab!!.scrollY = 3000f
             hold(a); isAway(a, "held")
             stick(a, right = -1f, ms = 600); isAway(a, "scrolling up")
             hold(a); isThere(a, "held again")
         } } finally { controller(false) }
+    }
+
+    /** A page that stands still costs nothing: nothing is laid out again. */
+    @Test fun standingStillIsFree() = onAPage { a ->
+        a.browser.tab!!.scrollY = 3000f
+        for (gone in listOf(false, true)) {
+            if (gone) stick(a, right = 1f, ms = 400)
+            letRun(1000)
+            val before = a.barsSlide.laidOut
+            letRun(2000)
+            assertTrue("gone $gone: laid out ${a.barsSlide.laidOut - before} times in 2 seconds", a.barsSlide.laidOut - before <= 2)
+        }
     }
 
     /** With the find bar the page ends at the bars, so nothing that was found lies under one; afterwards it is as before. */

@@ -108,9 +108,11 @@ class BarsSlide {
     private var header = 0f
     private var bar = 0f
     private var end = 0f
+    /** How often the page was laid out, for the tests. */
+    internal var laidOut = 0; private set
 
     fun measured(unit: Float, top: Int, header: Int, bar: Int, end: Int) {
-        this.unit = unit; this.top = top.toFloat(); this.header = header.toFloat(); this.bar = bar.toFloat(); this.end = end.toFloat()
+        this.unit = unit; this.top = top.toFloat(); this.header = header.toFloat(); this.bar = bar.toFloat(); this.end = end.toFloat(); laidOut++
     }
 
     /** What is seen of the page, from the top of the screen. */
