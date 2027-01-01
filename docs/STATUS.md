@@ -14,11 +14,14 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 2. **With kit 44** (planned, not built: wait for Paul's message): the tree for the tab "Wildfire" comes from the kit's `FireIcons`, and a tap on a row that Hearth locks comes from the kit too. Wildfire's own code for both goes out then (the icon and `lockedTap` in `Kit.kt`). Wildfire's small menu over a web page stays solid.
 
 **After the big check (Paul, 1 January 2027).** The numbers are those of `mockups/README.md` on `main` of `firelight_kit`, where the pictures are too: read them on GitHub, the submodule stays where it is. Where a picture and `FIRELIGHT.md` differ, the guide counts; the words in the pictures are meant exactly.
-- **Point 2, waits for kit 44:** the kit darkens the accent on Light. Wildfire's own 22 % (`palette` in `Theme.kt`) goes out then. *For the guide chat:* with Match Hearth on, Hearth sends its accent already darkened, an older Hearth also later on, so the kit must not darken that one twice.
+- **Point 2, waits for kit 44:** the kit darkens an app's own accent on Light, with one function that Wildfire calls once in place of its own 22 % (`palette` in `Theme.kt`). The accent that comes from Hearth is used as it is, as today: Hearth has darkened it already.
 - **Point 14:** Settings, Look and sound: at most six accent colours in a row, as in the setup.
 - **Point 17:** a new version is told as "Wildfire 0.3.1 is available. See Settings, System".
 - **Point 19, waits for kit 44:** the second lines of the shared settings come from the kit.
-- **Point 21:** the chime is for news, the last column of the table counts. New with a chime: the answer to "Check for updates", and an update that has finished loading, once. Silent from then on: "Download started", "Still downloading, 52%" and "again to close Wildfire". *Open, Paul decides:* short answers to a press that the table doesn't name ("Saved to bookmarks", "Copied", "Hearth sets this").
+- **Point 21:** the chime is for news, the last column of the table counts. New with a chime: the answer to "Check for updates", and an update that has finished loading, once. For messages the table doesn't name (Paul, 1 January 2027), with a test for the three cases:
+  - With an ember or a coal ("Saved to bookmarks", "Copied", "Backup saved", something that didn't work): the chime, in place of the sound of the press, never both.
+  - Without one, right after a press ("Hearth sets this", "Already in bookmarks", "Still downloading", "Download started", "Press B again"): silent.
+  - Without one, but later by itself or after a search (a new version, a search that found nothing): the chime.
 - **Point 22, waits for kit 44:** a preview of the theme in Look and sound, with Wildfire's own small picture.
 
 ## Open faults
