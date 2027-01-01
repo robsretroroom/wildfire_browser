@@ -191,7 +191,17 @@ class ZoomTest : RealApp() {
     }
 
     @Test fun theButtonsInTheMenu() = withEngine { a, e ->
-        fun press(name: String) { tap(a, nodes(a).last { name in words(it) }); letRun(1500) }
+        fun press(name: String) {
+            fun button() = nodes(a).last { name in words(it) }
+            // the row stands further down: into the middle of its list first
+            var list = button().parent
+            while (androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in list!!.config) list = list.parent
+            list.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, button().positionInRoot.y - list.boundsInRoot.center.y)
+            letRun(700)
+            assertTrue("$name is in view", button().boundsInRoot.height >= button().size.height - 2)
+            tap(a, button()); letRun(1500)
+            assertTrue("the menu stays open", a.menuUp)
+        }
         a.openMenu(); letRun(500)
         press("Less"); assertEquals("- does nothing at 100%", 0, e.pinches)
         press("More"); isAt("+", 1.25f, a, e)
