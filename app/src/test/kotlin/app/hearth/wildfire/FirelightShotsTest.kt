@@ -1180,7 +1180,6 @@ class FirelightShotsTest {
             val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode()
             val n = rule.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode()
             val top = n.positionInRoot.y - list.boundsInRoot.top; val end = top + n.size.height
-            println("DIAG $name $top..$end of ${list.boundsInRoot.height} scroll ${list.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() }} focused ${n.config.getOrNull(SemanticsProperties.Focused)}")
             if (top < 0 || end > list.boundsInRoot.height) wrong += "$name $top..$end"
         }
         org.junit.Assert.assertEquals(emptyList<String>(), wrong)

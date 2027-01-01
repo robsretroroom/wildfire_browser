@@ -224,7 +224,6 @@ private fun DialogField(value: String, onValue: (String) -> Unit, focus: FocusRe
     LaunchedEffect(on) {
         if (!on || !filled) return@LaunchedEffect
         withFrameNanos {}
-        println("DIAG keys")
         for ((code, shift) in listOf(KeyEvent.KEYCODE_MOVE_HOME to 0, KeyEvent.KEYCODE_MOVE_END to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, shift))
         }
@@ -311,7 +310,7 @@ private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: Foc
                 val item = rememberFocusItem({ onPick(i) }, if (i == start) first else null, onFocus = { at = i; onFocus(i) }, enabled = o.enabled)
                 val says = if (several) Modifier.semantics { toggleableState = ToggleableState(o.chosen) } else Modifier
                 FireRow(
-                    o.label, fire, item.focused, spot.then(says).then(if (o.enabled || item.focused) item.modifier else item.modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA }),
+                    o.label, fire, item.focused, spot.then(says).then(item.modifier).graphicsLayer { alpha = if (o.enabled || item.focused) 1f else FireSpec.LOCKED_ALPHA },
                     sub = o.sub, ember = if (o.chosen) true else if (coals) false else null, animate = anim,
                 )
             }
