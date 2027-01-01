@@ -13,6 +13,14 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 1. **The screen tests take 16 minutes now, with rc19 they took 10.5:** find out why and make them quicker. No test may be dropped for it. If the reason is in the app itself and not in the tests, tell Paul first.
 2. **With kit 44** (planned, not built: wait for Paul's message): the tree for the tab "Wildfire" comes from the kit's `FireIcons`, and a tap on a row that Hearth locks comes from the kit too. Wildfire's own code for both goes out then (the icon and `lockedTap` in `Kit.kt`). Wildfire's small menu over a web page stays solid.
 
+**After the big check (Paul, 1 January 2027).** The numbers are those of `mockups/README.md` on `main` of `firelight_kit`, where the pictures are too: read them on GitHub, the submodule stays where it is. Where a picture and `FIRELIGHT.md` differ, the guide counts; the words in the pictures are meant exactly.
+- **Point 2, waits for kit 44:** the kit darkens the accent on Light. Wildfire's own 22 % (`palette` in `Theme.kt`) goes out then. *For the guide chat:* with Match Hearth on, Hearth sends its accent already darkened, an older Hearth also later on, so the kit must not darken that one twice.
+- **Point 14:** Settings, Look and sound: at most six accent colours in a row, as in the setup.
+- **Point 17:** a new version is told as "Wildfire 0.3.1 is available. See Settings, System".
+- **Point 19, waits for kit 44:** the second lines of the shared settings come from the kit.
+- **Point 21:** the chime is for news, the last column of the table counts. New with a chime: the answer to "Check for updates", and an update that has finished loading, once. Silent from then on: "Download started", "Still downloading, 52%" and "again to close Wildfire". *Open, Paul decides:* short answers to a press that the table doesn't name ("Saved to bookmarks", "Copied", "Hearth sets this").
+- **Point 22, waits for kit 44:** a preview of the theme in Look and sound, with Wildfire's own small picture.
+
 ## Open faults
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
