@@ -2,9 +2,9 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc17** (version code 28, commit `1dd999f`, kit 42 = `cbb11ad`), released on 31 December. The newest full version is 0.2.0.
+**Newest test version: 0.3.0-rc18** (version code 29, commit `f08dd06`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
 
-**0.3.0-rc18 is built and waits for Paul's word** (version code 29, kit 43 = `e81ab4d`, on `firelight-kit`): Paul's list from `docs/GUIDE-CHECK.md`. It touches the question before restoring and the backup before an update, so it is reported before it is released. After his yes: "Release a test version" in `CLAUDE.md` from step 4 on. `docs/GUIDE-CHECK.md` stays: the guide chat checks rc18 against it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
+`docs/GUIDE-CHECK.md` stays: the guide chat checks rc18 against it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
