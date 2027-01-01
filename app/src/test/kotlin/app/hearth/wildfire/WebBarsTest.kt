@@ -20,7 +20,7 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = WIDE, application = android.app.Application::class)
-class BarsTest : RealApp() {
+class WebBarsTest : RealApp() {
     /** A web page is open. [taken]: it uses every finger itself. */
     private fun onAPage(controller: Boolean = true, taken: () -> Boolean = { false }, late: Long = 0, set: (Prefs) -> Unit = {}, test: (MainActivity) -> Unit) = inApp(controller, set = set) { a ->
         // Firefox's own files for the phone can't be loaded here: that is the only thing that may have gone wrong at the start, and it is told once
