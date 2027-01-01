@@ -174,13 +174,16 @@ fun DialogFrame(
 /** How far the time in the header of a wide screen reaches down, less the 12 a window keeps anyway. */
 internal val TIME_ROOM = 28.dp
 
+/** Less height than this is left only above a keyboard: there a window takes all of it, so what it asks can be read. */
+private val LOW = 300.dp
+
 /** A window ends below the time, so it never looks out half above it: below the strip where there is one. On a wide screen only a high window moves for it, every other one stays in the middle. */
 @Composable
 internal fun Modifier.belowTime(): Modifier {
     val strip = LocalStrip.current
     return if (strip > 0.dp) padding(top = strip) else layout { m, c ->
         val room = TIME_ROOM.roundToPx()
-        if (!c.hasBoundedHeight) return@layout m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
+        if (!c.hasBoundedHeight || c.maxHeight < LOW.roundToPx()) return@layout m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
         val p = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - room).coerceAtLeast(0)))
         if ((c.maxHeight - p.height) / 2 >= room) layout(p.width, p.height) { p.place(0, 0) } else layout(p.width, c.maxHeight) { p.place(0, room) }
     }
@@ -188,7 +191,7 @@ internal fun Modifier.belowTime(): Modifier {
 
 /** Where little height is left, as sideways above a keyboard, a card stands 6 from the upper and lower edge in place of 12. */
 private val CloserWhenLow = Modifier.layout { m, c ->
-    val more = if (c.hasBoundedHeight && c.maxHeight < 300.dp.roundToPx()) 6.dp.roundToPx() else 0
+    val more = if (c.hasBoundedHeight && c.maxHeight < LOW.roundToPx()) 6.dp.roundToPx() else 0
     val p = m.measure(c.copy(minHeight = 0, maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * more else c.maxHeight))
     layout(p.width, p.height - 2 * more) { p.place(0, -more) }
 }
@@ -217,11 +220,13 @@ private fun DialogField(value: String, onValue: (String) -> Unit, focus: FocusRe
     val view = androidx.compose.ui.platform.LocalView.current
     val filled = remember { value.isNotEmpty() }
     var on by remember { mutableStateOf(false) }
-    // the kit's field takes only the text: what selects all of it is the key a keyboard has for it
+    // the kit's field takes only the text: what selects all of it are the keys a keyboard has for it, Home and then Shift with End
     LaunchedEffect(on) {
         if (!on || !filled) return@LaunchedEffect
         withFrameNanos {}
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON))
+        for ((code, shift) in listOf(KeyEvent.KEYCODE_MOVE_HOME to 0, KeyEvent.KEYCODE_MOVE_END to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))) {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, shift))
+        }
     }
     CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.accent, fire.accent.copy(alpha = 0.35f))) {
         FireTypeField(

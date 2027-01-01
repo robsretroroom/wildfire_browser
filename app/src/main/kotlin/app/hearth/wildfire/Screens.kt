@@ -602,7 +602,7 @@ private fun StartPage(a: MainActivity) {
     @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
     val compact = LocalCompact.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(a.browser.current, a.overlay, a.menuUp, a.dialog) { if (a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.touring) first.tryFocus() }
+    LaunchedEffect(a.browser.current, a.overlay, a.menuUp, a.dialog, a.prefs.bookmarks.isEmpty()) { if (a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.touring) first.tryFocus() }
     // after the tour the first bookmark has the focus, as on every start page: once its card has left the screen
     var toured by remember { mutableStateOf(false) }
     LaunchedEffect(a.touring) {

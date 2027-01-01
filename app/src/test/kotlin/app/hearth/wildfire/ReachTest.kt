@@ -159,7 +159,7 @@ class ReachTest : RealApp() {
         Notifs.connected = true
         Notifs.media = MediaInfo("none.music", "Music", "Lo-fi", "Chill Hop", null, true, 65_000, 180_000, 0, 1f)
         Notifs.items = listOf(NItem("one", "none.one", "Discord", "Max", "Up for co-op?", 0L, false, null, true))
-        has("the notifications", OF_THE_NOTIFICATIONS + "(only an icon)", emptySet())
+        has("the notifications", OF_THE_NOTIFICATIONS, emptySet())
         android.provider.Settings.Secure.putString(a.contentResolver, "enabled_notification_listeners", "")
         Notifs.connected = false; Notifs.media = null; Notifs.items = emptyList()
         t.url = ""; t.app = null

@@ -545,6 +545,7 @@ class WaysTest : RealApp() {
         tap(a, item(a, "Start browsing")); letRun(200)
         assertFalse(a.touring)
         // the tour's own hint, or its button
+        a.touched = !controller
         a.startTour(); letRun(300)
         tap(a, if (controller) nodes(a).last { "Start, Skip tour" in words(it) } else item(a, "Skip tour")); letRun(200)
         assertFalse("Skip tour by finger", a.touring); assertEquals(Overlay.NONE, a.overlay)
@@ -682,7 +683,7 @@ class WaysTest : RealApp() {
 
     /** The last step: what is missing first, each row with an ember or a coal; one alone is a card above them. */
     @Test fun lastStep() = inApp(true, set = { it.setupDone = false; it.setupStep = 4 }) { a ->
-        fun top(name: String) = items(a).last { words(it).firstOrNull() == name }.boundsInWindow.top
+        fun top(name: String) = items(a).last { words(it).firstOrNull() == name }.positionInWindow.y
         val order = listOf("Default browser", "Notification access", "Notifications", "Buttons", "Search")
         assertEquals(order, order.sortedBy { top(it) })
         assertEquals(listOf("Start browsing"), onFocus(a))
@@ -694,8 +695,10 @@ class WaysTest : RealApp() {
     @Test fun hearthSetsThis() = inApp(true) { a ->
         HearthTheme.status = HearthTheme.Status.FOUND; HearthTheme.installed = true
         try {
-            a.prefs.matchHearth = true; a.updateLook()
-            a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(400)
+            a.prefs.matchHearth = true
+            a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(300)
+            // there is no Hearth in the test, and the app noticed that
+            HearthTheme.status = HearthTheme.Status.FOUND; a.settingsVersion++; letRun(200)
             putFocus(item(a, "AMOLED")); a.key(A); letRun(100)
             assertNull("A", a.message)
             val theme = a.prefs.themeIndex
