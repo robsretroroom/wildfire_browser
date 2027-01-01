@@ -172,11 +172,11 @@ internal fun Setting(
     val anim = LocalAnim.current
     val rows = LocalSettingRows.current
     val works = locked == null && acts
-    val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works, onLocked = if (locked != null && hearth) HEARTH_SETS else null)
+    val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works)
     val text = about ?: sub.orEmpty()
     LaunchedEffect(item.focused, title, text, works) { if (item.focused) { rows.about = title to text; rows.works = works } }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
-    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download) {
+    FireSettingRow(title, fire, item.focused, if (locked != null && hearth) Modifier.lockedTap(HEARTH_SETS).then(item.modifier) else item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download) {
         when {
             on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
             bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)

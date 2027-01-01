@@ -223,9 +223,11 @@ private fun DialogField(value: String, onValue: (String) -> Unit, focus: FocusRe
     // the kit's field takes only the text: what selects all of it are the keys a keyboard has for it, Home and then Shift with End
     LaunchedEffect(on) {
         if (!on || !filled) return@LaunchedEffect
-        withFrameNanos {}
+        // the field needs its first frames before it knows where its line ends, and one after every key
+        repeat(3) { withFrameNanos {} }
         for ((code, shift) in listOf(KeyEvent.KEYCODE_MOVE_HOME to 0, KeyEvent.KEYCODE_MOVE_END to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, shift))
+            withFrameNanos {}
         }
     }
     CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.accent, fire.accent.copy(alpha = 0.35f))) {

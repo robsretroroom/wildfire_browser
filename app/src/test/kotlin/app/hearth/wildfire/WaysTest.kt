@@ -623,13 +623,7 @@ class WaysTest : RealApp() {
         val field = nodes(a).last { SemanticsActions.SetText in it.config }
         assertEquals("Games", field.config[SemanticsProperties.EditableText].text)
         fun sel() = nodes(a).last { SemanticsActions.SetText in it.config }.config[SemanticsProperties.TextSelectionRange]
-        val said = StringBuilder()
-        said.append("sel ${sel()} focused ${field.config.getOrNull(SemanticsProperties.Focused)}")
-        fun find(v: android.view.View): android.view.View? = if (v.javaClass.simpleName == "AndroidComposeView") v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        val v = find(a.window.decorView)!!
-        fun key(code: Int, meta: Int) { val r = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).map { v.dispatchKeyEvent(KeyEvent(0, 0, it, code, 0, meta)) }; said.append("\nkey $code $meta $r now ${sel()}"); letRun(100); said.append(" then ${sel()}") }
-        key(KeyEvent.KEYCODE_MOVE_END, 0); key(KeyEvent.KEYCODE_MOVE_HOME, 0); key(KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_SHIFT_ON); key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_SHIFT_ON)
-        assertEquals("$said", androidx.compose.ui.text.TextRange(0, 5), field.config[SemanticsProperties.TextSelectionRange])
+        assertEquals(androidx.compose.ui.text.TextRange(0, 5), nodes(a).last { SemanticsActions.SetText in it.config }.config[SemanticsProperties.TextSelectionRange])
     }
 
     // ---- what Android has to allow ----
@@ -731,6 +725,7 @@ class WaysTest : RealApp() {
             val row = item(a, "Version 0.3.1 is available")
             putFocus(row); a.key(A); letRun(200)
             assertNull(a.dialog); assertEquals("Still downloading, 52%", a.message?.text)
+            letRun(6000); assertNull(a.message)
             tap(a, item(a, "Version 0.3.1 is available")); letRun(200)
             assertNull(a.dialog); assertEquals("Still downloading, 52%", a.message?.text)
             var said = ""

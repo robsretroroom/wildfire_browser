@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -252,6 +253,21 @@ fun rememberFocusItem(
             onClick = { if (enabled) Sounds.press(onClick) else if (MainActivity.instance?.byFinger == true) onLocked?.invoke() },
         )
     return FocusItem(m, focused)
+}
+
+/** A finger on the kit's locked row, which keeps every tap for itself: it is seen here on its way in. A drag that scrolls the list is none. */
+fun Modifier.lockedTap(onTap: () -> Unit): Modifier = pointerInput(onTap) {
+    awaitPointerEventScope {
+        while (true) {
+            var down: androidx.compose.ui.input.pointer.PointerInputChange? = null
+            while (down == null) down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed && !it.previousPressed }
+            while (true) {
+                val now = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if ((now.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (!now.pressed) { onTap(); break }
+            }
+        }
+    }
 }
 
 /**

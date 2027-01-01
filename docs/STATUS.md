@@ -1,8 +1,10 @@
 # Status
 
-Up to date on 31 December 2026. How we work is in `CLAUDE.md`.
+Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
 **Newest test version: 0.3.0-rc17** (version code 28, commit `1dd999f`, kit 42 = `cbb11ad`), released on 31 December. The newest full version is 0.2.0.
+
+**0.3.0-rc18 is built and waits for Paul's word** (version code 29, kit 43 = `e81ab4d`, on `firelight-kit`): Paul's list from `docs/GUIDE-CHECK.md`. It touches the question before restoring and the backup before an update, so it is reported before it is released. After his yes: "Release a test version" in `CLAUDE.md` from step 4 on. `docs/GUIDE-CHECK.md` stays: the guide chat checks rc18 against it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
@@ -17,12 +19,17 @@ Empty. Paul adds to it.
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
+- **Permissions (rc18):** Android's own questions after Wildfire's window (camera and microphone on a real site, default browser, notifications, Do not disturb), and after a no the way to Android's settings.
+- **Updating from rc17 to rc18 (rc18):** the backup before it; when Android asks to allow installing, the update goes on by itself afterwards.
+- **Holding a link (rc18)** with a finger, and with the cursor: the menu beside it. A link chosen with the D-pad has no place the engine tells, so the menu stands in the middle.
+- **The name of a folder or bookmark (rc18):** on opening, the text is selected, so typing takes its place.
+- **A phone sideways with its camera at the side (rc18):** page, quick menu, tour and Settings keep clear of it.
 - **Closing (rc17):** Android's back gesture and B on the start page, on the first page of a tab and on the setup's first step: the message, then the second press closes, and tabs, downloads and music carry on. A link opened from a real app (mail, chat): back leads there without a message; a start from Hearth or the home screen asks.
 - **Quick menu (rc17)** on a real 4:3 or square handheld: the four tiles, and "Stop loading" while a slow page loads.
 - **Notification access (rc17)** on Android 13 or newer: both steps from Settings, System, and the window closes by itself afterwards.
 - **Start in the tour (rc17):** the page behind never opens its tabs.
 - **Backups (rc13), on a real device:** the tests use a folder in memory, not Android's own list of files. "Back up now" has to make a file in Documents/Hearth/Wildfire, "Restore" has to read it, a second start within a week makes none, and with more than ten the oldest goes.
-- **Updates:** the installed version has to find rc17. From rc13 on it makes a backup before the update, silently, after the download, if something changed since the newest one.
+- **Updates:** the installed version has to find the newest one. From rc13 on it makes a backup before the update, silently, after the download, if something changed since the newest one.
 - **Licences:** L1 and R1 scroll the text; on 4:3 and on a phone A or a tap opens it, B goes back to the list.
 - **4:3 or square handheld (rc15):** Settings and Licences with the time and battery in the header, the setup without them, the start page and web pages with the strip.
 - **The top held upright (rc14)** on Paul's phone, beside Hearth: the strip with the time and battery, then the header directly below, on every screen.
@@ -41,16 +48,20 @@ No result from a device is known here for these. Drop what works.
 - The page of licences lists every library in the app, checked against the build's own list on 30 December. A new Firefox can bring new ones: `gradle :app:dependencies --configuration releaseRuntimeClasspath` shows them.
 - Bookmarks, History and Downloads are windows, not pages. No search field on the start page. The quick menu looks like Hearth's, not like the old boards. A web page itself is never restyled.
 - Of several messages that come while Wildfire is away, only the last one shows. "Download finished" waits while anything plays in the open tab, music too.
-- **Hints of windows:** "A Close" when Close is the only button, else "A Select" and "B Back", whatever the buttons say. Own hints keep: lists, pages ("Wildfire stopped" is one), the quick menu, a slider while its bar has the focus, and Unselect and "Start Done" where several can be chosen. The window that waits for the confirm button has none, because A or B is the answer there. Windows in the setup show none.
-- A message stands 12 above the bar, in the setup 12 above its buttons.
+- **Hints of windows:** a window with one button has one hint, "A" and the word on it ("A Close", "A OK"), else "A Select" and "B Back", whatever the buttons say. A slider while its bar has the focus: change, "A Done", "B Cancel". Own hints keep: lists, pages ("Wildfire stopped" is one, its B says "Continue"), the quick menu, and Unselect and "Start Done" where several can be chosen. The window that waits for the confirm button has none and no focus, because A or B is the answer there; Start or a tap on Cancel leaves it. Windows in the setup show none.
+- A message stands 12 above the bar, in the setup 12 above its buttons. Android's own error text goes into the log only.
 - "Skip" in the setup is glass, never in the accent. "Confirm button" is a card while it stands alone, and a row below Hearth's rows.
 - The time and battery stand in the strip held upright; on 4:3 and square in the header of Settings and Licences, nowhere in the setup, and in the strip on the start page and web pages, whose bar is full.
 - Licences: lines made only of dashes or equals signs become empty lines, the indents stay (the kit knows titles by them), and no word is ever changed.
-- Every question starts on its way out ("Cancel"), because it deletes something or a website brought it up.
+- Every question starts on its way out ("Cancel"), because it deletes or replaces something or a website brought it up. Wildfire's own window before Android asks starts on "Continue" when the player pressed for it, and on "Not now" when a website did.
+- Permissions stand in Settings, System, "Access": Notification access, Default browser and Notifications always; camera, microphone, location and Do not disturb once they were asked for. What was asked is kept in the setting `askedFor`, which is not in the backup.
+- A high window ends below the time. Only above an open keyboard it takes all the room, so the question can be read.
+- Without Hearth both rows of the page Hearth are locked and say "Needs Hearth".
 - The weekly backup is Hearth's: on at first, only when something changed since the newest one, silent. The newest ten stay, those from "Back up now" included. Wildfire sees and deletes only files it wrote itself since it was installed. The backup before an update is made also when the weekly one is off.
 - The backup holds every setting except what belongs to the device. Open tabs, history, downloads and passwords stay out. Downloads go to Android's Download folder, internal or SD card: its folder picker can't choose that one.
 - Reload, Bookmark, Back and Forward: one row where all their words fit, else two by two; the words decide, never the screen's shape. "Stop loading" may take two lines. On every tab of the menu no text is cut and no word broken (`nothingIsCut` in `WaysTest`). On a square screen "A confirms. Press to change" may take two lines.
 - The closing message may lie over a card of the setup for its 3 seconds, never over the large buttons.
+- Added by the chat with rc18, told to Paul in the report: long file names are cut in the middle, so the ending shows; the accent colours have their names for TalkBack; the row "Default browser" moved from Sites to System, Access.
 - Added by the chat with rc17, told to Paul in the report: with the access on, the row "Notification access" opens Android's list at once, and its window is only there while the access is off; with the access but no connection yet the tab Notifications is there and reads as empty; the row "Downloads" keeps its own "1 running"; on the first step of "Run the setup again" B does nothing.
 - Focus order, keys and long press are Wildfire's own. If a design needs another order or button, ask first.
 - The app starts with Amber; test pictures are drawn in Orange, as Hearth's.
@@ -82,6 +93,9 @@ The full versions come out in this order, each one still only when Paul says so:
 **Google's check of developers** from 2027 on concerns all seven apps. The guide chat takes care of it; there is nothing to do here.
 
 ## Good to know
+
+- While a finger is down, what it came down on must not change: `touched` turns on with the finger, and the tour's hint "Start Skip tour" became a button under it, so the tap was lost. `MainActivity.fingerOn` holds it until the finger has left.
+- In the tests the app finds out on a thread of its own that there is no Hearth. Wait for it before you set `HearthTheme.status`.
 
 - Tests that start the real app use the test's clock (`MainActivity.ownClock = false`, helpers `started()` and `letRun()`). With Compose's own clock they hung for half an hour. A test that hangs shows as a run that never ends: cancel it and read the log.
 - `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them. With them the tests take 6 to 9 minutes.
