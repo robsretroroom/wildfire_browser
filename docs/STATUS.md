@@ -4,7 +4,7 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
 **Newest test version: 0.3.0-rc20** (version code 31, commit `d99f1ef`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
 
-`docs/GUIDE-CHECK.md` stays: the guide chat checks rc18 against it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
+The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md` is the check of rc17 (31 December 2026). Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
@@ -101,7 +101,7 @@ The full versions come out in this order, each one still only when Paul says so:
 - **The zoom** (`Zoom.kt`), from Firefox's source: the engine says how many screen pixels a CSS pixel takes, first with a page's first paint. It swallows the first 35 screen pixels of a pinch, so the old short steps did little. It rounds the place of a finger down to whole pixels, so a step can be off by about 1%. Its upper limit is 10 times (`apz.max_zoom`), which is 1000% on a page made for phones and more on one made to fit; a page can set a lower one. Turning the device scales the page and its 100% alike. Going back brings a page's zoom back, so Wildfire keeps what its 100% was.
 - While a zoom step runs, what it does to the page's place doesn't move the bars.
 - **The bars** (`Bars.kt`, `PageView.kt`, `PageFrame` in `Screens.kt`): once a page is taller than the view without the bars, the engine scrolls it only as far as if they were away, so its last strip lies under them while they show. It tells an app neither a page's height nor its end. `setVerticalClipping` moves what a site fixes to the lower edge; for the upper edge the view itself moves. `PageView` asks the engine with every finger whether the page uses it itself; in tests `MainActivity.touchAnswer` answers.
-- `WebBarsTest` has its name so it runs after the picture tests: run before them it made the whole run half as long again. The run's log lists the slowest tests (`SLOW`, `CLASS`).
+- `WebBarsTest` has its name so it runs after the picture tests: run before them, those took 468 seconds in place of 181. The whole test job got only a little shorter by it, 18 to 16 minutes, because `WebBarsTest` itself takes longer at the end. **Not explained:** rc19's tests, run again the same day, took 10.5 minutes. A page that stands still is not laid out again (`standingStillIsFree`), but nobody has measured the app's speed on a device. The run's log lists the slowest tests (`SLOW`, `CLASS`).
 - The first test that starts the real app gets the window "Wildfire stopped": the engine's library can't be loaded there. `WebBarsTest` closes it, and fails if anything else was the reason.
 - `MainActivity.engineTouch` lets a test stand in for the engine and get the made-up fingers (`ZoomTest`).
 - The icon of the tab "Wildfire" stands in `Kit.kt` until the next kit has it.
