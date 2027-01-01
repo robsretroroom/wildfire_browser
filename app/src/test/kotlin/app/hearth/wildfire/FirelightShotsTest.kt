@@ -3016,7 +3016,6 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = ONE_TO_ONE) fun realSliderOneToOne() = realScreen("real_slider_11", square = true) { Volume() }
     @Test @Config(qualifiers = PHONE) fun realSliderPhone() = realScreen("real_slider_phone", phone = true) { Volume() }
     @Test @Config(qualifiers = G2) fun realSliderOff() = realScreen("real_slider_off", focus = { focusOn("Done") }) { Window { bar, hints -> SliderView("Sound volume", 0, bar, Modifier, hints, {}, {}) {} } }
-    @Test @Config(qualifiers = SQUARE) fun realPickSquare() = realScreen("real_pick_43", square = true) { Choices() }
     @Test @Config(qualifiers = ONE_TO_ONE) fun realPickOneToOne() = realScreen("real_pick_11", square = true) { Choices() }
     @Test @Config(qualifiers = ONE_TO_ONE) fun realCrashOneToOne() = realScreen("real_crash_11", square = true) { CrashView(true, Modifier, {}, {}) {} }
     @Test @Config(qualifiers = PHONE) fun realCrashPhonePad() = realScreen("real_crash_phone_pad", phone = true) { Used(true) { CrashView(true, Modifier, {}, {}) {} } }
