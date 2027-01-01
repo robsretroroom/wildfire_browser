@@ -31,6 +31,9 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class DownloadsTest {
+    @get:org.junit.Rule(order = -1)
+    val quick = QuickClock()
+
     /** Gives [file] over HTTP, the way the switches say, and remembers what it was asked. */
     private class Server(var file: ByteArray) {
         /** It gives parts, and says so. */
@@ -104,7 +107,8 @@ class DownloadsTest {
     private lateinit var server: Server
     private lateinit var folder: Folder
     private var ended = 0
-    private val before = listOf(Downloads.store, Downloads.ask, Downloads.online, Downloads.pauses, Downloads.sdCard, Downloads.onDone)
+    private var failures = 0
+    private val before = listOf(Downloads.store, Downloads.ask, Downloads.online, Downloads.pauses, Downloads.sdCard, Downloads.onDone, Downloads.onFailed)
 
     @Before fun set() {
         server = Server(bytes)
@@ -116,6 +120,7 @@ class DownloadsTest {
         Downloads.online = { true }
         Downloads.pauses = listOf(1L, 1L, 1L)
         Downloads.onDone = { ended++ }
+        Downloads.onFailed = { failures++ }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -129,6 +134,7 @@ class DownloadsTest {
         Downloads.pauses = before[3] as List<Long>
         Downloads.sdCard = before[4] as (Context) -> String?
         Downloads.onDone = before[5] as (() -> Unit)?
+        Downloads.onFailed = before[6] as (() -> Unit)?
     }
 
     /** Asks as Firefox's engine does: on another thread, with the answer on the main one. */
@@ -264,6 +270,7 @@ class DownloadsTest {
         Downloads.ask = { _, _, done -> done(null) }
         val d = begin()
         until("failed") { d.state == DState.FAILED }
+        assertEquals("told once", 1, failures)
         assertEquals("Continue", d.word)
         assertEquals(70_000L, folder.size(app, d.uri!!))
         Downloads.ask = ::ask

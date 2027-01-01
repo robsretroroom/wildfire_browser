@@ -166,6 +166,8 @@ object Downloads {
     var keepAlive: (Context) -> Unit = { DownloadService.start(it) }
     /** A file is complete. */
     var onDone: (() -> Unit)? = null
+    /** One did not work and needs a press. */
+    var onFailed: (() -> Unit)? = null
     /** How long to wait before the next try, in milliseconds; after the last one it needs a press, until the connection comes back. */
     var pauses = listOf(1_000L, 5_000L, 15_000L, 30_000L, 60_000L)
 
@@ -444,7 +446,7 @@ object Downloads {
         }
     }
 
-    private fun fail(prefs: Prefs, d: Download) { d.turn.incrementAndGet(); d.body = null; d.state = DState.FAILED; save(prefs) }
+    private fun fail(prefs: Prefs, d: Download) { d.turn.incrementAndGet(); d.body = null; d.state = DState.FAILED; save(prefs); onFailed?.invoke() }
 
     /** The connection broke. It goes on by itself where it stopped, when the server can do that. */
     private fun lost(app: Context, prefs: Prefs, d: Download) {

@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import app.hearth.wildfire.firelight.FireSound
+import app.hearth.wildfire.firelight.FireUpdateAnswer
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -846,5 +848,123 @@ class WaysTest : RealApp() {
         assertFalse(nodes(a).any { "Y, Bookmarks" in words(it) || "Select, Menu" in words(it) }); assertTrue(nodes(a).any { "B, Hide" in words(it) })
         a.key(B); letRun(300)
         assertTrue(nodes(a).any { "Y, Bookmarks" in words(it) })
+    }
+
+    // ---- the chime ----
+
+    /** The sounds of [act], without those of a moving focus. */
+    private fun hears(what: String, vararg want: FireSound, act: () -> Unit) {
+        val got = mutableListOf<FireSound>()
+        Sounds.heard = { if (it != FireSound.Move) got += it }
+        try { act(); letRun(200) } finally { Sounds.heard = null }
+        assertEquals(what, want.toList(), got)
+    }
+
+    /** News has the chime, and only it: what was found, is finished or did not work, and what opens by itself. */
+    @Test fun chimeForNews() = inApp(true) { a ->
+        page(a); letRun(4000)
+        try {
+            hears("a new version, by itself", FireSound.Notify) { Updater.available = "0.9.1" }
+            assertEquals("Wildfire 0.9.1 is available. See Settings, System", a.message?.text); assertNull(a.message?.ok)
+            Updater.forget(a.prefs); letRun(6000)
+            a.openSettings(); a.openSettingsPage(SettingsPages.SYSTEM); letRun(800)
+            putFocus(item(a, "Check for updates")); letRun(500)
+            hears("the answer, in place of the press", FireSound.Notify) { a.key(A) }
+            hears("no connection", FireSound.Notify) { Updater.answered(a.prefs, null, true) }
+            assertEquals(FireUpdateAnswer.Unreachable, Updater.answer)
+            hears("up to date", FireSound.Notify) { Updater.answered(a.prefs, "[]".toByteArray(), true) }
+            assertEquals(FireUpdateAnswer.UpToDate, Updater.answer)
+            val newer = """[{"tag_name":"v99.0.0","assets":[{"name":"Wildfire-99.0.0.apk","browser_download_url":"https://example.org/a.apk"}]}]""".toByteArray()
+            hears("found after a press: once, and no message on top", FireSound.Notify) { Updater.answered(a.prefs, newer, true) }
+            assertEquals("99.0.0", Updater.available); assertNull(a.message)
+            hears("nobody asked") { Updater.answered(a.prefs, null, false) }
+        } finally { Updater.forget(a.prefs); a.prefs.updateTold = "" }
+        a.dialog = null; a.overlay = Overlay.NONE; page(a); letRun(500)
+        hears("a question that opens by itself", FireSound.Notify) { a.afterBackup(false) {} }
+        assertEquals("Update without a backup?", (a.dialog as Dlg.Confirm).title); a.dialog = null; letRun(300)
+        hears("a download is finished", FireSound.Notify) { Downloads.onDone!!() }
+        assertEquals("Download finished", a.message?.text); letRun(4000)
+        hears("one didn't work", FireSound.Notify) { Downloads.onFailed!!() }
+        assertNull(a.message)
+        hears("one finished, one not", FireSound.Notify) { Downloads.onDone!!(); Downloads.onFailed!!() }; letRun(4000)
+        hears("it didn't work", FireSound.Notify) { a.toast("The update could not be downloaded. Try again later", false, false) }
+        hears("a search that found nothing", FireSound.Notify) { a.toast("uBlock Origin 1.0 is the newest", null, later = true) }
+    }
+
+    /** What only explains a press is silent: the press made its own sound already. With an ember the chime takes that sound's place. */
+    @Test fun silentAfterAPress() = inApp(true) { a ->
+        page(a); letRun(4000)
+        hears("Press B again") { a.key(B) }
+        assertNotNull(a.closing); letRun(4000)
+        fun save() {
+            a.dialog = Dlg.Menu("Zebes", a.heldItems(a.browser.tab!!, "https://example.org/chime", null, null, "Zebes"), null); letRun(500)
+            while (onFocus(a) != listOf("Save to bookmarks")) a.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            letRun(500)
+        }
+        save(); hears("with an ember: the chime and nothing else", FireSound.Notify) { a.key(A) }
+        assertEquals("Saved to bookmarks", a.message?.text)
+        save(); hears("without one: the press", FireSound.Select) { a.key(A) }
+        assertEquals("Already in bookmarks", a.message?.text)
+        hears("a download starts", FireSound.Select) { Sounds.press { a.toast("Download started") } }
+        withAnUpdate(52) {
+            a.openSettings(); a.openSettingsPage(SettingsPages.SYSTEM); letRun(6000)
+            putFocus(item(a, "Version 0.3.1 is available")); letRun(500)
+            hears("still downloading", FireSound.Select) { a.key(A) }
+            assertEquals("Still downloading, 52%", a.message?.text)
+        }
+        hears("Hearth sets this") { HEARTH_SETS() }
+    }
+
+    /** Away from Wildfire nothing chimes; a message waits and comes with its chime, once, when the player is back. */
+    @Test fun silentWhileAway() = inApp(true) { a ->
+        page(a); letRun(4000)
+        fun away(on: Boolean) = org.robolectric.util.ReflectionHelpers.setField(a, "away", on)
+        away(true)
+        hears("away") { a.chime(); a.toast("Backup saved", ok = true); assertNull(a.message) }
+        hears("back", FireSound.Notify) { away(false) }
+        assertEquals("Backup saved", a.message?.text)
+    }
+
+    /** An update that has finished loading chimes once; Android's window follows. */
+    @Test fun chimeWhenTheUpdateIsLoaded() = inApp(true) { a ->
+        page(a); letRun(4000)
+        shadowOf(a.packageManager).setCanRequestPackageInstalls(true)
+        val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        val served = Thread { runCatching { server.accept().use { s ->
+            s.getInputStream().bufferedReader().let { r -> while (!r.readLine().isNullOrEmpty()) { } }
+            s.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nabcd".toByteArray()); flush() }
+        } } }.apply { start() }
+        try {
+            Updater.apkUrl = "http://127.0.0.1:${server.localPort}/a.apk"
+            var ready = false
+            hears("once", FireSound.Notify) {
+                Updater.install(a, a::toast, before = { ready = true })
+                repeat(200) { if (!ready) { Thread.sleep(20); letRun(20) } }
+            }
+            assertTrue("it is there", ready); assertEquals("Downloading the update\u2026", a.message?.text)
+        } finally { server.close(); served.join(2000); Updater.apkUrl = null }
+    }
+
+    // ---- large letters ----
+
+    /** Wildfire draws in its own units: Android's largest letters move nothing and cut nothing. */
+    @Test fun largeLettersChangeNothing() {
+        fun seen(scale: Float): List<String> {
+            val all = mutableListOf<String>()
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            fixedClock = "16:48" to 82
+            try {
+                inApp(true) { a ->
+                    page(a)
+                    for (p in SettingsPages.cards.indices) { a.openSettings(); a.openSettingsPage(p); letRun(300); nodes(a).forEach { all += "$p ${words(it)} ${it.boundsInWindow}" } }
+                }
+            } finally { fixedClock = null; org.robolectric.RuntimeEnvironment.setFontScale(1f) }
+            return all
+        }
+        val normal = seen(1f)
+        assertTrue("${normal.size}", normal.size > 200)
+        // what the app finds out on a thread of its own may have arrived in between: only what stands in both is compared
+        val large = seen(2f)
+        assertEquals(normal.filterNot { "Hearth" in it }, large.filterNot { "Hearth" in it })
     }
 }

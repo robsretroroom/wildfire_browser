@@ -2,8 +2,9 @@ package app.hearth.wildfire
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import app.hearth.wildfire.firelight.FireMode
+import app.hearth.wildfire.firelight.FireTheme
+import app.hearth.wildfire.firelight.fireAccent
 import app.hearth.wildfire.firelight.firePal
 
 /** The colours a screen of Wildfire's own parts reads. They are the kit's ([palette], and [app.hearth.wildfire.firelight.wildfire.lit]). */
@@ -18,9 +19,9 @@ data class Pal(
 
 enum class ThemeMode { LIGHT, DARK, AMOLED }
 
-/** Hearth's theme choices, in Hearth's order; the last follows Android's dark mode. */
-val themeNames = listOf("Light", "Dark", "AMOLED", "Follow system")
-val themeSubs = listOf("Light background", "The default", "True black", "Switches with Android")
+/** The themes with their lines, the kit's, in the order of every app; the last follows Android's dark mode. */
+val themeNames = FireTheme.entries.map { it.word }
+val themeSubs = FireTheme.entries.map { it.sub }
 /** The accent is saved by its position: a new one only ever goes at the end. Flare makes everything around it grey (Firelight kit). */
 val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey", "Flare")
 val accentColors = listOf(
@@ -28,11 +29,12 @@ val accentColors = listOf(
     Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF7A1F),
 )
 
-/** The colours of a theme with an accent: the kit's. On Light the accent is darker, so it can be read there. */
+/** The colours of a theme with one of Wildfire's own accents: the kit's, which makes the accent darker on Light. A colour that Hearth sent never comes here: it is darkened already. */
 fun palette(mode: ThemeMode, accent: Int): Pal {
     val base = accentColors[accent.coerceIn(0, accentColors.size - 1)]
-    val own = if (mode == ThemeMode.LIGHT) lerp(base, Color.Black, 0.22f) else base
-    val fire = firePal(when (mode) { ThemeMode.LIGHT -> FireMode.Light; ThemeMode.DARK -> FireMode.Dark; ThemeMode.AMOLED -> FireMode.Amoled }, own)
+    val m = when (mode) { ThemeMode.LIGHT -> FireMode.Light; ThemeMode.DARK -> FireMode.Dark; ThemeMode.AMOLED -> FireMode.Amoled }
+    val own = fireAccent(m, base)
+    val fire = firePal(m, own)
     return Pal(fire.bg, fire.solid, fire.solid, fire.text, fire.sub, own, fire.onAccent, mode != ThemeMode.LIGHT, fire.glass, fire.line)
 }
 

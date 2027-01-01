@@ -573,7 +573,8 @@ fun MenuView(
                 p.place(x.coerceIn(edge, maxOf(edge, c.maxWidth - p.width - edge)), spot.y.roundToInt().coerceIn(least, maxOf(least, c.maxHeight - p.height - edge)))
             }
         }
-        FirePopupMenu(fire, place.solid()) {
+        // over a web page it is solid, never glass
+        FirePopupMenu(fire, place.solid(), overContent = true, animate = anim) {
             BasicText(
                 title, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), style = fireTitle(FireType.MENU_TITLE, fire.text),
                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

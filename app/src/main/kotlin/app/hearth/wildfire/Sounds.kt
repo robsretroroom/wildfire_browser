@@ -18,6 +18,10 @@ object Sounds {
     private var pressing = false
     private var best: FireSound? = null
 
+    /** Only for the tests: every sound that plays. */
+    internal var heard: ((FireSound) -> Unit)? = null
+    private fun out(s: FireSound) { heard?.invoke(s); FireSounds.play(s) }
+
     /** From 0 to 1. */
     var volume: Float
         get() = FireSounds.volume
@@ -45,15 +49,15 @@ object Sounds {
         count++
         quietUntil = System.currentTimeMillis() + 350
         val b = best
-        if (!pressing) FireSounds.play(sound) else if (b == null || weight(sound) >= weight(b)) best = sound
+        if (!pressing) out(sound) else if (b == null || weight(sound) >= weight(b)) best = sound
     }
 
     /** The focus moved to another item. Silent right after a press: then it only jumps along. */
-    fun move() { count++; if (!pressing && System.currentTimeMillis() >= quietUntil) FireSounds.play(FireSound.Move) }
+    fun move() { count++; if (!pressing && System.currentTimeMillis() >= quietUntil) out(FireSound.Move) }
     /** One step of a value: [moved] false at its end. */
-    fun step(moved: Boolean) { count++; FireSounds.play(if (moved) FireSound.Move else FireSound.Edge) }
+    fun step(moved: Boolean) { count++; out(if (moved) FireSound.Move else FireSound.Edge) }
     /** The focus can't go further. */
-    fun edge() = FireSounds.play(FireSound.Edge)
+    fun edge() = out(FireSound.Edge)
     /** An item was activated, or a menu, window or dialog opens. */
     fun select() = play(FireSound.Select)
     /** One step back; something is cancelled, removed or hidden. */
@@ -61,8 +65,8 @@ object Sounds {
     /** A screen or menu closes. Inside a press that says something else already (an entry that opens a page) it is silent: A goes up. */
     fun closed() { if (pressing) count++ else back() }
     /** Another tab or page, with L1, R1 or a finger: [changed] false when it is the open one already. */
-    fun tab(changed: Boolean = true) { if (changed) play(FireSound.Tab) else { count++; FireSounds.play(FireSound.Edge) } }
-    /** One of Wildfire's own messages: something finished, or did not work. */
+    fun tab(changed: Boolean = true) { if (changed) play(FireSound.Tab) else { count++; out(FireSound.Edge) } }
+    /** The chime, for news: something was found, is finished or did not work. An answer that only explains a press has none. */
     fun notice() = play(FireSound.Notify)
 
     /** Does what a press does, with one sound for all of it: what says most of what [action] asked for, or else Select. */

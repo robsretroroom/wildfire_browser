@@ -132,6 +132,9 @@ object History {
     }
 }
 
+/** What is said of a version that was found by itself. */
+internal fun newVersion(version: String) = "Wildfire $version is available. See Settings, System"
+
 /** One message for all downloads that finished, or null when none did. */
 fun finishedText(count: Int): String? = when (count) {
     0 -> null
@@ -231,6 +234,8 @@ object Updater {
     /** What the last look said, for the end of the row. */
     var answer by mutableStateOf<FireUpdateAnswer?>(null)
     private var looking = false
+    /** There is news after a press: the answer of a look, or the update is loaded. For the chime; what has a message of its own doesn't call it. */
+    var onNews: (() -> Unit)? = null
     /** Someone waits for the answer of the running look. */
     private var asked = false
     /** The version the message at the start was shown for. */
@@ -314,6 +319,7 @@ object Updater {
                     out.delete(); if (damaged) say("The update file was damaged. Try again", false, true) else say("The update could not be downloaded. Try again later", false, false)
                 }
                 result.onSuccess {
+                    onNews?.invoke()
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
                     val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -402,22 +408,30 @@ object Updater {
     fun check(prefs: Prefs, pressed: Boolean) {
         if (pressed) { asked = true; answer = FireUpdateAnswer.Looking }
         // the Firelight alpha is its own app: the normal releases are not updates of it
-        if (BuildConfig.FIRELIGHT) { asked = false; if (pressed) answer = FireUpdateAnswer.UpToDate; return }
+        if (BuildConfig.FIRELIGHT) { asked = false; if (pressed) { answer = FireUpdateAnswer.UpToDate; onNews?.invoke() }; return }
         if (looking) return
         looking = true
         Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=30", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
             val waiting = asked
             looking = false
             asked = false
-            val list = bytes?.let { runCatching { JSONArray(String(it)) }.getOrNull() }
-            // no answer is no look: it tries again the next time Wildfire comes to the front
-            if (list == null) { answer = if (waiting) FireUpdateAnswer.Unreachable else null; return@get }
+            answered(prefs, bytes, waiting)
+        }
+    }
+
+    /** GitHub's list of releases is there, or null without one. [waiting]: someone pressed for it. */
+    internal fun answered(prefs: Prefs, bytes: ByteArray?, waiting: Boolean) {
+        val list = bytes?.let { runCatching { JSONArray(String(it)) }.getOrNull() }
+        // no answer is no look: it tries again the next time Wildfire comes to the front
+        if (list == null) answer = if (waiting) FireUpdateAnswer.Unreachable else null
+        else {
             prefs.updateChecked = System.currentTimeMillis().toString()
             take(prefs, newest(list, BuildConfig.VERSION_NAME, prefs.preReleases)?.let(::found))
             answer = if (available == null) FireUpdateAnswer.UpToDate else null
             // who pressed the row sees it there
             if (waiting) tell(prefs)
         }
+        if (waiting) onNews?.invoke()
     }
 
     /** What is kept of a release. */

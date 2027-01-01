@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
@@ -94,6 +95,9 @@ private val FLARE = accentNames.indexOf("Flare")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi", application = android.app.Application::class)
 class FirelightShotsTest {
+    @get:Rule(order = -1)
+    val quick = QuickClock()
+
     @get:Rule(order = 0)
     val register =
         object : org.junit.rules.TestWatcher() {
@@ -102,7 +106,11 @@ class FirelightShotsTest {
                 org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(
                     android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java),
                 )
+                FireStill.test = FireTestStill(null)
             }
+
+            // no menu of Wildfire's is glass; should one ever be, its picture doesn't depend on when it is taken
+            override fun finished(description: org.junit.runner.Description) { FireStill.test = null }
         }
 
     @get:Rule(order = 1)
@@ -926,7 +934,7 @@ class FirelightShotsTest {
                 Message("Backup saved in Documents/Hearth/Wildfire", true), Message("Confirm button set", true), Message("Copied. Paste it into the issue", true),
                 Message("The bookmarks could not be saved there. Pick another folder", false), Message("The language isn't known yet. Try again in a moment", false),
                 Message("The update file was damaged. Try again", false), Message("This home screen takes no shortcuts. Use a bookmark", false), Message("Hearth sets this. See Settings, Hearth", null),
-                Message("Hold Select to get the controller back", null), Message("Translating… the first time takes longer", null),
+                Message("Hold Select to get the controller back", null), Message(newVersion("0.3.0-rc31"), null), Message("Translating… the first time takes longer", null),
             ).forEach { FireMessage(it.text, LocalFire.current, ok = it.ok) }
         }
     }
@@ -1312,10 +1320,17 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SQUARE) fun windowsOnASquare() = everyWindow(square = true)
     @Test @Config(qualifiers = PHONE) fun windowsOnAPhone() = everyWindow(phone = true)
 
-    /** The texts of "About this setting" all fit, on every page, on the smallest screen that shows the panel, and also what Hearth and the updates put there. */
-    @Test @Config(qualifiers = G2) fun aboutTextsFit() {
+    /** The texts of "About this setting" all fit, on every page, on the smallest screen that shows the panel (it starts at 800 wide; 400 is lower than any device), and also what Hearth and the updates put there. */
+    @Test @Config(qualifiers = "w800dp-h400dp-land-xhdpi") fun aboutTextsFit() {
+        val cut = linkedSetOf<String>()
+        FireAboutFit.cut = { title, text -> cut += "$title: $text" }
+        try { aboutTexts() } finally { FireAboutFit.cut = null }
+        org.junit.Assert.assertTrue("do not fit:\n" + cut.joinToString("\n"), cut.isEmpty())
+    }
+
+    private fun aboutTexts() {
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); overlay = Overlay.SETTINGS; settingsDetail = true }
-        var only by mutableStateOf<String?>(null)
+        var only by mutableStateOf<Pair<String, String>?>(null)
         rule.setContent {
             val look = Look(palette(ThemeMode.DARK, 0), false)
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
@@ -1323,13 +1338,15 @@ class FirelightShotsTest {
                     val text = only
                     // as high as in Settings: the screen without its header, tabs and bar
                     if (text == null) SettingsScreen(a, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) }
-                    else Box(Modifier.padding(start = 558.dp).height(280.dp)) { FireAboutPanel("Ad blocker", text, LocalFire.current, Modifier.width(244.dp)) }
+                    else Box(Modifier.padding(start = 558.dp).height(213.dp)) { FireAboutPanel(text.first, text.second, LocalFire.current, Modifier.width(244.dp)) }
                 }
             }
         }
         val seen = HashSet<String>()
         fun look(where: String) {
             rule.waitForIdle()
+            // on a theme's row its preview stands there
+            if (rule.onAllNodes(hasText("PREVIEW", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) return
             val head = rule.onNode(hasText("ABOUT THIS SETTING"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot
             val texts = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
                 .fetchSemanticsNodes().filter { it.positionInRoot.x == head.x && it.positionInRoot.y > head.y }
@@ -1340,7 +1357,8 @@ class FirelightShotsTest {
                 seen += said
                 // (hasVisualOverflow says yes to every text shorter than its line here)
                 val wide = (0 until r[0].lineCount).maxOf { r[0].getLineRight(it) }
-                org.junit.Assert.assertFalse("$where: does not fit: $said", r[0].didOverflowHeight || r[0].isLineEllipsized(r[0].lineCount - 1) || wide > r[0].size.width + 1)
+                // too high says the kit (FireAboutFit); too wide would be a word longer than the panel
+                org.junit.Assert.assertFalse("$where: does not fit: $said", r[0].isLineEllipsized(r[0].lineCount - 1) || wide > r[0].size.width + 1)
             }
         }
         fun pages(state: String) = SettingsPages.cards.indices.forEach { page ->
@@ -1359,7 +1377,9 @@ class FirelightShotsTest {
         for (text in listOf(
             "uBlock Origin, the built-in ad blocker, could not start. Close Wildfire and open it again to try once more.",
             "uBlock Origin blocks ads and trackers on every site. Looks for a newer version once a day.",
-        )) { rule.runOnIdle { only = text }; look("ad blocker") }
+        )) { rule.runOnIdle { only = "Ad blocker" to text }; look("ad blocker") }
+        // before a row has the focus: the page's own title and line
+        for (card in SettingsPages.cards) { rule.runOnIdle { only = card.title to card.sub }; look("page") }
         org.junit.Assert.assertTrue("only ${seen.size} texts", seen.size > 60)
     }
 
@@ -3219,4 +3239,82 @@ class FirelightShotsTest {
         rule.onNode(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasContentDescription(label)) and hasClickAction() or (androidx.compose.ui.test.hasContentDescription(label) and hasClickAction()))
             .performSemanticsAction(SemanticsActions.RequestFocus)
     }
+
+    // ---- kit alpha ----
+
+    /** Wildfire's own accents on Light are the same twelve as in every app, and a colour that Hearth sent is not darkened again. */
+    @Test fun accentsOnLight() {
+        val want = listOf(0xB7803A, 0x57A08B, 0x4A78B7, 0x7562B7, 0xB75982, 0xB74B4B, 0xB77335, 0xAE9533, 0x76A03E, 0x3599A6, 0x8F9299, 0xB4510A)
+        fun near(what: String, rgb: Int, c: Color) = listOf(16, 8, 0).forEach { s -> org.junit.Assert.assertEquals("$what ${Integer.toHexString(c.toArgb())}", (rgb shr s and 255).toFloat(), (c.toArgb() shr s and 255).toFloat(), 1f) }
+        org.junit.Assert.assertEquals(want.size, accentColors.size)
+        want.forEachIndexed { i, rgb ->
+            val pal = palette(ThemeMode.LIGHT, i)
+            near(accentNames[i], rgb, pal.fire().accent)
+            // and as Hearth sends it: the same colour, already dark
+            val p = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).also { it.matchHearth = true; it.hearthLook = HearthLook(pal, "light", accentNames[i]).save() }
+            near("Hearth's ${accentNames[i]}", rgb, resolveLook(p).pal.fire().accent)
+            listOf(ThemeMode.DARK, ThemeMode.AMOLED).forEach { m -> org.junit.Assert.assertEquals(accentColors[i], palette(m, i).accent) }
+        }
+    }
+
+    /** On a theme's row its preview stands beside the list, on every other row "About this setting" again. While Hearth sets the theme there is none. */
+    @Test @Config(qualifiers = G2) fun themePreview() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()); overlay = Overlay.SETTINGS; settingsDetail = true; settingsPage = SettingsPages.LOOK }
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) { ProvideFire { SettingsScreen(a, "0.3.0") } }
+        }
+        fun there(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        rule.waitForIdle()
+        for (t in FireTheme.entries) {
+            focusOn(t.sub); rule.waitForIdle()
+            org.junit.Assert.assertTrue("$t", there("PREVIEW \u00B7 " + t.word.uppercase()) && there(t.about) && !there("ABOUT THIS SETTING"))
+        }
+        focusOn("Vibration"); rule.waitForIdle()
+        org.junit.Assert.assertTrue(there("ABOUT THIS SETTING") && !there("PREVIEW"))
+        lookOfHearth {
+            rule.runOnIdle { a.prefs.matchHearth = true; a.settingsVersion++ }; rule.waitForIdle()
+            focusOn("AMOLED"); rule.waitForIdle()
+            org.junit.Assert.assertTrue(there("ABOUT THIS SETTING") && !there("PREVIEW") && there("Hearth sets the theme"))
+        }
+    }
+
+    @Test @Config(qualifiers = G2) fun realThemeLight() = realScreen("real_theme_light", focus = { focusOn("Light background") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realThemeAmoled() = realScreen("real_theme_amoled", focus = { focusOn("True black") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realThemeSystem() = realScreen("real_theme_system", focus = { focusOn("Switches with Android") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realThemeOnLight() = realScreen("real_theme_on_light", ThemeMode.LIGHT, focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 0 } }
+    @Test @Config(qualifiers = G2) fun realThemeOnAmoled() = realScreen("real_theme_on_amoled", ThemeMode.AMOLED, focus = { focusOn("True black") }) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 2 } }
+    @Test @Config(qualifiers = SIDEWAYS) fun realThemeSideways() = realScreen("real_theme_sideways", focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) }
+
+    /** The accent colours with the rows around them, in every shape: six in a row at most. */
+    private val onAColour: () -> Unit = { rule.onNodeWithContentDescription("Blue").performSemanticsAction(SemanticsActions.RequestFocus) }
+    @Test @Config(qualifiers = G2) fun realColours() = realScreen("real_colours", focus = onAColour) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = SQUARE) fun realColoursSquare() = realScreen("real_colours_43", square = true, focus = onAColour) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realColoursOneToOne() = realScreen("real_colours_11", square = true, focus = onAColour) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = SIDEWAYS) fun realColoursSideways() = realScreen("real_colours_sideways", focus = onAColour) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = PHONE) fun realColoursPhone() = realScreen("real_colours_phone", phone = true, focus = { rule.onNodeWithContentDescription("Flare").performScrollTo() }) { AppSettings(SettingsPages.LOOK) }
+
+    /** Every page of Settings and the start page, on Light and AMOLED. */
+    private fun everyPage(shape: String, phone: Boolean) {
+        var mode by mutableStateOf(ThemeMode.LIGHT)
+        var page by mutableIntStateOf(-1)
+        rule.setContent {
+            val look = Look(palette(mode, ORANGE), false)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
+                LocalCompact provides true, LocalController provides !phone, LocalTouched provides phone, LocalStrip provides if (phone) 0.dp else 32.dp,
+            ) {
+                ProvideFire { FireBackdrop(LocalFire.current) { androidx.compose.runtime.key(mode, page) { if (page < 0) NewTab() else AppSettings(page) { it.themeIndex = if (mode == ThemeMode.LIGHT) 0 else 2 } } } }
+            }
+        }
+        for (m in listOf(ThemeMode.LIGHT, ThemeMode.AMOLED)) for (p in -1..SettingsPages.cards.lastIndex) {
+            rule.runOnIdle { mode = m; page = p }
+            rule.waitForIdle()
+            val name = if (p < 0) "start" else listOf("privacy", "sites", "hearth", "look", "controls", "system")[p]
+            rule.onRoot().captureRoboImage("build/screens/real_page_${name}_${shape}_${m.name.lowercase()}.png")
+        }
+    }
+    @Test @Config(qualifiers = SQUARE) fun everyPageSquare() = everyPage("43", false)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun everyPageOneToOne() = everyPage("11", false)
+    @Test @Config(qualifiers = PHONE) fun everyPagePhone() = everyPage("phone", true)
 }

@@ -268,7 +268,7 @@ private fun ColumnScope.HearthRows(a: MainActivity) {
         Setting(FireHearthWords.LAYOUT, FireHearthWords.LAYOUT_SUB, on = s.hearthLayout, last = !learn && !letter) { s.hearthLayout = !s.hearthLayout; a.updateLook() }
         if (learn) Setting(FireHearthWords.CONFIRM, confirmSays(a), opens = true, last = true) { a.dialog = Dlg.LearnConfirm }
         if (letter) Setting(
-            "Letter on the button", "The one printed on the button that confirms", value = if (s.letterPrint.isEmpty()) "Not set" else a.look.confirmLetter, opens = true, last = true,
+            FireSettingWords.LETTER, FireSettingWords.LETTER_SUB, value = if (s.letterPrint.isEmpty()) "Not set" else a.look.confirmLetter, opens = true, last = true,
         ) { a.askLetter() }
     }
 }
@@ -305,7 +305,7 @@ private fun LookPicker(a: MainActivity) {
             a.dialog = Dlg.Pick("Theme", themeNames, s.themeIndex, themeSubs) { s.themeIndex = it; a.updateLook() }
         }
     }
-    AccentColours(s.accent, false, most = 6, edge = true) { s.accent = it; a.updateLook() }
+    AccentColours(s.accent, false, edge = true) { s.accent = it; a.updateLook() }
 }
 
 /** The four themes fit side by side from this width on. */

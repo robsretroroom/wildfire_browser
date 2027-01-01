@@ -120,8 +120,14 @@ internal val HEARTH_SETS: () -> Unit = { MainActivity.instance?.toast("Hearth se
 /** What the page's rows share: where the first one gets the focus, the list, and what the focused one says and does. */
 internal class SettingRows(val first: FocusRequester, val list: ScrollState) {
     var about by mutableStateOf<Pair<String, String>?>(null)
+    /** The theme whose row has the focus, if it can be chosen here: its preview stands in place of "About this setting". */
+    var theme by mutableStateOf<FireTheme?>(null)
+        private set
     /** A does something on the focused row. */
     var works by mutableStateOf(true)
+
+    /** The row [title] has the focus. */
+    fun on(title: String, text: String, works: Boolean, theme: FireTheme? = null) { about = title to text; this.works = works; this.theme = theme }
 }
 
 internal val LocalSettingRows = compositionLocalOf<SettingRows> { error("Only on a page of Settings") }
@@ -150,7 +156,11 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
             },
             onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier, listState = list,
             bar = !touch, keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
-            about = if (wide) ({ FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH)) }) else null,
+            about = if (wide) ({
+                val theme = rows.theme
+                if (theme != null) FireThemePanel(FireApp.Wildfire, theme, accentColors[a.prefs.accent.coerceIn(0, accentColors.lastIndex)], fire, width = ABOUT_WIDTH)
+                else FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH))
+            }) else null,
         ) {
             CompositionLocalProvider(LocalSettingRows provides rows) { SettingsPage(a, page, version) }
         }
@@ -161,12 +171,12 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
  * One setting, the kit's row. [sub] is its line, [about] what the panel beside the page says, in full. [on] a switch, [value] what
  * it is set to, [bar] a value on a bar, [opens] the arrow. [locked] says why it can't be changed here: greyed, still a focus stop,
  * and A does nothing; [hearth]: because Hearth sets it, so it has the small lock. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
- * [download]: what the row stands for is being downloaded.
+ * [download]: what the row stands for is being downloaded. [theme]: the theme this row chooses, for its preview.
  */
 @Composable
 internal fun Setting(
     title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
-    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, onClick: () -> Unit = {},
+    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, theme: FireTheme? = null, onClick: () -> Unit = {},
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -174,9 +184,9 @@ internal fun Setting(
     val works = locked == null && acts
     val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works)
     val text = about ?: sub.orEmpty()
-    LaunchedEffect(item.focused, title, text, works) { if (item.focused) { rows.about = title to text; rows.works = works } }
+    LaunchedEffect(item.focused, title, text, works, theme) { if (item.focused) rows.on(title, text, works, theme.takeIf { works }) }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
-    FireSettingRow(title, fire, item.focused, if (locked != null && hearth) Modifier.lockedTap(HEARTH_SETS).then(item.modifier) else item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download) {
+    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download, onLockedTap = if (hearth) HEARTH_SETS else null) {
         when {
             on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
             bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)
@@ -198,7 +208,7 @@ private fun UpdateRow(a: MainActivity, version: String) {
             else -> Updater.check(a.prefs, pressed = true)
         }
     }, rows.first)
-    LaunchedEffect(item.focused, update.title, update.about) { if (item.focused) { rows.about = update.title to update.about; rows.works = true } }
+    LaunchedEffect(item.focused, update.title, update.about) { if (item.focused) rows.on(update.title, update.about, true) }
     FireScrollEnds(item.focused, true, false, rows.list, LocalAnim.current)
     FireUpdateRow(update, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
 }
@@ -213,22 +223,25 @@ internal fun accentHeading(focused: Int, chosen: Int, locked: Boolean): String {
     return "Accent colour" + (says?.let { "  \u00B7  $it" } ?: "")
 }
 
-/** The accent colours with their heading, the same in Settings and in the setup, where at [most] six stand in a row and ([edge]) both begin where the words of the step do. */
+/** The accent colours with their heading, the same in Settings and in the setup, at most six in a row. [edge]: both begin where the words of the setup's step do. */
 @Composable
-internal fun AccentColours(chosen: Int, locked: Boolean, most: Int = Int.MAX_VALUE, edge: Boolean = false, onChoose: (Int) -> Unit) {
+internal fun AccentColours(chosen: Int, locked: Boolean, edge: Boolean = false, onChoose: (Int) -> Unit) {
     var focused by remember { mutableIntStateOf(-1) }
     val heading = accentHeading(focused, chosen, locked)
     if (edge) BasicText(heading.uppercase(), Modifier.padding(top = 14.dp, bottom = 4.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
     else Group(heading, lock = locked)
-    Swatches(chosen, locked, most, if (edge) -SWATCH_ROOM else 12.dp, { focused = it }, onChoose)
+    Swatches(chosen, locked, if (edge) -SWATCH_ROOM else 12.dp, { focused = it }, onChoose)
 }
+
+/** How many accent colours stand in a row at most, in every app. */
+private const val SWATCHES = 6
 
 /** The room round a colour for its focus. */
 private val SWATCH_ROOM = 7.dp
 
-/** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit, [most] at most. [onFocus]: which has the focus, -1 for none. */
+/** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit, [SWATCHES] at most. [onFocus]: which has the focus, -1 for none. */
 @Composable
-private fun Swatches(chosen: Int, locked: Boolean, most: Int, side: Dp, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
+private fun Swatches(chosen: Int, locked: Boolean, side: Dp, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
     val p = LocalPal.current
     val rows = LocalSettingRows.current
     val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
@@ -236,12 +249,12 @@ private fun Swatches(chosen: Int, locked: Boolean, most: Int, side: Dp, onFocus:
     var inside by remember { mutableStateOf(false) }
     // locked: greyed as a row is, at full strength while one of them has the focus; the lock stands beside the heading
     BoxWithConstraints((if (side < 0.dp) Modifier.offset(x = side) else Modifier.padding(horizontal = side)).padding(vertical = 2.dp).onFocusChanged { inside = it.hasFocus; if (!it.hasFocus) onFocus(-1) }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
-        val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceIn(1, most)
+        val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceIn(1, SWATCHES)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             accentColors.indices.chunked(each).forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEach { i ->
-                        FocusBox({ onChoose(i) }, shape = CircleShape, enabled = !locked, onLocked = if (locked) HEARTH_SETS else null, onFocus = { onFocus(i); rows.about = "Accent colour" to about; rows.works = !locked }) {
+                        FocusBox({ onChoose(i) }, shape = CircleShape, enabled = !locked, onLocked = if (locked) HEARTH_SETS else null, onFocus = { onFocus(i); rows.on("Accent colour", about, !locked) }) {
                             Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]).semantics { contentDescription = accentNames[i] + if (i == chosen) ", chosen" else "" }, contentAlignment = Alignment.Center) {
                                 if (i == chosen) FireIcon(FireIcons.check, p.onAccent, size = 20.dp, stroke = 3f)
                             }
@@ -303,7 +316,7 @@ private fun PrivacyPage(a: MainActivity) {
         on = s.adBlock && !failed, ember = if (failed) false else if (ready) s.adBlock else null, locked = if (failed) "uBlock Origin could not start" else null,
     ) { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
     if (ready) Setting("Look for a newer uBlock Origin", "Its filter lists update themselves") {
-        a.toast("Looking\u2026"); Engine.checkAdBlockUpdate(s, force = true) { text, ok -> a.toast(text, ok); a.changed() }
+        a.toast("Looking\u2026"); Engine.checkAdBlockUpdate(s, force = true) { text, ok -> a.toast(text, ok, later = true); a.changed() }
     }
     Setting(
         "Tracking protection", "Against trackers and fingerprinting", "Firefox's protection against trackers and fingerprinting. Standard helps when a site breaks with Strict.",
@@ -403,7 +416,7 @@ private fun LookPage(a: MainActivity) {
     themeNames.forEachIndexed { i, t ->
         Setting(
             t, themeSubs[i], if (locked) "Hearth sets the theme. Turn off Match Hearth on the Hearth page to choose it here." else null, ember = theme == i,
-            locked = if (locked) "Set in Hearth" else null, hearth = true, first = i == 0,
+            locked = if (locked) "Set in Hearth" else null, hearth = true, first = i == 0, theme = FireTheme.entries[i],
         ) { s.themeIndex = i; a.changed() }
     }
     AccentColours(accent, locked) { s.accent = it; a.changed() }
@@ -416,17 +429,17 @@ private fun LookPage(a: MainActivity) {
         hintNames[s.hintMode.coerceIn(0, hintNames.lastIndex)], opens = true,
     ) { a.dialog = Dlg.Pick("Button hints", hintNames, s.hintMode, hintSubs) { s.hintMode = it; a.changed() } }
     Group("Sound and feel")
-    Setting("Interface sounds", "The same sounds as Hearth", "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
+    Setting(FireSettingWords.SOUNDS, FireSettingWords.SOUNDS_SUB, "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
     val hearthVolume = Sounds.hearthVolume(s)
     Setting(
-        "Sound volume", "Next to videos and games",
+        FireSettingWords.VOLUME, FireSettingWords.VOLUME_SUB,
         if (hearthVolume != null) "Hearth sets the sound volume. Turn off Match Hearth on the Hearth page to choose it here." else "How loud Wildfire's own sounds are next to videos and games.",
         bar = hearthVolume ?: s.soundVolume, locked = if (hearthVolume != null) "Set in Hearth" else null, hearth = true,
     ) {
         a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }
     }
-    Setting("Vibration", "A short tick when the focus moves", "A short tick when the focus moves, on the phone and on a controller with rumble.", on = s.haptics) { s.haptics = !s.haptics; a.changed() }
-    Setting("Animations", "The focused item grows a little", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
+    Setting(FireSettingWords.VIBRATION, FireSettingWords.VIBRATION_SUB, "A short tick when the focus moves, on the phone and on a controller with rumble.", on = s.haptics) { s.haptics = !s.haptics; a.changed() }
+    Setting(FireSettingWords.ANIMATIONS, FireSettingWords.ANIMATIONS_SUB, "The splash, the focused item that grows a little, and everything else that moves. Off: everything is there at once.", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
 }
 
 @Composable
@@ -443,7 +456,7 @@ private fun ControlsPage(a: MainActivity) {
     val by = "Hearth sets the buttons. Turn off Use Hearth's button layout on the Hearth page to choose them here."
     val lock = if (fromHearth) "Set in Hearth" else null
     Setting(
-        "Button layout", "Which button confirms", if (fromHearth) by else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
+        FireSettingWords.LAYOUT, FireSettingWords.LAYOUT_SUB, if (fromHearth) by else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
         a.look.letters.value, opens = !fromHearth, locked = lock, hearth = true,
     ) { a.pick("Button layout", buttonLayoutNames, letterNames.indexOf(a.look.confirmLetter)) { s.confirmWith(letterNames[it]) } }
     Setting(
@@ -455,7 +468,7 @@ private fun ControlsPage(a: MainActivity) {
     val hearthSays = fromHearth && s.hearthLetter.isNotEmpty()
     val known = s.letterPrint.isNotEmpty() || hearthSays
     Setting(
-        "Letter on the button", "The one printed on the button that confirms", if (hearthSays) by else "The letter printed on the button that confirms. The hints show it.",
+        FireSettingWords.LETTER, FireSettingWords.LETTER_SUB, if (hearthSays) by else "The letter printed on the button that confirms. The hints show it.",
         if (known) a.look.confirmLetter else "Not set", opens = !hearthSays, locked = if (hearthSays) lock else null, hearth = true,
     ) { a.askLetter() }
     val ember = a.hasEmber()
@@ -490,18 +503,18 @@ private fun SystemPage(a: MainActivity, version: String) {
         if (s.checkUpdates) Updater.check(s, pressed = true) else Updater.forget(s)
         a.changed()
     }
-    Setting("What changed", "In the version you have", "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
+    Setting(FireSettingWords.CHANGED, FireSettingWords.CHANGED_SUB, "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
     Setting(
-        "Weekly backup", "Keeps the newest ten", "Once a week, when something changed. Before every update Wildfire makes one too. The newest ten stay, those from Back up now included; older ones are deleted.",
+        "Weekly backup", "Keeps the newest ten", "Once a week, when something changed. Every update makes one too. The newest ten stay, those from Back up now included; older ones are deleted.",
         on = s.weeklyBackup,
     ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
     Group("Access")
     val access = Notifs.hasAccess(a)
     Setting(
-        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
+        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "Your other apps' notifications, in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
         if (access) "On" else NOT_ALLOWED, opens = true, ember = access,
     ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
     // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two
@@ -514,7 +527,7 @@ private fun SystemPage(a: MainActivity, version: String) {
     }
     Group("Help")
     Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
-    Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
+    Setting(FireSettingWords.SETUP, FireSettingWords.SETUP_SUB, "Goes through the first steps once more. Your settings stay as they are.", opens = true) { a.startSetup() }
     Setting("Diagnostic line", "Shows each button press", "Shows each button press at the bottom of the screen, and where it went. Helps to find controller problems.", on = s.diag) { s.diag = !s.diag; a.changed() }
     Group("About")
     Setting(FireAboutWords.about(FireApp.Wildfire), FireAboutWords.version(version), "What Wildfire is, whose it is and what it is based on.", opens = true) { a.dialog = Dlg.About }

@@ -83,7 +83,7 @@ import kotlin.math.roundToInt
 
 /** The tabs of the quick menu in their order. Which of them are there says [MainActivity.qamTabs]. */
 enum class QamTab(val label: String, val icon: List<String>) {
-    PAGE("This page", Icons.page), WILDFIRE("Wildfire", Icons.wildfire), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
+    PAGE("This page", Icons.page), WILDFIRE("Wildfire", app.hearth.wildfire.firelight.FireIcons.wildfire), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
 }
 
 /**

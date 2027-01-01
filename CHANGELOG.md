@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-rc31
+
+A test version of 0.3.0 "Firelight", with kit alpha. From now on all Firelight apps have the same number, so rc21 to rc30 are left out. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- The chime is only for news now
+- Settings show a preview of every theme
+- A new version says where to find it
+- Chime: for what was found, is finished or didn't work, now also for the answer to "Check for updates", for an update that is loaded and for a download that failed. What only explains a press, as "Press B again", is silent.
+- Look and sound: on a theme's row a small picture shows Wildfire in that theme and your accent colour. The accent colours stand six in a row.
+- The settings that every app has say the same in every app.
+- Accent colours on Light are the same in every app, and small text in them is easier to read.
+
+The source of the Firelight kit (kit alpha), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/0516fda
+
 ## 0.3.0-rc20
 
 The twentieth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

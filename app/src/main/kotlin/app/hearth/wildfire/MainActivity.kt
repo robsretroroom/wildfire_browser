@@ -307,6 +307,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         History.load(this)
         Downloads.load(this, prefs)
         Downloads.onDone = { finished++ }
+        Downloads.onFailed = { failedOne = true }
+        Updater.onNews = { instance?.chime() }
         look = resolveLook(prefs)
         startScreen()
         updateController()
@@ -440,14 +442,18 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /**
      * A message at the bottom, one line that fits an upright phone: 3 seconds, 5 when it says what to do ([toDo]). [ok]: true for
      * done (a lit ember), false for failed (a coal), null for plain news. Never the text of an exception, and never one right
-     * before another app takes the screen: nobody could read it.
+     * before another app takes the screen: nobody could read it. The chime is for news: with an ember or a coal it comes in place of the
+     * sound of the press; plain words are silent right after a press, and chime when they come [later], by themselves or after a search.
      */
-    fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false) {
+    fun toast(text: String, ok: Boolean? = null, toDo: Boolean = false, later: Boolean = false) {
         // away from Wildfire nobody reads it, and its chime would ring in another app: it comes on the way back
-        if (away || pip) { waiting = { toast(text, ok, toDo) }; return }
-        Sounds.notice()
+        if (away || pip) { waiting = { toast(text, ok, toDo, later = true) }; return }
+        if (ok != null || later) Sounds.notice()
         show(text, ok, toDo)
     }
+
+    /** The chime for news that stands on the screen already. Never in another app. */
+    fun chime() { if (!away && !pip) Sounds.notice() }
 
     /** Something failed: [text] says what to do instead, and Android's own words go into the log, never on the screen. */
     fun failed(text: String, why: Throwable? = null) { if (why != null) android.util.Log.w("Wildfire", text, why); toast(text, ok = false) }
@@ -460,6 +466,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var downloadsAt = 0
     /** Downloads that finished and were not announced yet: one message for all of them. */
     private var finished = 0
+    /** A download did not work, and nobody heard it yet: its coal is lit in the header. */
+    private var failedOne = false
     /** Until then the message that waited can be read. */
     private var quietUntil = 0L
 
@@ -474,8 +482,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
         waiting?.let { waiting = null; it(); quietUntil = messageUntil; return }
         val t = browser.tab
         val text = finishedText(finished)
-        if (text == null || SystemClock.uptimeMillis() < quietUntil || setup || splash || touring || t?.fullscreen == true || t?.playing == true) return
+        if ((text == null && !failedOne) || SystemClock.uptimeMillis() < quietUntil || setup || splash || touring || t?.fullscreen == true || t?.playing == true) return
         finished = 0
+        // one chime, also when one finished and another did not
+        failedOne = false
+        if (text == null) { Sounds.notice(); return }
         toast(text, ok = true)
     }
 
@@ -1234,8 +1245,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun turnBarsByHand() {
         if (!onPage || findOpen || browser.tab?.fullscreen == true) return
         barsOff = !barsOff
-        // the message has its own sound, and a press makes only one
-        if (barsOff) toast(BARS_HIDDEN)
+        // the message only explains the press, so it is silent
+        if (barsOff) { Sounds.select(); toast(BARS_HIDDEN) }
         else { Sounds.back(); if (message?.text == BARS_HIDDEN) message = null }
         // what scrolling did before counts no more
         barsRule.fresh()
@@ -1298,7 +1309,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val now = SystemClock.uptimeMillis()
         val again = closing.let { it != null && now < it.until }
         if (again || (!setup && guest != null && guest === browser.tab)) { closing = null; leaveWith = key; return }
-        Sounds.notice()
+        // silent: it only explains the press
         closing = Closing(b, now + app.hearth.wildfire.firelight.FireMessageSpec.SHOW_MS)
     }
 
@@ -1862,7 +1873,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // a new version: said once, and never over a video, the setup or the tour
         if (message == null && closing == null && !setup && !splash && !touring && !pip && browser.tab?.fullscreen != true) Updater.untold()?.let {
             Updater.tell(prefs)
-            toast("Version $it is out: Settings, System", toDo = true)
+            toast(newVersion(it), toDo = true, later = true)
         }
         zoomFrame(now)
         barsFrame(dt, now)

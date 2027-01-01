@@ -16,12 +16,19 @@ internal const val UPRIGHT = "w411dp-h891dp-port-xhdpi"
 
 /** For tests that use the real app as a player does: with the buttons of a controller, which have the focus, or with a finger. */
 abstract class RealApp {
+    @get:Rule(order = -1)
+    val quick = QuickClock()
+
     @get:Rule(order = 0)
     val register = object : org.junit.rules.TestWatcher() {
         override fun starting(description: org.junit.runner.Description) {
             val app = org.robolectric.RuntimeEnvironment.getApplication()
             org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+            app.hearth.wildfire.firelight.FireStill.test = app.hearth.wildfire.firelight.FireTestStill(null)
         }
+
+        // no menu of Wildfire's is glass; should one ever be, its picture doesn't depend on when it is taken
+        override fun finished(description: org.junit.runner.Description) { app.hearth.wildfire.firelight.FireStill.test = null }
     }
 
     @get:Rule(order = 1)
