@@ -4,7 +4,7 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
 **Newest test version: 0.3.0-rc20** (version code 31, commit `d99f1ef`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
 
-The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md` is the check of rc17 (31 December 2026). Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
+The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md`, the check of rc17 (31 December 2026), has to stay until the guide chat's big check of all seven apps. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
@@ -14,12 +14,15 @@ Empty. What Paul reports or wishes goes here until he says "start".
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
 
+- **Lists in windows, perhaps** (seen only in a test, never on a device, cause not proven): where a list rests with its lower edge in a row's words, a short drag near the top may spring back. In `selectsSeveral` steps of 30 units never reached a row further down; the test scrolls by 60 now, so it no longer shows this. Possible reason: the rule for where a list rests pulls it back together with the focused row.
+
 - **Google Play services:** Firefox's engine brings along four parts of it (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. rc13 is the first version whose licences say it. **Paul decides about it before the full 0.3.0; change nothing there until then.**
 
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
 - **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
+- **A short drag with a finger** near the top of a long list in a window, as one with several choices: does it spring back? See "Open faults".
 - **Zoom (rc19):** whether 200% is really twice as big; L2 and R2 pressed and held, on a page for phones and on one laid out as on a computer; that a step looks smooth; pinching and then L2; the number after turning the device and after going back; a map under the cursor.
 - **Permissions (rc18):** Android's own questions after Wildfire's window (camera and microphone on a real site, default browser, notifications, Do not disturb), and after a no the way to Android's settings.
 - **Updating from rc17 to rc18 (rc18):** the backup before it; when Android asks to allow installing, the update goes on by itself afterwards.
@@ -45,6 +48,7 @@ No result from a device is known here for these. Drop what works.
 
 ## Decisions that stand neither in the guide nor in the code's comments
 
+- **For all Firelight apps (Paul):** check all screens to the end first. If something is cut off, overlaps or newly scrolls, stop only once and show everything together, with a suggestion for each point.
 - Fast scrolling: normal pace for half a second, then up to 5 times after 3 seconds. Paul judges it on the device; the numbers stand together in `ScrollPace.kt`.
 - **The bars (Paul, 1 January 2027):** they follow what the player does (finger, right stick, D-pad, cursor pushed at the edge), never how the page moves: a little down and they go, a little up and they come back, turning round starts the count anew, stopping changes nothing. They may go right from the top and on a page too short to scroll. Nothing guesses where a page ends, and the page is never moved up by itself. Going from link to link the focus comes above all. Only what opens something of Wildfire's brings them back, the other buttons don't; a new page, another tab and the cursor at the upper edge do.
 - Added by the chat with rc20, told to Paul in the report: the engine doesn't tell where a D-pad link lies, so a press forward always takes the bars away, and going back they return only when the page moved up with it or the first link is reached; after a window closes they go again if the D-pad chose the link; a little push at the very top springs back; with the find bar, the keyboard or the setting off the page ends at the bars as before; on a handheld the header fades out before the slim strip comes.
@@ -59,7 +63,7 @@ No result from a device is known here for these. Drop what works.
 - Licences: lines made only of dashes or equals signs become empty lines, the indents stay (the kit knows titles by them), and no word is ever changed.
 - Every question starts on its way out ("Cancel"), because it deletes or replaces something or a website brought it up. Wildfire's own window before Android asks starts on "Continue" when the player pressed for it, and on "Not now" when a website did.
 - Permissions stand in Settings, System, "Access": Notification access, Default browser and Notifications always; camera, microphone, location and Do not disturb once they were asked for. What was asked is kept in the setting `askedFor`, which is not in the backup.
-- A high window ends below the time. Only above an open keyboard it takes all the room, so the question can be read.
+- A high window ends below the time. Only above an open keyboard it takes all the room, so the question can be read. So long lists there show about one row fewer since rc18, and History on a large screen scrolls where it didn't before. Paul saw the pictures and released it "with the shorter lists": no fault.
 - Without Hearth both rows of the page Hearth are locked and say "Needs Hearth".
 - The weekly backup is Hearth's: on at first, only when something changed since the newest one, silent. The newest ten stay, those from "Back up now" included. Wildfire sees and deletes only files it wrote itself since it was installed. The backup before an update is made also when the weekly one is off.
 - The backup holds every setting except what belongs to the device. Open tabs, history, downloads and passwords stay out. Downloads go to Android's Download folder, internal or SD card: its folder picker can't choose that one.
@@ -106,6 +110,10 @@ The full versions come out in this order, each one still only when Paul says so:
 - `MainActivity.engineTouch` lets a test stand in for the engine and get the made-up fingers (`ZoomTest`).
 - The icon of the tab "Wildfire" stands in `Kit.kt` until the next kit has it.
 
+- Android's text size changes nothing in Wildfire today: it draws in its own units and ignores that setting. So "compare with large letters" shows no difference until the rule under "Later", point 5, comes.
+- Keep the chain of modifiers of a focusable row the same with and without the focus. A greyed entry lost its `graphicsLayer` when it got the focus, and then the list didn't bring it into view. Now only the alpha changes (`Dialogs.kt`).
+- The text of a question is selected with the keys Home and then Shift+End, with a frame after each (`Dialogs.kt`). Ctrl+A doesn't work in the tests: Robolectric types "a".
+- The branch `readme-0.3.0` points to the same commit as `main` (`dd8b747`) and holds nothing of its own. Delete no branch without Paul's word.
 - While a finger is down, what it came down on must not change: `touched` turns on with the finger, and the tour's hint "Start Skip tour" became a button under it, so the tap was lost. `MainActivity.fingerOn` holds it until the finger has left.
 - In the tests the app finds out on a thread of its own that there is no Hearth. Wait for it before you set `HearthTheme.status`.
 - The kit's `FireSettingRow` keeps every tap for itself while it is locked, and has no way to answer one. Wildfire sees the finger before it does (`lockedTap` in `Kit.kt`); when the kit gets its own way, that goes.
