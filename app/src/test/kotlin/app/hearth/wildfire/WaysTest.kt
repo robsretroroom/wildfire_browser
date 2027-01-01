@@ -622,6 +622,12 @@ class WaysTest : RealApp() {
         a.dialog = Dlg.TextEntry("Rename Games", "Games", "Rename") {}; letRun(500)
         val field = nodes(a).last { SemanticsActions.SetText in it.config }
         assertEquals("Games", field.config[SemanticsProperties.EditableText].text)
+        fun sel() = nodes(a).last { SemanticsActions.SetText in it.config }.config[SemanticsProperties.TextSelectionRange]
+        println("DIAG sel ${sel()} focused ${field.config.getOrNull(SemanticsProperties.Focused)}")
+        fun find(v: android.view.View): android.view.View? = if (v.javaClass.simpleName == "AndroidComposeView") v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val v = find(a.window.decorView)!!
+        fun key(code: Int, meta: Int) { val r = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).map { v.dispatchKeyEvent(KeyEvent(0, 0, it, code, 0, meta)) }; println("DIAG key $code $meta $r now ${sel()}"); letRun(100); println("DIAG then ${sel()}") }
+        key(KeyEvent.KEYCODE_MOVE_END, 0); key(KeyEvent.KEYCODE_MOVE_HOME, 0); key(KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_SHIFT_ON); key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_SHIFT_ON)
         assertEquals(androidx.compose.ui.text.TextRange(0, 5), field.config[SemanticsProperties.TextSelectionRange])
     }
 
@@ -697,7 +703,8 @@ class WaysTest : RealApp() {
         try {
             a.prefs.matchHearth = true
             a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(300)
-            // there is no Hearth in the test, and the app noticed that
+            // there is no Hearth in the test, and the app finds that out on a thread of its own
+            repeat(100) { if (HearthTheme.status != HearthTheme.Status.MISSING) { Thread.sleep(20); letRun(20) } }
             HearthTheme.status = HearthTheme.Status.FOUND; a.settingsVersion++; letRun(200)
             putFocus(item(a, "AMOLED")); a.key(A); letRun(100)
             assertNull("A", a.message)

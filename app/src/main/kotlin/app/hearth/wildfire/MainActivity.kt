@@ -894,6 +894,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) closingTouched = closing
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                fingerOn = true
                 touched = true
                 fingerAt = Offset(ev.x, ev.y)
                 // while a finger is on the screen the bars stay as they are (BarsRule)
@@ -903,6 +904,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> barsRule.fingerUp(now)
         }
         val taken = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) fingerOn = false
         // any tap takes the message away, except one on the hint "B": that was its second press, or it asked anew
         if ((ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) && closing === closingTouched) closing = null
         return taken
@@ -910,6 +912,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private var closingTouched: Closing? = null
     /** Where a finger came down last, in the window. */
     private var fingerAt: Offset? = null
+    /** A finger is on the screen: what it came down on stays until it is let go. */
+    internal var fingerOn by mutableStateOf(false)
+        private set
 
     // ---- Browser.Events ----
 

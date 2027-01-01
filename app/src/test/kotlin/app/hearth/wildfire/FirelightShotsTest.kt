@@ -460,11 +460,12 @@ class FirelightShotsTest {
                         below = !compact, prev = null, next = null, onX = {}, onCardFocus = {}, onSwitch = {},
                     ) {}
                 }
+                val down = rememberScrollState()
                 // a handheld: one row; a phone: two columns, New tab first (as TabsPanel lays them out)
                 if (!compact) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                     new(Modifier.width(TAB_NEW_W))
                     faces.indices.forEach { card(it, Modifier.width(TAB_CARD_W)) }
-                } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                } else Column(Modifier.weight(1f, fill = false).fireListFade(down).verticalScroll(down).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                     (-1..faces.lastIndex).chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                             row.forEach { if (it < 0) new(Modifier.weight(1f)) else card(it, Modifier.weight(1f)) }
@@ -1165,6 +1166,26 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSeveralLight() = realScreen("real_several_light", ThemeMode.LIGHT, focus = { focusOn("Done") }) { Several(several(long = false)) }
     @Test @Config(qualifiers = G2) fun realSeveralGreyed() = realScreen("real_several_greyed", focus = { focusOn("Mega Drive") }) { Several(several()) }
 
+    /** Whatever has the focus stands whole in the list, going down and going up, greyed or not. */
+    @Test @Config(qualifiers = G2) fun focusStaysWholeInTheList() {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) { ProvideFire { Several(several()) } }
+        }
+        rule.waitForIdle()
+        val down = listOf("Dreamcast", "Game Boy", "Game Gear", "Lynx", "Neo Geo Pocket", "WonderSwan", "Amiga", "Commodore 64", "MSX", "ZX Spectrum")
+        val wrong = mutableListOf<String>()
+        for (name in down + down.reversed() + listOf("PlayStation", "Mega Drive", "Super Nintendo")) {
+            focusOn(name); rule.waitForIdle()
+            val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode()
+            val n = rule.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode()
+            val top = n.positionInRoot.y - list.boundsInRoot.top; val end = top + n.size.height
+            println("DIAG $name $top..$end of ${list.boundsInRoot.height} scroll ${list.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() }} focused ${n.config.getOrNull(SemanticsProperties.Focused)}")
+            if (top < 0 || end > list.boundsInRoot.height) wrong += "$name $top..$end"
+        }
+        org.junit.Assert.assertEquals(emptyList<String>(), wrong)
+    }
+
     /** Going down leaves the same room under the focus as at the opening; and a list that opens at its top shows that more follow. */
     @Test @Config(qualifiers = G2) fun realSeveralDown() = realScreen("real_several_down", focus = { focusOn("Lynx") }) { Several(several()) }
     @Test @Config(qualifiers = G2) fun realPickFirst() = realScreen("real_pick_first") { Choices(0) }
@@ -1365,7 +1386,7 @@ class FirelightShotsTest {
                 val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
                 val n = row(text).fetchSemanticsNode()
                 val middle = n.positionInRoot.y + n.size.height / 2f
-                val by = if (middle < list.top + 4f) -30f else if (middle > list.bottom - 4f) 30f else { row(text).performClick(); return }
+                val by = if (middle < list.top + 4f) -60f else if (middle > list.bottom - 4f) 60f else { row(text).performClick(); return }
                 rule.onNode(androidx.compose.ui.test.hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by * rule.density.density) }
                 rule.waitForIdle()
             }
@@ -3051,7 +3072,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SQUARE) fun realSetupDoneOneSquare() = oneMissing { realScreen("real_setup_done_one_43", square = true) { AppSetup(4) } }
     @Test @Config(qualifiers = PHONE) fun realSetupDoneOnePhone() = oneMissing { realScreen("real_setup_done_one_phone", phone = true) { AppSetup(4) } }
     /** Nothing waits: one sentence, and nothing under the title. */
-    @Composable private fun NothingWaits() = Menu(QamTab.NOTIFICATIONS, "", listOf("A" to "Open", "B" to "Close"), 0f) { BasicText("No notifications", style = fireText(FireType.SMALL, LocalFire.current.sub)) }
+    @Composable private fun NothingWaits() = Menu(QamTab.NOTIFICATIONS, "", listOf("L1/R1" to "Tab", "B" to "Back"), 0f) { BasicText("No notifications", style = fireText(FireType.SMALL, LocalFire.current.sub)) }
     @Test @Config(qualifiers = G2) fun realNothingWaits() = realScreen("real_menu_notifications_none") { NothingWaits() }
 
     /** The heading and the colours begin in one line with the theme row: at the words' edge. */

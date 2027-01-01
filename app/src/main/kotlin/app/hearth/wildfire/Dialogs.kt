@@ -224,6 +224,7 @@ private fun DialogField(value: String, onValue: (String) -> Unit, focus: FocusRe
     LaunchedEffect(on) {
         if (!on || !filled) return@LaunchedEffect
         withFrameNanos {}
+        println("DIAG keys")
         for ((code, shift) in listOf(KeyEvent.KEYCODE_MOVE_HOME to 0, KeyEvent.KEYCODE_MOVE_END to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, shift))
         }

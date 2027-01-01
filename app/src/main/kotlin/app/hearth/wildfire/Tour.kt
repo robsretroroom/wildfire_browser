@@ -90,6 +90,9 @@ fun TourOverlay(a: MainActivity) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     fun at(key: String?): Rect? = key?.let { a.tourRects[it] }?.translate(-origin)
     val trap = rememberTrap(hold = true) { a.dialog == null && a.touring }
+    // the card changes from the controller's hints to buttons only when the finger has left: else the hint is gone before its tap is over
+    var byTouch by remember { mutableStateOf(a.touched) }
+    LaunchedEffect(a.touched, a.fingerOn) { if (!a.fingerOn) byTouch = a.touched }
     // a narrow screen without a controller has the touch bar in place of the hints
     val touchBar = LocalCompact.current && !LocalController.current
     val target = at(if (touchBar) step.touchTarget else step.target)
@@ -98,9 +101,9 @@ fun TourOverlay(a: MainActivity) {
     TourView(
         i, steps.size, step.title,
         // without the hints no button for the bookmarks is on the screen
-        if (!a.touched) step.pad else if (step.key == "Y" && target == null && hint == null) MENU_BOOKMARKS else step.touch,
+        if (!byTouch) step.pad else if (step.key == "Y" && target == null && hint == null) MENU_BOOKMARKS else step.touch,
         target = target, sheet = step.target == "page",
-        hint = hint, controller = !a.touched && !touchBar, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
+        hint = hint, controller = !byTouch && !touchBar, page = at("page"), modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.then(trap),
         onBack = { if (i == 0) a.skipTour() else { Sounds.back(); i-- } },
         onNext = { if (i == steps.lastIndex) a.endTour() else i++ }, onSkip = { a.skipTour() },
     )
