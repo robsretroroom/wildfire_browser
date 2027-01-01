@@ -319,7 +319,7 @@ private fun PrivacyPage(a: MainActivity) {
         a.toast("Looking\u2026"); Engine.checkAdBlockUpdate(s, force = true) { text, ok -> a.toast(text, ok, later = true); a.changed() }
     }
     Setting(
-        "Tracking protection", "Against trackers and fingerprinting", "Firefox's protection against trackers and fingerprinting. Standard helps when a site breaks with Strict.",
+        "Tracking protection", "Against trackers and fingerprinting", "Firefox's own protection. Standard helps when a site breaks with Strict.",
         protectionNames[s.protection.coerceIn(0, 1)], opens = true,
     ) { a.pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) } }
     Group("Passwords")
@@ -351,11 +351,11 @@ private fun SitesPage(a: MainActivity) {
         if (s.homepage.isEmpty()) "Start page" else host(s.homepage).ifEmpty { s.homepage }, opens = true, first = true,
     ) { a.pickHomepage() }
     Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
-    Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
+    Setting("Picture-in-picture", "A video goes on in a small window", "A full screen video goes on when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
     Group("Downloads")
     val card = Downloads.sdCard(a) != null
     Setting(
-        "Download folder", "For new downloads", "Saves to the Download folder of the internal storage or of the SD card. Files you already have stay where they are.",
+        "Download folder", "For new downloads", "On the internal storage or the SD card. Files you already have stay where they are.",
         downloadFolders[if (card && s.downloadsOnCard) 1 else 0], opens = card, locked = if (card) null else "No SD card found",
     ) { a.pick("Download folder", downloadFolders, if (s.downloadsOnCard) 1 else 0) { s.downloadsOnCard = it == 1; a.changed() } }
     Group("Pages")
@@ -421,7 +421,7 @@ private fun LookPage(a: MainActivity) {
     }
     AccentColours(accent, locked) { s.accent = it; a.changed() }
     Group("Screen")
-    Setting("Hide bars while scrolling", "The page gets the whole screen", "Scrolling down gives the page the whole screen, scrolling up brings the bars back. Holding R3 on a page hides them until you hold it again.", on = s.hideBars) {
+    Setting("Hide bars while scrolling", "The page gets the whole screen", "Scroll down and they go, up and they are back. R3 held hides them until held again.", on = s.hideBars) {
         s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
     }
     Setting(
@@ -449,11 +449,11 @@ private fun ControlsPage(a: MainActivity) {
     Group("Buttons")
     Setting(
         "Controller", "Shows button hints or touch buttons",
-        "Shows button hints or touch buttons on a narrow screen. On a wide screen the hints stay, unless Button hints under Look and sound hides them.",
+        "For narrow screens. A wide one always has the hints, unless Button hints in Look and sound hides them.",
         layoutNames[s.layoutMode.coerceIn(0, 2)], opens = true, first = true,
     ) { a.pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
     val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
-    val by = "Hearth sets the buttons. Turn off Use Hearth's button layout on the Hearth page to choose them here."
+    val by = "Hearth sets it. On the page Hearth, turn off Use Hearth's button layout."
     val lock = if (fromHearth) "Set in Hearth" else null
     Setting(
         FireSettingWords.LAYOUT, FireSettingWords.LAYOUT_SUB, if (fromHearth) by else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
@@ -484,7 +484,7 @@ private fun ControlsPage(a: MainActivity) {
     }
     if (!ember) {
         Group("Keyboard")
-        Setting("Get Ember", "The controller keyboard in the same design", "Opens the page of Ember, a keyboard for controllers in the same design. The row goes once Ember is installed.", opens = true, last = true) { a.openUrlInNewTab(EMBER_PAGE) }
+        Setting("Get Ember", "The controller keyboard in the same design", "Opens the page of Ember, a keyboard for controllers. The row goes once it is installed.", opens = true, last = true) { a.openUrlInNewTab(EMBER_PAGE) }
     }
 }
 
@@ -505,16 +505,16 @@ private fun SystemPage(a: MainActivity, version: String) {
     }
     Setting(FireSettingWords.CHANGED, FireSettingWords.CHANGED_SUB, "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
     Group("Backup")
-    Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device.") { a.backupNow() }
+    Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings. Saved passwords stay on this device.") { a.backupNow() }
     Setting(
-        "Weekly backup", "Keeps the newest ten", "Once a week, when something changed. Every update makes one too. The newest ten stay, those from Back up now included; older ones are deleted.",
+        "Weekly backup", "Keeps the newest ten", "When something changed, and before every update. Back up now counts among the ten. Older ones are deleted.",
         on = s.weeklyBackup,
     ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
     Group("Access")
     val access = Notifs.hasAccess(a)
     Setting(
-        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "Your other apps' notifications, in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
+        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "For the quick menu. Greyed out? First allow restricted settings in Wildfire's app info.",
         if (access) "On" else NOT_ALLOWED, opens = true, ember = access,
     ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
     // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two

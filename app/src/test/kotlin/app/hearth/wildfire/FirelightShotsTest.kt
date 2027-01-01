@@ -3307,6 +3307,8 @@ class FirelightShotsTest {
                 ProvideFire { FireBackdrop(LocalFire.current) { androidx.compose.runtime.key(mode, page) { if (page < 0) NewTab() else AppSettings(page) { it.themeIndex = if (mode == ThemeMode.LIGHT) 0 else 2 } } } }
             }
         }
+        // without Hearth, whatever the test before this one found
+        rule.runOnIdle { HearthTheme.status = HearthTheme.Status.MISSING }
         for (m in listOf(ThemeMode.LIGHT, ThemeMode.AMOLED)) for (p in -1..SettingsPages.cards.lastIndex) {
             rule.runOnIdle { mode = m; page = p }
             rule.waitForIdle()
