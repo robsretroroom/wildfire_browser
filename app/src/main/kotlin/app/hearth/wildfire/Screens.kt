@@ -49,7 +49,6 @@ import app.hearth.wildfire.firelight.markOnFocus
 import app.hearth.wildfire.firelight.fireShowsHints
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
-import app.hearth.wildfire.firelight.wildfire.FireWildfireSheet
 import app.hearth.wildfire.firelight.wildfire.LocalFire
 import app.hearth.wildfire.firelight.wildfire.WILDFIRE_EDGE
 import app.hearth.wildfire.firelight.wildfire.fireWildfireEnd
@@ -116,6 +115,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -134,7 +134,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -220,6 +219,11 @@ fun BrowserScreen(a: MainActivity) {
         val hintBar = !barAway && !touchPhone && a.prefs.showHints
         // "With the cursor": on a web page the hints lie over its lower edge, so nothing moves when they come and go
         val hintsOver = hintBar && a.prefs.hintMode == HINTS_CURSOR && tab != null && !tab.isStart
+        // the bars slide over the page and it keeps its size; while something is typed or searched, and with bars that never go, it ends at them
+        val sliding = framed && a.prefs.hideBars && !a.findOpen && !keyboardOpen && !addressing
+        remember(sliding) { a.barsSlide.turn(sliding, a.barsGone) }
+        // a bar belongs below, whether it is there right now or away
+        val barBelow = touchPhone || a.prefs.showHints && a.prefs.hintMode != HINTS_CURSOR
         val hints = @Composable {
             val own = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
             // a dialog ends above the bar and has its own hints
@@ -237,19 +241,18 @@ fun BrowserScreen(a: MainActivity) {
             BrowseBar(shown, own = button)
         }
         Box(Modifier.fillMaxSize().then(beside).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
-        Column(Modifier.fillMaxSize()) {
-            if (!full) {
-                if (compact) PhoneStatus()
-                if (!hidden) TopBar(a, tab, work, addressing) { spots.address = it; spots.place(a) } else if (!compact) SlimStrip(tab, work)
-                // the find bar stands under the header, the page below it (board "Find bar")
-                if (a.findOpen) FindBar(a)
-            }
-            // the page: Firelight's sheet, 12 from the sides with rounded corners, and 12 from below where no bar stands; a video in full screen fills it all,
-            // and the start page stands on the room itself, as on the New tab board
-            FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), full = !framed, edge = barAway || !(touchPhone || (hintBar && !hintsOver))) {
-            Box(Modifier.fillMaxSize().tourTarget("page").onGloballyPositioned { spots.page = it; spots.place(a) }) {
+        PageFrame(
+            a.barsSlide, sliding, framed = framed, hidden = hidden,
+            status = if (!full && compact) ({ PhoneStatus() }) else null,
+            header = if (full) null else ({ TopBar(a, tab, work, addressing) { spots.address = it; spots.place(a) } }),
+            slim = if (!full && !compact) ({ SlimStrip(tab, work) }) else null,
+            // the find bar stands under the header, the page below it (board "Find bar")
+            find = if (!full && a.findOpen) ({ FindBar(a) }) else null,
+            bar = if (if (sliding) barBelow else !barAway && (touchPhone || hintBar && !hintsOver)) ({ if (touchPhone) TouchBar(a, tab) else hints() }) else null,
+        ) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { spots.page = it; spots.place(a) }) {
                 AndroidView(
-                    factory = { ctx -> GeckoView(ctx).also { a.geckoView = it } },
+                    factory = { ctx -> PageView(ctx, a).also { a.geckoView = it } },
                     modifier = Modifier.fillMaxSize(),
                     update = { v ->
                         val s = tab?.session
@@ -268,12 +271,6 @@ fun BrowserScreen(a: MainActivity) {
                     },
                 )
                 if (tab == null || tab.isStart) StartPage(a)
-
-            }
-            }
-            if (!barAway) {
-                if (touchPhone) TouchBar(a, tab)
-                else if (hintBar && !hintsOver) hints()
             }
         }
 
@@ -340,6 +337,7 @@ private class PageSpots {
     var page: androidx.compose.ui.layout.LayoutCoordinates? = null
     var address: androidx.compose.ui.layout.LayoutCoordinates? = null
     var addressAt by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    private var slid = false
     fun place(a: MainActivity) {
         val s = screen ?: return
         // the screen as it is now, without the keyboard's part: how far the cursor can go
@@ -350,9 +348,91 @@ private class PageSpots {
         val p = page ?: return
         if (!s.isAttached || !p.isAttached) return
         val at = s.localPositionOf(p, androidx.compose.ui.geometry.Offset.Zero)
+        // the page glides under the header: the cursor stays where it is on the screen
+        val slides = a.barsSlide.on
+        if (slides && slid && a.cursorVisible) a.cursorY += a.pageTop - at.y
+        slid = slides
         a.pageLeft = at.x
         a.pageTop = at.y
     }
+}
+
+/**
+ * The page with its bars. [sliding]: the page keeps its size and the bars slide over it, as [slide] says; its round corners go along with them.
+ * Else it stands between the bars: below the [header] or, [hidden], the [slim] strip, and above the [bar] or the edge. [framed]: a web page
+ * in Firelight's sheet, 12 from the sides with round corners; without it the start page, and a video in full screen when there is no bar
+ * at all. The page is always the same one in all of them, so the web view is never made anew.
+ */
+@Composable
+internal fun PageFrame(
+    slide: BarsSlide, sliding: Boolean, framed: Boolean, hidden: Boolean,
+    status: (@Composable () -> Unit)?, header: (@Composable () -> Unit)?, slim: (@Composable () -> Unit)?, find: (@Composable () -> Unit)?, bar: (@Composable () -> Unit)?,
+    page: @Composable () -> Unit,
+) {
+    val leaves by remember(slide) { derivedStateOf { slide.out > 0f } }
+    val gone by remember(slide) { derivedStateOf { slide.out >= 1f } }
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Box(Modifier.layoutId("page")) { page() }
+            // what the bars leave of it, for the tour
+            Box(Modifier.layoutId("seen").tourTarget("page"))
+            if (status != null) Box(Modifier.layoutId("status")) { status() }
+            if (header != null && !(if (sliding) gone else hidden)) Box(Modifier.layoutId("header")) { header() }
+            if (slim != null && (if (sliding) leaves else hidden)) Box(Modifier.layoutId("slim")) { slim() }
+            if (find != null) Box(Modifier.layoutId("find")) { find() }
+            if (bar != null && !(sliding && gone)) Box(Modifier.layoutId("bar")) { bar() }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { parts, c ->
+        val w = c.maxWidth; val h = c.maxHeight
+        val across = androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, maxHeight = h)
+        fun part(id: String) = parts.firstOrNull { it.layoutId == id }
+        val statusAt = part("status")?.measure(across)
+        val headerAt = part("header")?.measure(across)
+        val slimAt = part("slim")?.measure(across)
+        val findAt = part("find")?.measure(across)
+        val barAt = part("bar")?.measure(across)
+        val edge = if (framed) WILDFIRE_EDGE.roundToPx() else 0
+        val above = statusAt?.height ?: 0
+        val high = if (header != null) FireSpec.HEADER.roundToPx() else 0
+        val strip = if (slim != null) SLIM_STRIP.roundToPx() else 0
+        val low = if (bar != null) FireSpec.BAR.roundToPx() else edge
+        val top = if (sliding) above + strip else above + (if (hidden) strip else high) + (findAt?.height ?: 0)
+        if (sliding) slide.measured(density, top, above + high - top, low - edge, h - edge)
+        fun size(height: Int) = androidx.compose.ui.unit.Constraints.fixed((w - 2 * edge).coerceAtLeast(0), height.coerceAtLeast(0))
+        val pageAt = part("page")!!.measure(size(if (sliding) h - edge - top else h - low - top))
+        val seenTop = if (sliding) above + high else top
+        val seenAt = part("seen")!!.measure(size(h - low - seenTop))
+        val round = PAGE_RADIUS.toPx()
+        layout(w, h) {
+            val y = if (sliding) slide.pageTop.roundToInt() else top
+            pageAt.placeWithLayer(edge, y) {
+                clip = framed
+                shape = if (sliding) Seen(slide.seenTop - y, slide.seenEnd - y, round) else if (framed) RoundedCornerShape(round) else androidx.compose.ui.graphics.RectangleShape
+            }
+            seenAt.place(edge, seenTop)
+            slimAt?.placeWithLayer(0, above) { alpha = if (sliding) slide.out else 1f }
+            if (headerAt != null) {
+                val at = if (sliding) (slide.seenTop - high).roundToInt() else above
+                headerAt.placeWithLayer(0, at) {
+                    // on a phone it goes behind the time, on a handheld it makes room for the strip
+                    if (sliding && slide.out > 0f) { if (strip > 0) alpha = 1f - slide.out else { clip = true; shape = Seen((above - at).toFloat(), high.toFloat(), 0f) } }
+                }
+            }
+            findAt?.place(0, above + (if (hidden) strip else high))
+            barAt?.place(0, if (sliding) (h - low * (1f - slide.out)).roundToInt() else h - low)
+            statusAt?.place(0, 0)
+        }
+    }
+}
+
+/** The slim strip's height. */
+private val SLIM_STRIP = 28.dp
+
+/** The part of something from [top] to [end], in pixels, with [round] corners. */
+private class Seen(private val top: Float, private val end: Float, private val round: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, top, size.width, maxOf(top, end), androidx.compose.ui.geometry.CornerRadius(round)))
 }
 
 /** Android's status bar is hidden: on a phone Wildfire shows the time and battery in Firelight's strip beside the camera. */
@@ -369,7 +449,7 @@ private fun SlimStrip(tab: Tab?, work: FireWork?) = SlimStripView(tab?.url ?: ""
 @Composable
 internal fun SlimStripView(url: String, private: Boolean, time: String, work: FireWork? = null) {
     val p = LocalPal.current
-    Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(SLIM_STRIP).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
         if (private) { SvgIcon(Icons.mask, size = 14.dp, color = PrivateViolet); Spacer(Modifier.width(6.dp)) }
         // the lock's place is always kept: the ember takes it while a page loads, and the site never moves
         Box(Modifier.size(13.dp), contentAlignment = Alignment.Center) {

@@ -158,7 +158,7 @@ class ZoomTest : RealApp() {
 
     @Test fun theCursorInACorner() = withEngine { a, e ->
         val v = a.geckoView!!
-        val w = v.width - 1f; val h = v.height - 1f
+        val w = v.width - 1f; val h = a.barsSlide.seenEnd - a.pageTop - 1f
         for ((x, y) in listOf(0f to 0f, w to 0f, 0f to h, w to h, 0f to h / 2, w / 2 to 0f, w * 0.7f to h * 0.4f)) {
             a.cursorX = x; a.cursorY = y; a.cursorVisible = true
             a.key(bigger); letRun(1500); isAt("up at $x, $y", 1.25f, a, e)

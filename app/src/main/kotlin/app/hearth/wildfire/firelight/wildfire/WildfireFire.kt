@@ -213,7 +213,7 @@ fun FireWildfireHeader(
 val WILDFIRE_EDGE = 12.dp
 
 /** The round corners of the page. */
-private val PAGE_RADIUS = 20.dp
+val PAGE_RADIUS = 20.dp
 
 /**
  * The page: Wildfire's web view sits in this sheet, 12 from the sides, with rounded corners. [edge]: nothing stands under it, so

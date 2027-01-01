@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-rc20
+
+The twentieth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- The bars follow your scrolling, not the page
+- The page no longer jumps when they go or come
+- The end of every page can be seen
+- Bars: a little way down and they go, a little way up and they come back, at any speed, with a finger, the right stick, the D-pad or the cursor at the edge. Stopping, aiming with the left stick, zooming and the other buttons leave them as they are. What opens something of Wildfire's brings them back, and so do a new page and another tab.
+- The page keeps its size and the bars slide over it. At the top it starts below the header.
+- Going from link to link with the D-pad, no bar covers the link you are on.
+
+The source of the Firelight kit (kit 43), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/e81ab4d
+
 ## 0.3.0-rc19
 
 The nineteenth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

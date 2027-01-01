@@ -2486,7 +2486,7 @@ class FirelightShotsTest {
 
     /**
      * The cursor hits what it stands on: the real screen with the bars shown and hidden, and the real page view, which tells where a press
-     * arrives. The page's size changes with the bars, and what lies beside it is never the page's.
+     * arrives. The page keeps its size, and what lies beside it or under a bar is never the page's.
      */
     private fun cursorHits(upright: Boolean) = started(MainActivity::class.java) { a ->
         a.setup = false; a.splash = false; a.touring = false; a.dialog = null
@@ -2507,9 +2507,12 @@ class FirelightShotsTest {
             org.junit.Assert.assertEquals("left, hidden $hidden", at[0].toFloat(), a.pageLeft, 1f)
             org.junit.Assert.assertEquals("top, hidden $hidden", at[1].toFloat(), a.pageTop, 1f)
             org.junit.Assert.assertEquals("the same edge at both sides", a.pageLeft, a.screenW - a.pageLeft - v.width, 1.5f)
-            val under = a.screenH - a.pageTop - v.height
+            // what is seen of it ends at the bar, or at the edge
+            val seen = a.barsSlide.seenEnd - a.pageTop
+            org.junit.Assert.assertEquals("nothing of its beginning is covered", a.pageTop, a.barsSlide.seenTop, 1f)
+            val under = a.screenH - a.pageTop - seen
             if (hidden) org.junit.Assert.assertEquals("the edge below is as wide as at the sides", a.pageLeft, under, 1.5f) else org.junit.Assert.assertTrue("a bar stands below", under > 3 * a.pageLeft)
-            for ((x, y) in listOf(5f to 5f, v.width / 2f to v.height / 2f, v.width - 5f to v.height - 5f)) {
+            for ((x, y) in listOf(5f to 5f, v.width / 2f to v.height / 2f, v.width - 5f to seen - 5f)) {
                 got.clear()
                 a.cursorVisible = true; a.cursorX = x; a.cursorY = y
                 a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, confirm)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, confirm))
@@ -2518,11 +2521,11 @@ class FirelightShotsTest {
             // under the page: the frame, or a bar
             got.clear()
             // at the side, where no hint and no button stands: a hint's touch area is as high as the bar
-            a.cursorVisible = true; a.cursorX = 1f; a.cursorY = v.height + 3f
+            a.cursorVisible = true; a.cursorX = 1f; a.cursorY = seen + 3f
             a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, confirm)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, confirm))
             org.junit.Assert.assertEquals("hidden $hidden: beside the page", emptyList<Pair<Float, Float>>(), got.toList())
         }
-        org.junit.Assert.assertTrue("$sizes", sizes[1] > sizes[0] && sizes[2] == sizes[0])
+        org.junit.Assert.assertEquals("the page keeps its size", 1, sizes.distinct().size)
     }
     @Test @Config(qualifiers = "w960dp-h540dp-land-xhdpi") fun cursorHitsSideways() = cursorHits(false)
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cursorHitsUpright() = cursorHits(true)
@@ -2575,39 +2578,107 @@ class FirelightShotsTest {
         near(1f, p.hold(1f, 19300, 19600))
     }
 
-    /** The bars never start a loop with the page: hiding them moves it, and that movement must not bring them back. */
+    /** The bars follow the player's way, added up, and never the page: so no loop can start between the two. */
     @Test fun barsDontLoop() {
-        fun rule() = BarsRule(12f, 120f)
-        // a finger: nothing while it is down or the page runs on, then one decision from the whole way
-        val f = rule()
-        f.fingerDown(1000)
-        for (i in 1..20) org.junit.Assert.assertNull(f.scrolled(i * 30, 1000L + i * 16))
-        org.junit.Assert.assertNull(f.rest(2000))
-        f.fingerUp(2000)
-        org.junit.Assert.assertNull(f.scrolled(700, 2100))
-        org.junit.Assert.assertNull(f.rest(2200))
-        org.junit.Assert.assertEquals(true, f.rest(2260))
-        f.changed(2260)
-        // the bars' own jump back: not taken for scrolling up
-        org.junit.Assert.assertNull(f.scrolled(644, 2280))
-        org.junit.Assert.assertNull(f.rest(2600))
-        // slowly up with a finger brings them back, however small each step is
-        f.fingerDown(3000)
-        for (i in 1..20) f.scrolled(644 - i * 3, 3000L + i * 16)
-        f.fingerUp(3400)
-        org.junit.Assert.assertEquals(false, f.rest(3600))
-        // a finger that only taps changes nothing
-        f.changed(3600); f.fingerDown(5000); f.fingerUp(5050)
-        org.junit.Assert.assertNull(f.rest(5300))
-        // the stick: at once, and again the jump that follows does not count
-        val s = rule()
-        org.junit.Assert.assertEquals(true, s.scrolled(200, 1000)); s.changed(1000)
-        org.junit.Assert.assertNull(s.scrolled(144, 1016))
-        org.junit.Assert.assertNull(s.scrolled(100, 1400))
-        org.junit.Assert.assertEquals(false, s.scrolled(60, 1600))
-        // the top of the page always has them
-        org.junit.Assert.assertEquals(false, s.scrolled(0, 3000))
+        fun rule() = BarsRule(28f)
+        // slowly or fast, the way counts
+        for (step in listOf(0.5f, 3f, 27.9f, 400f)) {
+            val b = rule()
+            var gone = 0f
+            while (true) { gone += step; if (b.push(step, false) == true) break; org.junit.Assert.assertTrue("$step: $gone", gone < 28f) }
+            org.junit.Assert.assertTrue("$step: $gone", gone >= 28f)
+            var back = 0f
+            while (true) { back += step; if (b.push(-step, true) == false) break; org.junit.Assert.assertTrue("$step back: $back", back < 28f) }
+            org.junit.Assert.assertTrue(back >= 28f && b.up)
+        }
+        // further the same way says nothing more
+        val b = rule()
+        org.junit.Assert.assertEquals(true, b.push(30f, false)); org.junit.Assert.assertNull(b.push(300f, true))
+        // turning round starts the count anew: from where it turned
+        org.junit.Assert.assertNull(b.push(-20f, true)); org.junit.Assert.assertNull(b.push(25f, true)); org.junit.Assert.assertNull(b.push(-20f, true))
+        org.junit.Assert.assertEquals(false, b.push(-10f, true))
+        // a trembling finger turns nothing round
+        val t = rule()
+        var said: Boolean? = null
+        for (n in 1..20) { said = said ?: t.push(3f, false); said = said ?: t.push(-1f, false) }
+        org.junit.Assert.assertEquals(true, said)
     }
+
+    /** What a finger does counts only when it goes up or down, alone, and when the page doesn't use it itself. */
+    @Test fun aFingersWay() {
+        fun way() = FingerWay(8f).also { it.down(100f, 500f) }
+        var f = way()
+        org.junit.Assert.assertEquals(0f, f.move(100f, 495f), 0f)
+        org.junit.Assert.assertEquals("the engine has not answered yet", 0f, f.move(102f, 470f), 0f)
+        org.junit.Assert.assertEquals("then all of it counts", 30f, f.answer(f.id, false), 0f)
+        org.junit.Assert.assertEquals(-20f, f.move(102f, 490f), 0f)
+        f = way(); f.answer(f.id, false)
+        org.junit.Assert.assertEquals("to the side", 0f, f.move(130f, 480f) + f.move(140f, 200f), 0f)
+        f = way(); f.answer(f.id, false); f.lose()
+        org.junit.Assert.assertEquals("a pinch", 0f, f.move(100f, 200f), 0f)
+        f = way(); f.move(100f, 300f)
+        org.junit.Assert.assertEquals("a map", 0f, f.answer(f.id, true) + f.move(100f, 200f), 0f)
+        f = way(); f.move(100f, 300f); val old = f.id; f.down(100f, 500f)
+        org.junit.Assert.assertEquals("an answer to the touch before", 0f, f.answer(old, false), 0f)
+    }
+
+    // ---- a web page with its bars, as it is scrolled ----
+
+    private enum class Scrolled(val out: Float, val down: Float, val page: Float) { TOP(0f, 1f, 0f), HALF(0.5f, 0f, 0.2f), AWAY(1f, 0f, 0.5f), BACK(0f, 0f, 0.5f), END(1f, 0f, 1f) }
+
+    /** A long page with lines to count, [at] from its top (0) to its end (1), and a line the site keeps at its lower edge, where the engine puts it. */
+    @Composable
+    private fun LongPage(slide: BarsSlide, at: Float) {
+        val ink = Color(0xFF2A1D16)
+        Box(Modifier.fillMaxSize().background(Color(0xFFF6F1EA))) {
+            androidx.compose.ui.layout.Layout({
+                Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
+                    BasicText("The first line of the page", style = TextStyle(color = ink, fontSize = 30.sp, fontFamily = WildfireFraunces))
+                    for (n in 2..39) BasicText("Line $n. The player controls the bounty hunter Samus Aran.", Modifier.padding(top = 10.dp), style = TextStyle(color = ink, fontSize = 16.sp), maxLines = 1)
+                    BasicText("The last line of the page", Modifier.padding(top = 10.dp, bottom = 34.dp), style = TextStyle(color = ink, fontSize = 20.sp, fontFamily = WildfireFraunces))
+                }
+            }) { m, c -> val p = m[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = c.maxWidth)); layout(c.maxWidth, c.maxHeight) { p.place(0, -((p.height - c.maxHeight) * at).toInt()) } }
+            Box(Modifier.align(Alignment.BottomCenter).offset { androidx.compose.ui.unit.IntOffset(0, -slide.covered) }.fillMaxWidth().height(34.dp).background(Color(0xFF2A4B7C)), contentAlignment = Alignment.Center) {
+                BasicText("What the site keeps at its lower edge", style = TextStyle(color = Color.White, fontSize = 14.sp))
+            }
+        }
+    }
+
+    @Composable
+    private fun PageWithBars(at: Scrolled, touch: Boolean) {
+        val slide = remember(at) { BarsSlide().apply { turn(true, false); out = at.out; down = at.down } }
+        val compact = LocalCompact.current
+        Box(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+            PageFrame(
+                slide, sliding = true, framed = true, hidden = at.out == 1f,
+                status = if (compact) ({ FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) }) else null,
+                header = { BrowseTop(4, "https://en.wikipedia.org/wiki/Super_Metroid", false, false, 23, false, null, {}, {}, {}, {}, time = "16:48", battery = 82) },
+                slim = if (compact) null else ({ SlimStripView("https://en.wikipedia.org/wiki/Super_Metroid", false, "16:48") }),
+                find = null, bar = { if (touch) TouchBarView(false, true, false, true, {}, {}, {}, {}) else BrowseBar(pageHints, own = if (compact) null else downloadsButton) },
+            ) { LongPage(slide, at.page) }
+        }
+    }
+
+    private fun pageWithBars(shape: String, touch: Boolean = false, mode: ThemeMode = ThemeMode.DARK, states: List<Scrolled> = Scrolled.entries) {
+        var at by mutableStateOf(states[0])
+        for ((n, one) in states.withIndex()) {
+            at = one
+            val name = "real_page_${one.name.lowercase()}_$shape"
+            if (n == 0) realScreen(name, mode, phone = touch, square = shape == "43" || shape == "11") { PageWithBars(at, touch) }
+            else { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/screens/$name.png") }
+        }
+    }
+    @Test @Config(qualifiers = G2) fun pageWithBarsWide() = pageWithBars("169")
+    @Test @Config(qualifiers = SQUARE) fun pageWithBarsSquare() = pageWithBars("43")
+    @Test @Config(qualifiers = ONE_TO_ONE) fun pageWithBarsOneToOne() = pageWithBars("11")
+    @Test @Config(qualifiers = PHONE) fun pageWithBarsPhone() = pageWithBars("phone", touch = true)
+    @Test @Config(qualifiers = SIDEWAYS) fun pageWithBarsSideways() = pageWithBars("sideways")
+    @Test @Config(qualifiers = G2) fun pageWithBarsLight() = pageWithBars("light", mode = ThemeMode.LIGHT, states = listOf(Scrolled.HALF, Scrolled.BACK))
+    @Test @Config(qualifiers = G2) fun pageWithBarsAmoled() = pageWithBars("amoled", mode = ThemeMode.AMOLED, states = listOf(Scrolled.HALF, Scrolled.BACK))
+
+    /** The quick menu on a phone held sideways. */
+    @Test @Config(qualifiers = SIDEWAYS) fun menuSideways() = realScreen("real_menu_page_sideways", focus = { focusOn("Reload") }) { MenuPage() }
+    @Test @Config(qualifiers = SIDEWAYS) fun menuWildfireSideways() = realScreen("real_menu_wildfire_sideways", focus = { focusOn("Settings") }) { Menu(QamTab.WILDFIRE, "1 download running", listOf("L1/R1" to "Tab", "A" to "Select", "B" to "Back"), 0f) { WildfireRows(1, 100) {} } }
 
     // The main screens with Flare, in Dark, Light and AMOLED: only the accent is colourful, nothing brown is left.
     private fun flare(screen: String, mode: ThemeMode, focus: () -> Unit = {}, content: @Composable () -> Unit) =

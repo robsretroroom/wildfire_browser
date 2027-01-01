@@ -66,6 +66,8 @@ internal const val NO_BACKUP = "The backup of your bookmarks and settings could 
 
 /** How long the hints stay after the cursor stopped, in milliseconds ([HINTS_CURSOR]). */
 private const val HINTS_STAY = 2000L
+/** So far, in units of the screen, one scrolls until the bars go or come back. */
+private const val BARS_WAY = 28f
 /** So long L2 or R2 is held before the page goes on zooming by itself. */
 private const val HOLD_ZOOM = 450L
 
@@ -81,6 +83,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         internal var ownClock = true
         /** Only for the tests: stands in for the engine, which gets the made-up fingers. */
         internal var engineTouch: ((Tab, MotionEvent) -> Unit)? = null
+        /** Only for the tests: answers in place of the engine whether the page uses a finger itself. */
+        internal var touchAnswer: (((Boolean) -> Unit) -> Unit)? = null
         /** Only for the tests: whether a gamepad is connected, in place of what Android says. */
         internal var gamepad: Boolean? = null
         /** Only for the tests: how often Wildfire went to the back. */
@@ -178,19 +182,37 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var emberAfterSetup by mutableStateOf(false)
 
     var findOpen by mutableStateOf(false)
-    /** The bars are hidden while scrolling down a page. */
+    /** The bars went while scrolling down a page. */
     var barsHidden: Boolean
         get() = barsAway
-        set(v) { if (v != barsAway) { barsRule.changed(SystemClock.uptimeMillis()); barsAway = v } }
+        set(v) { if (v != barsAway) { barsRule.fresh(); barsAway = v } }
     private var barsAway by mutableStateOf(false)
     /** The player hid the bars by holding R3. Until Wildfire closes, or R3 is held again. */
     var barsOff by mutableStateOf(false)
         private set
     /** The bars are not on the screen, for whatever reason. */
     val barsGone: Boolean get() = areBarsAway(barsAway, barsOff, overlay != Overlay.NONE || dialog != null || findOpen || touring || setup, FireController.inUse)
-    private val barsRule by lazy { resources.displayMetrics.density.let { BarsRule(12 * it, 120 * it) } }
+    /** How they go and come back, and where they and the page stand meanwhile. */
+    val barsSlide = BarsSlide()
+    private val barsRule = BarsRule(BARS_WAY)
+    internal val finger by lazy { FingerWay(8 * resources.displayMetrics.density) }
+    /** Wildfire itself presses on the page, for the cursor. */
+    internal var ownTouch = false
     private var barsTab: Tab? = null
-    private var lastScroll = 0L
+    private var pushedAt = 0L
+    /** How many links further the D-pad went since the page came, or null when a finger or the cursor chose another place. */
+    private var dpadLinks: Int? = 0
+    /** Presses back in a row, when the last one was, and whether the D-pad chose the place last. */
+    private var dpadBacks = 0
+    private var dpadBackAt = 0L
+    private var byDpad = false
+    /** Something of Wildfire's is open over the page, and whether the bars go again once it is closed. */
+    private var wasOpen = false
+    private var barsAgain = false
+    /** What the engine was told about the bars last. */
+    internal var toldMost = 0; private set
+    internal var toldClip = 0; private set
+    private var toldView: GeckoView? = null
     private val scrollPace = ScrollPace()
     var compact = false
 
@@ -208,7 +230,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var cursorVisible by mutableStateOf(false)
     /** A controller is in use, by the kit's rule and the setting "Controller": a narrow screen shows the hints then, else touch buttons. A touch changes nothing. */
     val controller: Boolean get() = fireControllerInUse(FireControllerMode.entries.getOrElse(prefs.layoutMode) { FireControllerMode.Auto })
-    /** The last input was a finger, not a controller: for words that name what to press, and for the bars while a page is scrolled by finger. */
+    /** The last input was a finger, not a controller: for words that name what to press. */
     var touched by mutableStateOf(false)
     /** A finger presses right now. A finger on a hint counts as the hint's button. */
     val byFinger: Boolean get() = touched && !pressing
@@ -556,7 +578,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val i = browser.tabs.indexOf(t)
         if (i >= 0) browser.current = i
         overlay = Overlay.NONE
-        barsHidden = false
     }
 
     fun newTab(private: Boolean) {
@@ -740,7 +761,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         zoomTab = t
         val cursor = cursorVisible && onPageView(v)
-        zoom.go(goal, t.zoom, if (cursor) cursorX else v.width / 2f, if (cursor) cursorY else v.height / 2f, v.width, v.height, SystemClock.uptimeMillis())
+        zoom.go(goal, t.zoom, if (cursor) cursorX else v.width / 2f, if (cursor) cursorY else (seenTop() + seenEnd(v)) / 2f, v.width, v.height, SystemClock.uptimeMillis())
         // nothing to do: said once, with what the page has
         if (!zoom.running) showZoom(t)
     }
@@ -766,8 +787,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         else if (t != null && zoom.running) {
             val was = t.zoom
             zoom.frame(was, now)
-            // what the zoom does to the page's place is not scrolling
-            barsRule.changed(now)
             if (!zoom.running) { zoom.limit?.let { if (zoom.target > it) t.zoomMost = it }; showZoom(t) }
             else if (shownZoom != was) showZoom(t)
             shownZoom = was
@@ -784,9 +803,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         showMeasure(tab, m)
     }
 
-    override fun onPageStarts(tab: Tab) { if (tab === zoomTab) stopZoom(); tab.measure?.starts(); tab.zoomMost = tab.engineMost }
+    override fun onPageStarts(tab: Tab) { if (tab === zoomTab) stopZoom(); tab.scrollY = 0f; if (tab === browser.tab) freshPage(); tab.measure?.starts(); tab.zoomMost = tab.engineMost }
 
-    override fun onPagePaints(tab: Tab) { tab.measure?.paints() }
+    override fun onPagePaints(tab: Tab) { tab.measure?.paints(); if (tab === browser.tab) freshPage() }
 
     override fun onPageStops(tab: Tab) { tab.measure?.let { it.stops(tab.url, geckoView?.width ?: 0); showMeasure(tab, it) } }
 
@@ -950,11 +969,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 touched = true
                 stopZoom()
                 fingerAt = Offset(ev.x, ev.y)
-                // while a finger is on the screen the bars stay as they are (BarsRule)
-                browser.tab?.let { followBars(it) }
-                barsRule.fingerDown(now)
+                byDpad = false
+                dpadLinks = null
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> barsRule.fingerUp(now)
         }
         val taken = super.dispatchTouchEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) fingerOn = false
@@ -1142,17 +1159,76 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app here can open this link. Install one for it", ok = false)
     }
 
-    override fun onScroll(tab: Tab, y: Int) {
-        if (tab != browser.tab) return
-        followBars(tab)
+    override fun onMoved(tab: Tab, y: Float, zoomed: Boolean, byPlayer: Boolean) {
+        val by = y - tab.scrollY
         tab.scrollY = y
+        // zooming changes the place too, and is no scrolling
+        if (tab !== browser.tab || zoomed || zoom.running || by >= 0f) return
         val now = SystemClock.uptimeMillis()
-        lastScroll = now
-        turnBars(barsRule.scrolled(y, now))
+        // the D-pad went back to a link further up: the page moved up to it, so it stands at the top and no bar will cover it
+        val dpad = now - dpadBackAt < 500
+        if (dpad) { pushed(by); if (!barsHidden) barsSlide.settle() }
+        // the top is reached by scrolling up
+        if (atTop(tab) && barsRule.up && (dpad || byPlayer || now - pushedAt < 1500)) showBars()
     }
 
-    /** Another tab: how far that one was scrolled is where [BarsRule] starts. */
-    private fun followBars(tab: Tab) { if (tab !== barsTab) { barsTab = tab; barsRule.start(tab.scrollY) } }
+    override fun onBars(tab: Tab, show: Boolean) {
+        if (tab !== browser.tab || !barsSlide.on) return
+        if (show) showBars() else barsHidden = true
+    }
+
+    private fun atTop(tab: Tab?) = tab == null || tab.scrollY < 0.5f
+
+    /** The bars come back; at the top of a page all of it stands below the header again. */
+    private fun showBars() { barsHidden = false; if (atTop(browser.tab)) barsSlide.settle() }
+
+    /** Another page, or another tab: with the bars, and nothing under the header. */
+    private fun freshPage() { barsHidden = false; barsRule.fresh(); barsSlide.settle(); dpadLinks = 0; dpadBacks = 0; barsAgain = false }
+
+    /** The player scrolls down the page by [by] pixels, or (negative) up, whether the page can follow or not: [BarsRule] and [BarsSlide] follow. */
+    internal fun pushed(by: Float) {
+        if (by == 0f || !barsSlide.on || barsGone && !barsHidden || !onPage) return
+        pushedAt = SystemClock.uptimeMillis()
+        barsRule.push(by / barsSlide.unit, barsHidden)?.let { barsHidden = it; if (!it && (byDpad || atTop(browser.tab))) barsSlide.settle(); return }
+        if (!barsHidden) barsSlide.push(by)
+    }
+
+    /**
+     * The D-pad went to the next link ([back]: the one before). The engine doesn't tell where that link is. Going on it may lie under the lower bar,
+     * and at the end of a page the engine can't scroll it out from there: so the bars go at once. Going back they only come when it is
+     * safe: when the page moved up to the link ([onMoved]), or at the top of a page with its first link reached again.
+     */
+    private fun dpadWent(back: Boolean) {
+        byDpad = true
+        if (!back) { dpadLinks = dpadLinks?.plus(1); dpadBacks = 0; pushed((BARS_WAY + 1) * barsSlide.unit); return }
+        dpadBackAt = SystemClock.uptimeMillis()
+        dpadLinks = dpadLinks?.minus(1)
+        dpadBacks++
+        if (!barsSlide.on) return
+        if (!barsHidden) barsSlide.settle()
+        else if (atTop(browser.tab) && (dpadLinks.let { it != null && it <= 0 } || dpadBacks >= 6)) { barsRule.fresh(); showBars() }
+    }
+
+    /** With every frame: the bars go on sliding, and the engine learns how much of the page they cover. */
+    private fun barsFrame(dt: Float, now: Long) {
+        val t = browser.tab
+        if (t !== barsTab) { barsTab = t; freshPage(); byDpad = false; dpadLinks = null }
+        // whatever opens over the page needs its hints. The link the D-pad chose may lie under a bar, so then they go again afterwards
+        val open = !onPage || findOpen
+        if (open && !wasOpen) barsAgain = barsHidden && byDpad
+        if (open) barsHidden = false
+        else if (wasOpen && barsAgain) { barsAgain = false; barsHidden = true }
+        wasOpen = open
+        // let go at the very top with a little of the page under the header: it comes out again
+        if (!barsHidden && atTop(t) && barsSlide.down < 1f && !fingerOn && now - pushedAt > 250) barsSlide.settle()
+        barsSlide.frame(dt, barsGone, animated)
+        val v = geckoView ?: return
+        val most = if (barsSlide.on) barsSlide.most else 0
+        if (v !== toldView || most != toldMost) { toldView = v; toldMost = most; toldClip = 0; v.setDynamicToolbarMaxHeight(most) }
+        // 0: they cover all they can, and as much less as is free again (GeckoDisplay.setVerticalClipping, as Firefox uses it)
+        val clip = if (most > 0) barsSlide.covered - most else 0
+        if (clip != toldClip) { toldClip = clip; v.setVerticalClipping(clip) }
+    }
 
     /** R3 held: hides the bars and says how to get them back, or brings them back without a word. */
     private fun turnBarsByHand() {
@@ -1161,15 +1237,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // the message has its own sound, and a press makes only one
         if (barsOff) toast(BARS_HIDDEN)
         else { Sounds.back(); if (message?.text == BARS_HIDDEN) message = null }
-        // what scrolling did before counts no more, and the page's jump is not taken for scrolling
-        barsHidden = false
-        barsRule.changed(SystemClock.uptimeMillis())
-    }
-
-    /** What [BarsRule] says: true hides the bars, false brings them back, null leaves them. */
-    private fun turnBars(hide: Boolean?) {
-        if (hide == null || !prefs.hideBars || overlay != Overlay.NONE || findOpen) return
-        barsHidden = hide
+        // what scrolling did before counts no more
+        barsRule.fresh()
+        showBars()
     }
 
     override fun onFiles(mimeTypes: Array<String>?, multiple: Boolean, done: (List<Uri>?) -> Unit) {
@@ -1404,8 +1474,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // the logo animation: any button skips it
         if (splash) { if (first) skipSplash(); return true }
         if (!pressing && ev.device != null) touched = false
-        // R3 waits: held it hides them, and they would flash up before
-        if (first && !isDpad && code != KeyEvent.KEYCODE_BUTTON_THUMBR) barsHidden = false
 
         if (menuMoving && dialog == null && !touring && !setup) {
             if (first && (code == KeyEvent.KEYCODE_BUTTON_SELECT || code == back)) turnMenu()
@@ -1634,6 +1702,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 cursorVisible = false
                 val backwards = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_LEFT
                 pageKeyPress(t, KeyEvent.KEYCODE_TAB, if (backwards) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+                dpadWent(backwards)
             }
             return true
         }
@@ -1670,7 +1739,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 }
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_THUMBR -> return held(code, down, first, 550, { turnBarsByHand() }) { t.session.panZoomController.scrollToTop() }
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> return held(code, down, first, 550, { turnBarsByHand() }) { t.session.panZoomController.scrollToTop(); pushed(-(BARS_WAY + 1) * barsSlide.unit) }
         }
         return true
     }
@@ -1777,7 +1846,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun showCursor() {
         if (!cursorVisible) {
             val v = geckoView
-            if (v != null && (cursorX > v.width || cursorY > v.height)) { cursorX = v.width / 2f; cursorY = v.height / 2f }
+            if (v != null && (cursorX > v.width || cursorY > v.height)) { cursorX = v.width / 2f; cursorY = (seenTop() + seenEnd(v)) / 2f }
             cursorVisible = true
         }
         cursorIdleSince = SystemClock.uptimeMillis()
@@ -1796,9 +1865,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             toast("Version $it is out: Settings, System", toDo = true)
         }
         zoomFrame(now)
-        turnBars(barsRule.rest(now))
-        // on a handheld the bars come back once scrolling stops
-        if (barsHidden && !compact && !touched && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
+        barsFrame(dt, now)
         val v = geckoView
 
         // a held D-pad keeps moving, as a key held on other controllers does: after a short pause, then faster the longer it is held.
@@ -1839,21 +1906,21 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         if (mx != 0f || my != 0f) {
             showCursor()
+            byDpad = false
+            dpadLinks = null
             val speed = (700f + 450f * prefs.cursorSpeed) * resources.displayMetrics.density / 2.5f
             // a light tilt moves slowly for precise aiming, a full tilt fast
             cursorX += mx * abs(mx) * speed * dt
             cursorY += my * abs(my) * speed * dt
-            var edgeScroll = 0f
-            if (!barsGone && screenH > 0f) {
-                // the bars are showing: the cursor moves over them too, to press their buttons
-                cursorY = cursorY.coerceIn(-pageTop, screenH - pageTop - 1f)
-                cursorX = cursorX.coerceIn(-pageLeft, screenW - pageLeft - 1f)
-            } else {
-                if (cursorY < 0f) { edgeScroll = cursorY; cursorY = 0f }
-                if (cursorY > v.height - 1f) { edgeScroll = cursorY - (v.height - 1f); cursorY = v.height - 1f }
-                cursorX = cursorX.coerceIn(0f, v.width - 1f)
-            }
-            if (edgeScroll != 0f) scroll(t, 0f, edgeScroll)
+            // with the bars there the cursor moves over them too, to press their buttons; with them away it stays on the page
+            val all = !barsGone && screenH > 0f
+            val least = if (all) -pageTop else seenTop()
+            val most = (if (all) screenH - pageTop else seenEnd(v)) - 1f
+            val over = cursorY - cursorY.coerceIn(least, maxOf(least, most))
+            cursorY -= over
+            cursorX = if (all) cursorX.coerceIn(-pageLeft, screenW - pageLeft - 1f) else cursorX.coerceIn(0f, v.width - 1f)
+            // pushed on at the edge it scrolls
+            if (over != 0f) { scroll(t, 0f, over); pushed(over) }
             if (onPageView(v)) hover(v)
         } else if (cursorVisible && now - cursorIdleSince > 4000 && touchDown == 0L) {
             cursorVisible = false
@@ -1864,14 +1931,20 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // scrolling: right stick, further tilt scrolls faster, and held all the way it gets faster and faster
         if (rx != 0f || ry != 0f) {
             val speed = (900f + 700f * prefs.scrollSpeed) * resources.displayMetrics.density / 2.5f * scrollPace.times(rx, ry, now)
+            byDpad = false
             wheel(v, rx * abs(rx) * speed * dt, ry * abs(ry) * speed * dt)
+            if (abs(ry) >= abs(rx)) pushed(ry * abs(ry) * speed * dt)
         }
     }
 
-    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= 0f && cursorX < v.width && cursorY < v.height && !onHints(v)
+    /** What the bars leave of the page, in the page's pixels. */
+    private fun seenTop() = if (barsSlide.on) maxOf(0f, barsSlide.seenTop - barsSlide.pageTop) else 0f
+    private fun seenEnd(v: GeckoView) = if (barsSlide.on) minOf(v.height.toFloat(), barsSlide.seenEnd - barsSlide.pageTop) else v.height.toFloat()
+
+    private fun onPageView(v: GeckoView) = cursorX >= 0f && cursorY >= seenTop() && cursorX < v.width && cursorY < seenEnd(v) && !onHints(v)
 
     /** On the hints that lie over the page: a press there is theirs, not the page's. */
-    private fun onHints(v: GeckoView) = hintsOver > 0f && cursorY >= v.height - hintsOver
+    private fun onHints(v: GeckoView) = hintsOver > 0f && cursorY >= seenEnd(v) - hintsOver
 
     /**
      * Right stick: turns like a mouse wheel over the cursor (or the middle of the page), so a pop-up or box with its own scrolling
@@ -1879,7 +1952,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
      */
     private fun wheel(v: GeckoView, dx: Float, dy: Float) {
         val x = if (cursorVisible && onPageView(v)) cursorX else v.width / 2f
-        val y = if (cursorVisible && onPageView(v)) cursorY else v.height / 2f
+        val y = if (cursorVisible && onPageView(v)) cursorY else (seenTop() + seenEnd(v)) / 2f
         val f = android.view.ViewConfiguration.get(this).scaledVerticalScrollFactor.coerceAtLeast(1f)
         val now = SystemClock.uptimeMillis()
         val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
@@ -1937,7 +2010,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         }
         val ev = MotionEvent.obtain(touchDown, now, action, cursorX, cursorY, 0)
         ev.source = InputDevice.SOURCE_TOUCHSCREEN
+        ownTouch = true
         v.dispatchTouchEvent(ev)
+        ownTouch = false
         ev.recycle()
         if (action == MotionEvent.ACTION_UP) touchDown = 0L
         cursorIdleSince = now
@@ -1950,7 +2025,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (touchDown != 0L) {
             val ev = MotionEvent.obtain(touchDown, now, MotionEvent.ACTION_MOVE, cursorX, cursorY, 0)
             ev.source = InputDevice.SOURCE_TOUCHSCREEN
+            ownTouch = true
             v.dispatchTouchEvent(ev)
+            ownTouch = false
             ev.recycle()
             return
         }

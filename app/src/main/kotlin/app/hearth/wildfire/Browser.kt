@@ -207,8 +207,9 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var thumb by mutableStateOf<ImageBitmap?>(null)
     /** An app that can open this page, such as a video app: its name and how to start it. */
     var app by mutableStateOf<Pair<String, Intent>?>(null)
-    /** How far down the page is scrolled, in pixels. */
-    var scrollY = 0
+    /** How far down the page is scrolled, in pixels, and the engine's zoom there. */
+    var scrollY = 0f
+    var scrollZoom = 0f
     /** How big the page is, as the engine measures it: 1 = as it came. L2 and R2, pinching and a double tap all count. */
     var zoom by mutableStateOf(1f)
     /** As big as it gets, in the same measure. */
@@ -267,7 +268,10 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         fun onPermission(tab: Tab, what: SitePermission, answer: (Boolean) -> Unit)
         fun onAndroidPermissions(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback)
         fun onExternal(tab: Tab, uri: String)
-        fun onScroll(tab: Tab, y: Int)
+        /** The page stands [y] pixels from its top now; [byPlayer]: scrolling or a pinch did it, not the page. */
+        fun onMoved(tab: Tab, y: Float, zoomed: Boolean, byPlayer: Boolean)
+        /** The engine wants the bars there ([show]: the page became too short to scroll) or away (they cover the field typed in). */
+        fun onBars(tab: Tab, show: Boolean)
         /** The engine shows the page at [value] screen pixels for one CSS pixel; [byPlayer]: a pinch or a double tap did it. */
         fun onZoom(tab: Tab, value: Float, byPlayer: Boolean)
         fun onPageStarts(tab: Tab)
@@ -447,6 +451,8 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) { t.files++; events.onDownload(t, response) }
             override fun onFirstContentfulPaint(session: GeckoSession) { events.onPagePaints(t) }
+            override fun onShowDynamicToolbar(geckoSession: GeckoSession) { events.onBars(t, true) }
+            override fun onHideDynamicToolbar(geckoSession: GeckoSession) { events.onBars(t, false) }
             override fun onCloseRequest(session: GeckoSession) { close(t) }
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
                 events.onContextMenu(t, element)
@@ -470,12 +476,13 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 return GeckoResult.fromValue(true)
             }
         }
-        s.scrollDelegate = object : GeckoSession.ScrollDelegate {
-            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) { events.onScroll(t, scrollY) }
-        }
         s.setCompositorScrollDelegate(object : GeckoSession.CompositorScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, update: GeckoSession.ScrollPositionUpdate) {
-                events.onZoom(t, update.zoom, update.source == GeckoSession.ScrollPositionUpdate.SOURCE_USER_INTERACTION)
+                val byPlayer = update.source == GeckoSession.ScrollPositionUpdate.SOURCE_USER_INTERACTION
+                events.onZoom(t, update.zoom, byPlayer)
+                val zoomed = update.zoom != t.scrollZoom
+                t.scrollZoom = update.zoom
+                events.onMoved(t, update.scrollY * update.zoom, zoomed, byPlayer)
             }
         })
         s.contentBlockingDelegate = object : ContentBlocking.Delegate {
