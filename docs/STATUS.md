@@ -4,11 +4,14 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
 **Newest test version: 0.3.0-rc20** (version code 31, commit `d99f1ef`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
 
-The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md`, the check of rc17 (31 December 2026), has to stay until the guide chat's big check of all seven apps. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
+The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md`, the check of rc17 (31 December 2026), has to stay: the guide chat still needs it for its big check of all seven apps, point by point. Don't delete it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
-Empty. What Paul reports or wishes goes here until he says "start".
+What Paul reports or wishes goes here until he says "start". Nothing of it is built.
+
+1. **The screen tests take 16 minutes now, with rc19 they took 10.5:** find out why and make them quicker. No test may be dropped for it. If the reason is in the app itself and not in the tests, tell Paul first.
+2. **With kit 44** (planned, not built: wait for Paul's message): the tree for the tab "Wildfire" comes from the kit's `FireIcons`, and a tap on a row that Hearth locks comes from the kit too. Wildfire's own code for both goes out then (the icon and `lockedTap` in `Kit.kt`). Wildfire's small menu over a web page stays solid.
 
 ## Open faults
 
@@ -22,6 +25,7 @@ Empty. What Paul reports or wishes goes here until he says "start".
 
 No result from a device is known here for these. Drop what works.
 - **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
+- **Speed (rc20):** whether scrolling feels slower than in rc19.
 - **A short drag with a finger** near the top of a long list in a window, as one with several choices: does it spring back? See "Open faults".
 - **Zoom (rc19):** whether 200% is really twice as big; L2 and R2 pressed and held, on a page for phones and on one laid out as on a computer; that a step looks smooth; pinching and then L2; the number after turning the device and after going back; a map under the cursor.
 - **Permissions (rc18):** Android's own questions after Wildfire's window (camera and microphone on a real site, default browser, notifications, Do not disturb), and after a no the way to Android's settings.
@@ -98,7 +102,7 @@ No result from a device is known here for these. Drop what works.
 
 The full versions come out in this order, each one still only when Paul says so: Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, and Roost last.
 
-**Google's check of developers** from 2027 on concerns all seven apps. The guide chat takes care of it; there is nothing to do here.
+**Google's check of developers** from 2027 on concerns all seven apps. Paul decides about it before the full versions.
 
 ## Good to know
 
