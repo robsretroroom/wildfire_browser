@@ -2,42 +2,13 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc19** (version code 30, commit `71c981b`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
+**Newest test version: 0.3.0-rc20** (version code 31, commit `d99f1ef`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
 
 `docs/GUIDE-CHECK.md` stays: the guide chat checks rc18 against it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
 
 ## List for the next version
 
-**For 0.3.0-rc20. Nothing of it is built; wait for Paul's "start".** Points 1 and 2 of his message (the tab's icon, the real zoom) are in rc19. Point 3, as he changed it on 1 January 2027, in his words:
-
-**The bars while a page is scrolled.** Everything in point 3 (below) stays, except for how they go and come:
-- The bars follow what I do, not how the page moves. Add up the way of the finger, the right stick, the D-pad and the cursor pushed against the edge: down a little and they go, up a little and they come back. Firefox does the same with its lower bar.
-- That also solves the end of a page: when it stands still and I push on, the bars go, and the last strip is visible. The same on pages only a little longer than the screen. So nothing guesses where a page ends, and the page is never moved up by itself.
-- So they must be able to go right from the top too: the rule that they stay near the top of a page goes away. They come back at the top only when I scrolled up to get there, not while I push down. On a page too short to scroll they may go too, until I push up.
-- The top as you suggest: the page starts below the header and glides under it, and it moves only while I scroll, in the same direction. When the bars come back in the middle of a page, it is the same the other way round.
-- What doesn't count: a pinch, a swipe sideways, and a finger that the page uses itself, as on a map or in a game. onTouchEventForDetailResult tells you that (INPUT_RESULT_HANDLED_CONTENT); its answer comes a moment later, so wait for it. A box that scrolls by itself inside a page may move the bars too, that does no harm.
-- The D-pad: if a press goes to a link that lies under the lower bar, the bars go, so the focus is always visible. The focus comes above all.
-- When the page becomes shorter, or a new one comes, the bars come back. Look at what ContentDelegate tells you for that.
-
-Tests, besides those of point 3: the end of a long page by stick, D-pad and finger; a page a little longer than the screen; a page shorter than it; up and down again at the top and at the end; a link under the lower bar; a map that takes the finger. Say in the report what only I can try.
-
-**Point 3 as it was first** (what the text above changes no longer holds):
-
-Today they come back 1.5 seconds after scrolling stops, also while I aim with the left stick; almost every button brings them back; slow scrolling does nothing, because BarsRule judges each small movement alone; with a finger they change only once the page rests; and each time the page changes its size and jumps. The new rule, the same for touch and controller:
-- Only scrolling moves them. Down a little: they go. Up a little: they come back. Add the way up, so the speed doesn't matter; turning round starts the count anew. Right stick, D-pad, cursor at the edge and finger count the same, with a finger already while it scrolls. As today, they don't go near the top of a page.
-- Stopping changes nothing. The 1.5 seconds go away, and so does waiting for the page to rest after a finger.
-- The page keeps its size and never jumps. The bars slide over it while it scrolls; the slim strip on a handheld stays as it is while they are away. GeckoView has setDynamicToolbarMaxHeight and setVerticalClipping for this. What a site fixes to its lower edge must stay visible and work, the round corners stay, and the cursor still hits what it points at. At the top of a page nothing of it may lie under the header, and its end must be fully visible with the bars showing.
-- A button brings them back only when it opens something of Wildfire's: Address, Bookmarks, Menu, Tabs, Find. A, B, L1, R1, L2, R2 and the sticks leave them alone.
-- They always come back at the top of a page, on a new page, in another tab, and on a page too short to scroll. The cursor pushed against the upper edge brings them back too, also where the page can't scroll any further up.
-- What nobody scrolled doesn't count: zooming, turning the device, the keyboard, a page that moves by itself or goes back to its old place. Zooming matters most, because it changes the scroll position too.
-- Holding R3, the setting "Hide bars while scrolling", full screen video and web games stay as they are.
-
-Tests: slow and fast scrolling, by stick, D-pad and finger; stopping for 10 seconds with the bars away and with them showing; aiming with the left stick after scrolling; A on a link, B, L1, R1 and zooming with the bars away; turning round; the upper edge with the cursor; a short page; a new page and another tab. Change the old tests of BarsRule to the new rule, and say in the report which ones. Correct the texts that describe the old way (settings, tour, README), if there are any. Pictures: a web page with the bars showing, half way and away, at the top and at the end of the page. Compare every changed screen in 16:9, 4:3, square and on a phone, upright and sideways, also with large letters. If something is cut off, overlaps, or starts to scroll that didn't before, stop and show me the picture.
-
-**Found in Firefox's source for it** (read, not tried):
-- Once a page is taller than the view without the bars, the engine scrolls it only as far as if the bars were away (`UpdateCompositionBoundsForRCDRSF`). With the bars showing its last strip lies under them. The engine tells an app neither a page's height nor its end.
-- `setVerticalClipping` moves what a site fixes to the lower edge. There is nothing of the kind for the upper edge: the view itself has to move, as Firefox does it (`EngineViewClippingBehavior`).
-- `CompositorScrollDelegate` says with every change whether the player or the page did it.
+Empty. What Paul reports or wishes goes here until he says "start".
 
 ## Open faults
 
@@ -48,6 +19,7 @@ Tests: slow and fast scrolling, by stick, D-pad and finger; stopping for 10 seco
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
+- **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
 - **Zoom (rc19):** whether 200% is really twice as big; L2 and R2 pressed and held, on a page for phones and on one laid out as on a computer; that a step looks smooth; pinching and then L2; the number after turning the device and after going back; a map under the cursor.
 - **Permissions (rc18):** Android's own questions after Wildfire's window (camera and microphone on a real site, default browser, notifications, Do not disturb), and after a no the way to Android's settings.
 - **Updating from rc17 to rc18 (rc18):** the backup before it; when Android asks to allow installing, the update goes on by itself afterwards.
@@ -74,6 +46,8 @@ No result from a device is known here for these. Drop what works.
 ## Decisions that stand neither in the guide nor in the code's comments
 
 - Fast scrolling: normal pace for half a second, then up to 5 times after 3 seconds. Paul judges it on the device; the numbers stand together in `ScrollPace.kt`.
+- **The bars (Paul, 1 January 2027):** they follow what the player does (finger, right stick, D-pad, cursor pushed at the edge), never how the page moves: a little down and they go, a little up and they come back, turning round starts the count anew, stopping changes nothing. They may go right from the top and on a page too short to scroll. Nothing guesses where a page ends, and the page is never moved up by itself. Going from link to link the focus comes above all. Only what opens something of Wildfire's brings them back, the other buttons don't; a new page, another tab and the cursor at the upper edge do.
+- Added by the chat with rc20, told to Paul in the report: the engine doesn't tell where a D-pad link lies, so a press forward always takes the bars away, and going back they return only when the page moved up with it or the first link is reached; after a window closes they go again if the D-pad chose the link; a little push at the very top springs back; with the find bar, the keyboard or the setting off the page ends at the bars as before; on a handheld the header fades out before the slim strip comes.
 - R3 held hides the bars until it is held again. They still show on the start page, without a controller, and while something is open over the page. The message comes every time.
 - The page of licences lists every library in the app, checked against the build's own list on 30 December. A new Firefox can bring new ones: `gradle :app:dependencies --configuration releaseRuntimeClasspath` shows them.
 - Bookmarks, History and Downloads are windows, not pages. No search field on the start page. The quick menu looks like Hearth's, not like the old boards. A web page itself is never restyled.
@@ -126,6 +100,9 @@ The full versions come out in this order, each one still only when Paul says so:
 
 - **The zoom** (`Zoom.kt`), from Firefox's source: the engine says how many screen pixels a CSS pixel takes, first with a page's first paint. It swallows the first 35 screen pixels of a pinch, so the old short steps did little. It rounds the place of a finger down to whole pixels, so a step can be off by about 1%. Its upper limit is 10 times (`apz.max_zoom`), which is 1000% on a page made for phones and more on one made to fit; a page can set a lower one. Turning the device scales the page and its 100% alike. Going back brings a page's zoom back, so Wildfire keeps what its 100% was.
 - While a zoom step runs, what it does to the page's place doesn't move the bars.
+- **The bars** (`Bars.kt`, `PageView.kt`, `PageFrame` in `Screens.kt`): once a page is taller than the view without the bars, the engine scrolls it only as far as if they were away, so its last strip lies under them while they show. It tells an app neither a page's height nor its end. `setVerticalClipping` moves what a site fixes to the lower edge; for the upper edge the view itself moves. `PageView` asks the engine with every finger whether the page uses it itself; in tests `MainActivity.touchAnswer` answers.
+- `WebBarsTest` has its name so it runs after the picture tests: run before them it made the whole run half as long again. The run's log lists the slowest tests (`SLOW`, `CLASS`).
+- The first test that starts the real app gets the window "Wildfire stopped": the engine's library can't be loaded there. `WebBarsTest` closes it, and fails if anything else was the reason.
 - `MainActivity.engineTouch` lets a test stand in for the engine and get the made-up fingers (`ZoomTest`).
 - The icon of the tab "Wildfire" stands in `Kit.kt` until the next kit has it.
 
@@ -133,7 +110,7 @@ The full versions come out in this order, each one still only when Paul says so:
 - In the tests the app finds out on a thread of its own that there is no Hearth. Wait for it before you set `HearthTheme.status`.
 - The kit's `FireSettingRow` keeps every tap for itself while it is locked, and has no way to answer one. Wildfire sees the finger before it does (`lockedTap` in `Kit.kt`); when the kit gets its own way, that goes.
 - Tests that start the real app use the test's clock (`MainActivity.ownClock = false`, helpers `started()` and `letRun()`). With Compose's own clock they hung for half an hour. A test that hangs shows as a run that never ends: cancel it and read the log.
-- `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them. With them the tests take 6 to 9 minutes.
+- `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them. With them the tests take 8 to 16 minutes.
 - Don't use `performScrollTo` on a list in a window: such a list rests with its lower edge in a row's words, and the two pull against each other for ever.
 - `boundsInRoot` is cut at the edge of a list; the size isn't. Inside a button the word is only found with `useUnmergedTree = true`.
 - The first focus on a page needs a few frames (`startHere()`). `clearFocus` hands the focus to GeckoView, which then swallows the D-pad.
