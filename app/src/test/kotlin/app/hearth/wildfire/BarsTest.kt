@@ -23,6 +23,8 @@ import kotlin.math.abs
 class BarsTest : RealApp() {
     /** A web page is open. [taken]: it uses every finger itself. */
     private fun onAPage(controller: Boolean = true, taken: () -> Boolean = { false }, late: Long = 0, set: (Prefs) -> Unit = {}, test: (MainActivity) -> Unit) = inApp(controller, set = set) { a ->
+        // Firefox's own files for the phone can't be loaded here: that is the only thing that may have gone wrong at the start
+        (a.dialog as? Dlg.Crash)?.let { assertTrue("Wildfire closed by itself: ${it.report}", "UnsatisfiedLinkError" in it.report); a.dialog = null; letRun(100) }
         val t = a.browser.tab!!
         MainActivity.engineTouch = { _, _ -> }
         MainActivity.touchAnswer = { answer -> val is_ = taken(); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ answer(is_) }, late) }
@@ -294,20 +296,24 @@ class BarsTest : RealApp() {
 
     /** With the setting off nothing goes by scrolling and the page ends at the bars; R3 held hides them in both, and scrolling doesn't bring them back. */
     @Test fun theSettingAndR3() {
+        // the kit notices a controller by its device, which a test has none of
+        fun controller(there: Boolean) { org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(app.hearth.wildfire.firelight.FireController, "setInUse", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, there)) }
         fun hold(a: MainActivity) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_THUMBR)); letRun(700); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_THUMBR)); letRun(300) }
-        onAPage(set = { it.hideBars = false }) { a ->
+        try { onAPage(set = { it.hideBars = false }) { a ->
+            controller(true)
             val end = a.pageTop + a.geckoView!!.height
             assertTrue("the page ends above the lower bar", end < a.screenH - 40 * unit(a) / 1f || a.screenH - end > 20)
             assertEquals("nothing to tell the engine", 0, a.toldMost)
-            stick(a, right = 1f, ms = 600); a.dpad(KeyEvent.KEYCODE_DPAD_DOWN); assertFalse(a.barsGone)
-            hold(a); assertTrue(a.barsGone); hold(a); assertFalse(a.barsGone)
+            stick(a, right = 1f, ms = 600); a.dpad(KeyEvent.KEYCODE_DPAD_DOWN); assertFalse("by scrolling. ${state(a)}", a.barsGone)
+            hold(a); assertTrue("held. ${state(a)}", a.barsGone); hold(a); assertFalse(a.barsGone)
         }
         onAPage { a ->
+            controller(true)
             a.browser.tab!!.scrollY = 3000f
             hold(a); isAway(a, "held")
             stick(a, right = -1f, ms = 600); isAway(a, "scrolling up")
             hold(a); isThere(a, "held again")
-        }
+        } } finally { controller(false) }
     }
 
     /** With the find bar the page ends at the bars, so nothing that was found lies under one; afterwards it is as before. */

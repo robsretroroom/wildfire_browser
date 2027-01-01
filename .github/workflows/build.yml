@@ -214,6 +214,9 @@ jobs:
           s = [E.parse(f).getroot() for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml")]
           n = {k: sum(int(x.get(k, 0)) for x in s) for k in ("tests", "failures", "errors", "skipped")}
           print(f"::notice::Tests: {n['tests']} ran, {n['failures'] + n['errors']} failed, {n['skipped']} left out")
+          # which ones take long, to keep the whole run short
+          for t, name in sorted(((float(c.get("time", 0)), c.get("classname").split(".")[-1] + "." + c.get("name")) for x in s for c in x.iter("testcase")), reverse=True)[:25]: print(f"SLOW {t:6.1f} s {name}")
+          for x in s: print(f"CLASS {float(x.get('time', 0)):6.1f} s {x.get('name').split('.')[-1]}, {x.get('tests')} tests")
           sys.exit(1 if n["tests"] == 0 or n["skipped"] else 0)
           PY
 
