@@ -73,10 +73,11 @@ class ZoomTest : RealApp() {
     private val smaller = KeyEvent.KEYCODE_BUTTON_L2
     private val bigger = KeyEvent.KEYCODE_BUTTON_R2
 
-    private fun isAt(what: String, want: Float, a: MainActivity, e: Engine) {
+    /** [gone]: so long after the step that its message, 3 seconds, is over. */
+    private fun isAt(what: String, want: Float, a: MainActivity, e: Engine, gone: Boolean = false) {
         assertEquals("$what: what the page has", want, e.raw / 2f, want * 0.011f)
         assertEquals("$what: what Wildfire knows", e.raw / 2f, e.t.zoom, 0.001f)
-        assertEquals("$what: what it says", "Zoom ${Math.round(e.raw / 2f * 100)}%", a.message?.text)
+        assertEquals("$what: what it says", if (gone) null else "Zoom ${Math.round(e.raw / 2f * 100)}%", a.message?.text)
         assertFalse("$what: the fingers are gone", e.down)
     }
 
@@ -109,7 +110,7 @@ class ZoomTest : RealApp() {
         val before = e.pinches
         a.hold(bigger); letRun(6000); a.let(bigger); letRun(100)
         assertTrue("held: ${e.pinches - before}", e.pinches - before <= 3)
-        isAt("held", 1f, a, e)
+        isAt("held", 1f, a, e, gone = true)
     }
 
     @Test fun aPageWithALimit() = withEngine(most = 2.9f) { a, e ->
@@ -134,17 +135,17 @@ class ZoomTest : RealApp() {
         repeat(6) { a.key(bigger); letRun(1500) }
         isAt("far in", 3.815f, a, e)
         a.hold(smaller); letRun(60); a.hold(bigger); letRun(3000); isAt("both, one after the other and held", 1f, a, e)
-        a.let(smaller); a.let(bigger); letRun(600); isAt("let go", 1f, a, e)
+        a.let(smaller); a.let(bigger); letRun(600); isAt("let go", 1f, a, e, gone = true)
     }
 
     @Test fun heldItGoesOn() = withEngine { a, e ->
-        a.hold(bigger); letRun(3000); a.let(bigger); letRun(1500)
+        a.hold(bigger); letRun(1600); a.let(bigger); letRun(1500)
         val size = e.raw / 2f
-        assertTrue("several steps: $size", size > 2.4f)
+        assertTrue("several steps, and not yet the limit: $size", size > 1.9f && size < 9f)
         val steps = Math.log(size.toDouble()) / Math.log(1.25)
         assertEquals("whole steps: $steps", Math.round(steps).toDouble(), steps, 0.15)
         letRun(1500); assertEquals("let go it stops", size, e.raw / 2f, 0f)
-        a.hold(smaller); letRun(8000); a.let(smaller); letRun(500); isAt("down to the end", 1f, a, e)
+        a.hold(smaller); letRun(8000); a.let(smaller); letRun(500); isAt("down to the end", 1f, a, e, gone = true)
     }
 
     /** A short press is one step, never two. */
@@ -190,7 +191,7 @@ class ZoomTest : RealApp() {
     }
 
     @Test fun theButtonsInTheMenu() = withEngine { a, e ->
-        fun press(name: String) { tap(a, items(a).last { name in words(it) }); letRun(1500) }
+        fun press(name: String) { tap(a, nodes(a).last { name in words(it) }); letRun(1500) }
         a.openMenu(); letRun(500)
         press("Less"); assertEquals("- does nothing at 100%", 0, e.pinches)
         press("More"); isAt("+", 1.25f, a, e)
