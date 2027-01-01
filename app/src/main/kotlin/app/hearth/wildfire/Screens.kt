@@ -50,6 +50,7 @@ import app.hearth.wildfire.firelight.fireShowsHints
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireHeader
 import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.PAGE_RADIUS
 import app.hearth.wildfire.firelight.wildfire.WILDFIRE_EDGE
 import app.hearth.wildfire.firelight.wildfire.fireWildfireEnd
 import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
