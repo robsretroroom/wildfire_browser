@@ -19,6 +19,7 @@ The eighteenth test version of 0.3.0 "Firelight", with kit 43. Everything new in
 - Setup: with Hearth its first step has one box, and the last step shows what is still missing first.
 - Messages stand just above the bar and say what to do when something failed.
 - On phones with a camera at the side nothing lies under it any more.
+- A tap on "Skip tour" beside the Start button works, and an entry a website greyed out stands whole in its list when you reach it.
 
 The source of the Firelight kit (kit 43), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/e81ab4d
 

@@ -622,7 +622,6 @@ class WaysTest : RealApp() {
         a.dialog = Dlg.TextEntry("Rename Games", "Games", "Rename") {}; letRun(500)
         val field = nodes(a).last { SemanticsActions.SetText in it.config }
         assertEquals("Games", field.config[SemanticsProperties.EditableText].text)
-        fun sel() = nodes(a).last { SemanticsActions.SetText in it.config }.config[SemanticsProperties.TextSelectionRange]
         assertEquals(androidx.compose.ui.text.TextRange(0, 5), nodes(a).last { SemanticsActions.SetText in it.config }.config[SemanticsProperties.TextSelectionRange])
     }
 

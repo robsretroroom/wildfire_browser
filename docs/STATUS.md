@@ -96,7 +96,7 @@ The full versions come out in this order, each one still only when Paul says so:
 
 - While a finger is down, what it came down on must not change: `touched` turns on with the finger, and the tour's hint "Start Skip tour" became a button under it, so the tap was lost. `MainActivity.fingerOn` holds it until the finger has left.
 - In the tests the app finds out on a thread of its own that there is no Hearth. Wait for it before you set `HearthTheme.status`.
-
+- The kit's `FireSettingRow` keeps every tap for itself while it is locked, and has no way to answer one. Wildfire sees the finger before it does (`lockedTap` in `Kit.kt`); when the kit gets its own way, that goes.
 - Tests that start the real app use the test's clock (`MainActivity.ownClock = false`, helpers `started()` and `letRun()`). With Compose's own clock they hung for half an hour. A test that hangs shows as a run that never ends: cancel it and read the log.
 - `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them. With them the tests take 6 to 9 minutes.
 - Don't use `performScrollTo` on a list in a window: such a list rests with its lower edge in a row's words, and the two pull against each other for ever.
