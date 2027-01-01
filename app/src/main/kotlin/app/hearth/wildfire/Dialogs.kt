@@ -1,21 +1,19 @@
 package app.hearth.wildfire
 
-import app.hearth.wildfire.firelight.wildfire.fireItem
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.KeyEvent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -51,16 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
@@ -79,13 +73,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
+/** One row of the small menu of a held link or picture. */
+class MenuItem(val label: String, val icon: List<String>, val action: () -> Unit)
+
 /** What opens over everything else, as Hearth's dialogs. B or a touch beside it closes it. */
 sealed class Dlg {
-    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val coals: Boolean = false, val onPick: (Int) -> Unit) : Dlg()
+    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val onPick: (Int) -> Unit) : Dlg()
     class Confirm(
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
-        val onNo: () -> Unit = {}, val onYes: () -> Unit,
+        val onNo: () -> Unit = {},
+        /** The focus starts on the way out: something would be gone for good, or a website brought the question up. */
+        val safe: Boolean = true,
+        val onYes: () -> Unit,
     ) : Dlg()
+    /** What can be done with one thing that was held, such as a link, beside where it was held ([at], in the window; null where that is not known). */
+    class Menu(val title: String, val items: List<MenuItem>, val at: Offset?) : Dlg()
     /** The page of licences. [open]: the one whose text has the page to itself, on a narrow screen; -1 for the list. */
     class Licences : Dlg() { var open by mutableIntStateOf(-1) }
     /** What Wildfire is, whose, and what it is based on. */
@@ -120,6 +122,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         null -> {}
         is Dlg.Pick -> PickDialog(a, bar, d)
         is Dlg.Confirm -> ConfirmDialog(a, bar, d)
+        is Dlg.Menu -> MenuView(d.title, d.items.map { it.label to it.icon }, d.at, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.items[i].action() }
         is Dlg.Licences -> LicencesDialog(a, d)
         is Dlg.About -> AboutDialog(a, bar)
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen
@@ -141,8 +144,8 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
 /** The hints of every window with buttons, whatever the words on them are: B does what the way out does. */
 internal val WINDOW_HINTS = listOf("A" to "Select", "B" to "Back")
 
-/** The hint of a window whose only button is Close. B closes it too. */
-internal val CLOSE_HINTS = listOf("A" to "Close")
+/** The hint of a window with one button: the word on it. B closes it too. */
+internal fun oneHint(word: String) = listOf("A" to word)
 
 /**
  * A dialog, the kit's: the dimmed layer and the solid card in the middle, ending [bar] above the bottom (the hint bar) and below the camera's strip, the focus
@@ -162,9 +165,24 @@ fun DialogFrame(
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).then(if (tight) CloserWhenLow else Modifier).solid(),
+            title, fire, Modifier.align(Alignment.Center).belowTime().then(if (tight) CloserWhenLow else Modifier).solid(),
             text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons,
         )
+    }
+}
+
+/** How far the time in the header of a wide screen reaches down, less the 12 a window keeps anyway. */
+internal val TIME_ROOM = 28.dp
+
+/** A window ends below the time, so it never looks out half above it: below the strip where there is one. On a wide screen only a high window moves for it, every other one stays in the middle. */
+@Composable
+internal fun Modifier.belowTime(): Modifier {
+    val strip = LocalStrip.current
+    return if (strip > 0.dp) padding(top = strip) else layout { m, c ->
+        val room = TIME_ROOM.roundToPx()
+        if (!c.hasBoundedHeight) return@layout m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
+        val p = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - room).coerceAtLeast(0)))
+        if ((c.maxHeight - p.height) / 2 >= room) layout(p.width, p.height) { p.place(0, 0) } else layout(p.width, c.maxHeight) { p.place(0, room) }
     }
 }
 
@@ -192,25 +210,23 @@ private fun ColumnScope.LongText(text: String, modifier: Modifier = Modifier.wei
 /** A text up to this length stands under the title, as in the kit; a longer one, as a web page may send, scrolls. */
 private const val SHORT = 160
 
-/** The text field of a dialog, drawn like the kit's FireField. */
+/** The text field of a dialog for Android's keyboard, the kit's. It starts with its text selected, so typing replaces it. */
 @Composable
-private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, focus: FocusRequester, onDone: () -> Unit) {
+private fun DialogField(value: String, onValue: (String) -> Unit, focus: FocusRequester, onDone: () -> Unit) {
     val fire = LocalFire.current
-    val anim = LocalAnim.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val filled = remember { value.isNotEmpty() }
     var on by remember { mutableStateOf(false) }
-    CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.onFocusAccent, fire.accent.copy(alpha = 0.35f))) {
-        BasicTextField(
-            value, onValue, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { on = it.isFocused },
-            textStyle = fireText(FireType.ROW, fireInk(on, fire.onFocus, fire.text, anim)), singleLine = true, cursorBrush = SolidColor(fire.onFocusAccent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
-            decorationBox = { inner ->
-                val shape = RoundedCornerShape(50)
-                Box(
-                    Modifier.fillMaxWidth().height(44.dp).fireFocus(on, FireFocusKind.Dense, 22.dp, fire, anim).clip(shape)
-                        .fireFocusFill(on, fire, shape, anim, Modifier.fireGlass(fire, shape)).padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) { inner() }
-            },
+    // the kit's field takes only the text: what selects all of it is the key a keyboard has for it
+    LaunchedEffect(on) {
+        if (!on || !filled) return@LaunchedEffect
+        withFrameNanos {}
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) view.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON))
+    }
+    CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.accent, fire.accent.copy(alpha = 0.35f))) {
+        FireTypeField(
+            value, "", fire, onValue, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { on = it.isFocused }, icon = null,
+            keyboard = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { onDone() }),
         )
     }
 }
@@ -218,10 +234,10 @@ private fun DialogField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit
 /** One line of a list to choose from. A [heading] only names the ones after it. */
 class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true, val heading: Boolean = false, val sub: String? = null)
 
-/** A list to choose one from, under a [text] or without: the kit's rows, a lit ember on the current choice, and with [coals] a coal on the others. The focus starts there, or on the first one. */
+/** A list to choose one from, under a [text] or without: the kit's rows, a lit ember on the current choice and a coal on the others; no embers where nothing is current. The focus starts there, or on the first one. */
 @Composable
 fun PickView(
-    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, text: String? = null, coals: Boolean = false, onPick: (Int) -> Unit,
+    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, text: String? = null, onPick: (Int) -> Unit,
 ) {
     val first = remember { FocusRequester() }
     // a greyed one can have the focus, but A does nothing on it
@@ -229,7 +245,7 @@ fun PickView(
     val start = startOf(options)
     DialogFrame(
         title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, text = text, buttonsTop = 0.dp,
-        content = { ChoiceRows(options, start, first, several = false, coals = coals, onFocus = { works = options[it].enabled }, onPick = onPick) },
+        content = { ChoiceRows(options, start, first, several = false, coals = options.any { it.chosen }, onFocus = { works = options[it].enabled }, onPick = onPick) },
     ) {}
 }
 
@@ -239,7 +255,7 @@ private fun startOf(options: List<Choice>) =
 
 /** The rows of a list to choose from. [several]: more than one can be chosen. [coals]: a row that is not chosen shows a coal. */
 @Composable
-private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: FocusRequester, several: Boolean, coals: Boolean = several, onFocus: (Int) -> Unit, onPick: (Int) -> Unit) {
+private fun ColumnScope.ChoiceRows(options: List<Choice>, start: Int, first: FocusRequester, several: Boolean, coals: Boolean = true, onFocus: (Int) -> Unit, onPick: (Int) -> Unit) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
     val scroll = rememberScrollState()
@@ -387,27 +403,29 @@ fun SeveralView(
 
 @Composable
 private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
-    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }, coals = d.coals) { i -> a.dialog = null; d.onPick(i) }
+    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
 
 /**
- * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out:
- * all of Wildfire's questions delete something, or a website brought them up.
+ * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out with [safe]: most of
+ * Wildfire's questions delete or replace something, or a website brought them up.
  */
 @Composable
-fun ConfirmView(title: String, message: String, yes: String, no: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onNo: () -> Unit, onYes: () -> Unit) {
+fun ConfirmView(
+    title: String, message: String, yes: String, no: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onNo: () -> Unit, safe: Boolean = true, onYes: () -> Unit,
+) {
     val first = remember(title) { FocusRequester() }
     DialogFrame(
         title, bar, trap, first, WINDOW_HINTS, onHints, onNo, text = message.takeIf { it.isNotEmpty() && it.length <= SHORT },
         content = if (message.length > SHORT) ({ LongText(message) }) else null,
     ) {
-        DialogButton(no, focusRequester = first) { onNo() }
-        DialogButton(yes, main = true) { onYes() }
+        DialogButton(no, focusRequester = if (safe) first else null) { onNo() }
+        DialogButton(yes, main = true, focusRequester = if (safe) null else first) { onYes() }
     }
 }
 
 @Composable
 private fun ConfirmDialog(a: MainActivity, bar: Dp, d: Dlg.Confirm) =
-    ConfirmView(d.title, d.message, d.yes, d.no, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { a.dialog = null; if (d.danger) Sounds.back(); d.onYes() }
+    ConfirmView(d.title, d.message, d.yes, d.no, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }, d.safe) { a.dialog = null; if (d.danger) Sounds.back(); d.onYes() }
 
 /** Something to type, with a question above it when a page asks one. */
 @Composable
@@ -415,17 +433,17 @@ fun TypeView(
     title: String, question: String, start: String, ok: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onDone: (String) -> Unit,
 ) {
     val first = remember { FocusRequester() }
-    var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+    var value by remember { mutableStateOf(start) }
     DialogFrame(
         title, bar, trap, first, WINDOW_HINTS, onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
         content = {
             // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard; a line of it always shows
             if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 6.dp))
-            DialogField(value, { value = it }, first) { onDone(value.text) }
+            DialogField(value, { value = it }, first) { onDone(value) }
         },
     ) {
         DialogButton("Cancel") { onClose() }
-        DialogButton(ok, main = true) { onDone(value.text) }
+        DialogButton(ok, main = true) { onDone(value) }
     }
 }
 
@@ -479,48 +497,85 @@ private fun PromptDialog(a: MainActivity, bar: Dp, d: Dlg.Prompt) = key(d.prompt
 fun MessageView(title: String, text: String, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     DialogFrame(
-        title, bar, trap, first, WINDOW_HINTS, onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
+        title, bar, trap, first, oneHint("OK"), onHints, onClose, text = text.takeIf { it.isNotEmpty() && it.length <= SHORT },
         content = if (text.length > SHORT) ({ LongText(text) }) else null,
-    ) { DialogButton("OK", main = true, focusRequester = first) { onClose() } }
+    ) { DialogButton("OK", focusRequester = first) { onClose() } }
 }
 
-/** Hearth's slider dialog: left and right change the value in steps of 5, a finger taps or drags the bar; Cancel brings the old one back. */
+/**
+ * The kit's window for a value from 0 to 100. The focus starts on the bar: left and right change it in steps of 5 and stay there, A is Done. Cancel, B and
+ * a tap beside it bring the old one back. A finger changes it while it moves and hears one sound when it lets go.
+ */
 @Composable
-fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onLive: (Int) -> Unit, onClose: () -> Unit, onSave: (Int) -> Unit) {
+fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onLive: (Int) -> Unit, onClose: () -> Unit, onDone: (Int) -> Unit) {
     val fire = LocalFire.current
-    val anim = LocalAnim.current
     val first = remember { FocusRequester() }
     var value by remember { mutableIntStateOf(start.coerceIn(0, 100)) }
     var onBar by remember { mutableStateOf(true) }
-    fun put(v: Int) { val to = v.coerceIn(0, 100); if (to != value) { value = to; onLive(to) } }
-    fun at(x: Float, width: Int) = put((x / width * 20).roundToInt() * 5)
-    val item = rememberFocusItem({}, first, onFocus = { onBar = true }, enabled = false)
+    fun put(to: Int) { if (to != value) { value = to; onLive(to) } }
+    // a finger on the number beside the bar only selects it: the bar follows a finger, and Done stands below
+    val slider = rememberFocusItem({ if (MainActivity.instance?.byFinger != true) onDone(value) }, first, onFocus = { onBar = true })
+    val cancel = rememberFocusItem(onClose, onFocus = { onBar = false })
+    val done = rememberFocusItem({ onDone(value) }, onFocus = { onBar = false })
     DisposableEffect(onBar) { MainActivity.sideways = onBar; onDispose { MainActivity.sideways = false } }
-    DialogFrame(
-        title, bar, trap, first, if (onBar) listOf("\u25C0\u25B6" to "Change", "B" to "Cancel") else WINDOW_HINTS, onHints, onClose,
-        content = {
-            Row(
-                Modifier.onPreviewKeyEvent { e ->
-                    val by = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_LEFT -> -5; KeyEvent.KEYCODE_DPAD_RIGHT -> 5; else -> 0 }
-                    // heard at the new volume, step by step
-                    if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put(value + by); Sounds.step(value != old) }
-                    by != 0
-                }.then(item.modifier).fillMaxWidth().heightIn(min = 56.dp).fireItem(item.focused, RoundedCornerShape(50), animate = anim).padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.weight(1f).height(28.dp)
-                        // a finger makes no steps one could hear, so the volume is heard when it lets go
-                        .pointerInput(Unit) { detectTapGestures { o -> at(o.x, size.width); Sounds.select() } }
-                        .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { Sounds.select() }) { change, _ -> at(change.position.x, size.width) } },
-                    contentAlignment = Alignment.CenterStart,
-                ) { FireBarTrack(value / 100f, fire, fireInk(item.focused, fire.onFocusSub, fire.sub, anim).copy(alpha = 0.25f), height = 8.dp) }
-                BasicText(if (value == 0) "Off" else "$value%", Modifier.width(48.dp), style = fireText(FireType.ROW, fireInk(item.focused, fire.onFocus, fire.text, anim), FontWeight.SemiBold), maxLines = 1)
+    val hints = fireSliderHints(onBar).map { it.key to it.label }
+    SideEffect { onHints(hints) }
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
+        LaunchedEffect(title) { first.tryFocus() }
+        FireScrim(fire, Modifier.tap { onClose() })
+        FireSliderDialog(
+            title, value, 0, 100, 5, fireSliderWord(value, "%"), fire, Modifier.align(Alignment.Center).belowTime().solid(),
+            barFocused = slider.focused, cancelFocused = cancel.focused, doneFocused = done.focused,
+            barModifier = Modifier.onPreviewKeyEvent { e ->
+                val by = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_LEFT -> -5; KeyEvent.KEYCODE_DPAD_RIGHT -> 5; else -> 0 }
+                // heard at the new volume, step by step
+                if (by != 0 && e.type == KeyEventType.KeyDown) { val old = value; put((value + by).coerceIn(0, 100)); Sounds.step(value != old) }
+                by != 0
+            }.then(slider.modifier),
+            cancelModifier = cancel.modifier, doneModifier = done.modifier, animate = LocalAnim.current, onSlide = { put(it) }, onLetGo = { Sounds.select() },
+        )
+    }
+}
+
+// ---- what can be done with a held link or picture ----
+
+/** The kit's small menu, with a light dimming. It stands beside [at] (in the window) where there is room, on a narrow screen and without a place in the middle. */
+@Composable
+fun MenuView(
+    title: String, rows: List<Pair<String, List<String>>>, at: Offset?, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, onPick: (Int) -> Unit,
+) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val first = remember { FocusRequester() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val top = maxOf(LocalStrip.current, TIME_ROOM)
+    val beside = at?.takeIf { !LocalCompact.current }
+    SideEffect { onHints(WINDOW_HINTS) }
+    Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap).onGloballyPositioned { origin = it.positionInRoot() }) {
+        LaunchedEffect(Unit) { first.tryFocus() }
+        // the layer that closes it lies behind the menu, never around it
+        FireMenuScrim(fire, null, null, Modifier.tap { onClose() })
+        val place = if (beside == null) Modifier.align(Alignment.Center).belowTime().padding(FireSpec.EDGE) else Modifier.align(Alignment.TopStart).layout { m, c ->
+            val edge = FireSpec.EDGE.roundToPx()
+            val least = edge + top.roundToPx()
+            val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = (c.maxHeight - least - edge).coerceAtLeast(0)))
+            val spot = beside - origin
+            val right = spot.x.roundToInt() + edge
+            val x = if (right + p.width + edge <= c.maxWidth) right else spot.x.roundToInt() - edge - p.width
+            layout(p.width, p.height) {
+                p.place(x.coerceIn(edge, maxOf(edge, c.maxWidth - p.width - edge)), spot.y.roundToInt().coerceIn(least, maxOf(least, c.maxHeight - p.height - edge)))
             }
-        },
-    ) {
-        DialogButton("Cancel", onFocus = { onBar = false }) { onClose() }
-        DialogButton("Save", main = true, onFocus = { onBar = false }) { onSave(value) }
+        }
+        FirePopupMenu(fire, place.solid()) {
+            BasicText(
+                title, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), style = fireTitle(FireType.MENU_TITLE, fire.text),
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            FireMenuRows(rows.size) { i ->
+                val item = rememberFocusItem({ onPick(i) }, if (i == 0) first else null)
+                FireRow(rows[i].first, fire, item.focused, item.modifier, icon = rows[i].second, animate = anim)
+            }
+        }
     }
 }
 
@@ -544,7 +599,7 @@ fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifi
         val later = rememberFocusItem(onClose)
         val go = rememberFocusItem(onUpdate, first)
         FireUpdateDialog(
-            update, notes, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), laterFocused = later.focused, updateFocused = go.focused,
+            update, notes, fire, Modifier.align(Alignment.Center).belowTime().solid(), laterFocused = later.focused, updateFocused = go.focused,
             laterModifier = later.modifier, updateModifier = go.modifier, animate = LocalAnim.current,
         )
     }
@@ -554,7 +609,9 @@ fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifi
 private fun UpdateDialog(a: MainActivity, bar: Dp) =
     UpdateView(Updater.state(BuildConfig.VERSION_NAME), fireUpdateNotes(Updater.notes), bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) {
         a.dialog = null
-        Updater.install(a, a::toast, a::backupThenUpdate)
+        Updater.install(a, a::toast, a::backupThenUpdate) { go ->
+            a.dialog = Dlg.Confirm("Let Wildfire install updates?", "Android asks for it once. Turn on Wildfire on the next screen, then the update goes on by itself.", "Continue", "Not now", safe = false) { go() }
+        }
     }
 
 // ---- what changed ----
@@ -581,7 +638,7 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 80.dp.toPx() }
-    SideEffect { onHints(CLOSE_HINTS) }
+    SideEffect { onHints(oneHint("Close")) }
     DisposableEffect(step, anim) {
         onScroller { dir -> scope.launch { if (anim) scroll.animateScrollBy(dir * step) else scroll.scrollBy(dir * step) } }
         onDispose { onScroller(null) }
@@ -591,7 +648,7 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
         FireScrim(fire, Modifier.tap { onClose() })
         val close = rememberFocusItem(onClose, first)
         FireChangesDialog(
-            "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), name = BuildConfig.UPDATE_NAME,
+            "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).belowTime().solid(), name = BuildConfig.UPDATE_NAME,
             closeFocused = close.focused, closeModifier = close.modifier, animate = anim, scroll = scroll,
         )
     }
@@ -605,15 +662,15 @@ fun AboutView(version: String, bar: Dp, trap: Modifier, onHints: (List<Pair<Stri
     val fire = LocalFire.current
     val first = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    SideEffect { onHints(CLOSE_HINTS) }
+    SideEffect { onHints(oneHint("Close")) }
     ScrollBySteps(scroll, 80.dp, onScroller)
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }
         FireScrim(fire, Modifier.tap { onClose() })
         FireAboutDialog(
-            FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(),
+            FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).belowTime().solid(),
             basedOn = listOf("Based on GeckoView, Firefox\u2019s engine, by Mozilla. With uBlock Origin by Raymond Hill and contributors."), scroll = scroll,
-        ) { DialogButton("Close", main = true, focusRequester = first) { onClose() } }
+        ) { DialogButton("Close", focusRequester = first) { onClose() } }
     }
 }
 
@@ -636,14 +693,15 @@ internal fun ScrollBySteps(scroll: androidx.compose.foundation.ScrollState, step
 @Composable
 private fun LearnConfirmDialog(a: MainActivity, bar: Dp) = LearnConfirmView(bar, rememberTrap(a.dialog), rememberHintsOf(a)) { a.closeDialog() }
 
-/** The next A or B is the answer here, so there is no hint for either. */
+/** The next A or B is the answer here, so there is no hint for either, and Cancel has no focus: a finger presses it, and Start does the same. */
 @Composable
 fun LearnConfirmView(bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit) {
-    val cancel = remember { FocusRequester() }
+    val none = remember { FocusRequester() }
     DialogFrame(
-        "Press the button you use to confirm", bar, trap, cancel, emptyList(), onHints, onClose,
-        text = "Then choose the letter on it.",
-    ) { DialogButton("Cancel", focusRequester = cancel) { onClose() } }
+        "Press the button you use to confirm", bar, trap, none, emptyList(), onHints, onClose,
+        // it takes the focus and shows nothing, so the D-pad reaches nothing behind the window
+        text = "Then choose the letter on it.", content = { Box(Modifier.size(1.dp).focusRequester(none).stop()) },
+    ) { FireButton("Cancel", LocalFire.current, false, Modifier.tap { onClose() }, style = FireButtonStyle.Quiet, animate = LocalAnim.current) }
 }
 
 /** The steps to the notifications of other apps. It stays open behind Android's settings, so both can be done one after the other, and closes by itself once the access is there. */
@@ -719,25 +777,25 @@ fun CrashView(hints: Boolean, trap: Modifier, onContinue: () -> Unit, onCopy: ()
             Column(Modifier.fillMaxSize()) {
                 FireStateScreen(
                     "Wildfire stopped",
-                    "Something went wrong. Nothing was sent anywhere. Copying the details into a report on GitHub helps to fix it. Your pages are not in it.",
+                    "Something went wrong the last time. Nothing was sent anywhere. Copying the details into a report on GitHub helps to fix it. Your pages are not in it.",
                     fire, Modifier.weight(1f), mark = { FireDimMark(FireApp.Wildfire, fire) },
                 ) {
                     val buttons = @Composable {
-                        CrashButton("Continue", first, onContinue)
+                        CrashButton("Continue", first, FireButtonStyle.Primary, onContinue)
                         CrashButton("Copy details", onClick = onCopy)
                         CrashButton("Report on GitHub", onClick = onReport)
                     }
                     // three do not fit beside each other on an upright phone
                     if (LocalCompact.current) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(FireDialogSpec.BUTTON_GAP)) { buttons() } else buttons()
                 }
-                if (hints) HintBar(listOf("A" to "Select", "B" to "Close"))
+                if (hints) HintBar(listOf("A" to "Select", "B" to "Continue"))
             }
         }
     }
 }
 
 @Composable
-private fun CrashButton(label: String, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+private fun CrashButton(label: String, focusRequester: FocusRequester? = null, style: FireButtonStyle = FireButtonStyle.Glass, onClick: () -> Unit) {
     val item = rememberFocusItem(onClick, focusRequester)
-    FireButton(label, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
+    FireButton(label, LocalFire.current, item.focused, item.modifier, style = style, animate = LocalAnim.current)
 }

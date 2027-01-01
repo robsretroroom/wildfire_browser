@@ -1,6 +1,5 @@
 package app.hearth.wildfire
 
-import android.app.role.RoleManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.ScrollState
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +38,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
@@ -111,6 +114,9 @@ private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Co
     )
 }
 
+/** A finger on a row that Hearth sets; A does nothing there, and has no hint. */
+internal val HEARTH_SETS: () -> Unit = { MainActivity.instance?.toast("Hearth sets this. See Settings, Hearth") }
+
 /** What the page's rows share: where the first one gets the focus, the list, and what the focused one says and does. */
 internal class SettingRows(val first: FocusRequester, val list: ScrollState) {
     var about by mutableStateOf<Pair<String, String>?>(null)
@@ -166,7 +172,7 @@ internal fun Setting(
     val anim = LocalAnim.current
     val rows = LocalSettingRows.current
     val works = locked == null && acts
-    val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works)
+    val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works, onLocked = if (locked != null && hearth) HEARTH_SETS else null)
     val text = about ?: sub.orEmpty()
     LaunchedEffect(item.focused, title, text, works) { if (item.focused) { rows.about = title to text; rows.works = works } }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
@@ -186,7 +192,8 @@ private fun UpdateRow(a: MainActivity, version: String) {
     val update = Updater.state(version)
     val item = rememberFocusItem({
         when {
-            update.download != null -> a.toast("The update is already downloading")
+            // never the window again: the download that runs goes on
+            update.download != null -> Updater.stillLoading()?.let { a.toast(it) }
             update.available != null -> { a.dialog = Dlg.Update }
             else -> Updater.check(a.prefs, pressed = true)
         }
@@ -206,32 +213,37 @@ internal fun accentHeading(focused: Int, chosen: Int, locked: Boolean): String {
     return "Accent colour" + (says?.let { "  \u00B7  $it" } ?: "")
 }
 
-/** The accent colours with their heading, the same in Settings and in the setup, where at [most] six stand in a row. */
+/** The accent colours with their heading, the same in Settings and in the setup, where at [most] six stand in a row and ([edge]) both begin where the words of the step do. */
 @Composable
-internal fun AccentColours(chosen: Int, locked: Boolean, most: Int = Int.MAX_VALUE, onChoose: (Int) -> Unit) {
+internal fun AccentColours(chosen: Int, locked: Boolean, most: Int = Int.MAX_VALUE, edge: Boolean = false, onChoose: (Int) -> Unit) {
     var focused by remember { mutableIntStateOf(-1) }
-    Group(accentHeading(focused, chosen, locked), lock = locked)
-    Swatches(chosen, locked, most, { focused = it }, onChoose)
+    val heading = accentHeading(focused, chosen, locked)
+    if (edge) BasicText(heading.uppercase(), Modifier.padding(top = 14.dp, bottom = 4.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
+    else Group(heading, lock = locked)
+    Swatches(chosen, locked, most, if (edge) -SWATCH_ROOM else 12.dp, { focused = it }, onChoose)
 }
+
+/** The room round a colour for its focus. */
+private val SWATCH_ROOM = 7.dp
 
 /** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit, [most] at most. [onFocus]: which has the focus, -1 for none. */
 @Composable
-private fun Swatches(chosen: Int, locked: Boolean, most: Int, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
+private fun Swatches(chosen: Int, locked: Boolean, most: Int, side: Dp, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
     val p = LocalPal.current
     val rows = LocalSettingRows.current
     val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
     else "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it."
     var inside by remember { mutableStateOf(false) }
     // locked: greyed as a row is, at full strength while one of them has the focus; the lock stands beside the heading
-    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 2.dp).onFocusChanged { inside = it.hasFocus; if (!it.hasFocus) onFocus(-1) }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
+    BoxWithConstraints((if (side < 0.dp) Modifier.offset(x = side) else Modifier.padding(horizontal = side)).padding(vertical = 2.dp).onFocusChanged { inside = it.hasFocus; if (!it.hasFocus) onFocus(-1) }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
         val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceIn(1, most)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             accentColors.indices.chunked(each).forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEach { i ->
-                        FocusBox({ onChoose(i) }, shape = CircleShape, enabled = !locked, onFocus = { onFocus(i); rows.about = "Accent colour" to about; rows.works = !locked }) {
-                            Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]), contentAlignment = Alignment.Center) {
-                                if (i == chosen) FireIcon(FireIcons.check, p.onAccent, size = 20.dp, stroke = 3f, label = "Chosen")
+                        FocusBox({ onChoose(i) }, shape = CircleShape, enabled = !locked, onLocked = if (locked) HEARTH_SETS else null, onFocus = { onFocus(i); rows.about = "Accent colour" to about; rows.works = !locked }) {
+                            Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]).semantics { contentDescription = accentNames[i] + if (i == chosen) ", chosen" else "" }, contentAlignment = Alignment.Center) {
+                                if (i == chosen) FireIcon(FireIcons.check, p.onAccent, size = 20.dp, stroke = 3f)
                             }
                         }
                     }
@@ -325,7 +337,6 @@ private fun SitesPage(a: MainActivity) {
         "Homepage", "For new tabs, and when no tab is open", "The page a new tab opens. Private tabs always open Wildfire's start page.",
         if (s.homepage.isEmpty()) "Start page" else host(s.homepage).ifEmpty { s.homepage }, opens = true, first = true,
     ) { a.pickHomepage() }
-    Setting("Default browser", "Open links from other apps in Wildfire", opens = true) { a.askDefaultBrowser() }
     Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
     Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
     Group("Downloads")
@@ -365,17 +376,17 @@ private fun HearthPage(a: MainActivity) {
     val found = HearthTheme.status == HearthTheme.Status.FOUND
     val without = when (HearthTheme.status) {
         HearthTheme.Status.FOUND -> null
-        HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Hearth is not installed"
+        HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Needs Hearth"
         HearthTheme.Status.UNKNOWN -> "Looking for Hearth\u2026"
     }
     Group("Hearth")
     Setting(
-        "Match Hearth", without ?: "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth,
-        ember = s.matchHearth && found, first = true,
+        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth && found,
+        locked = without, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(
-        "Use Hearth's button layout", without ?: "Which button confirms", "Uses Hearth's button layout: which button confirms and which one goes back.", on = s.hearthLayout,
-        ember = s.hearthLayout && found, last = true,
+        "Use Hearth's button layout", "Which button confirms", "Uses Hearth's button layout: which button confirms and which one goes back.", on = s.hearthLayout && found,
+        locked = without, last = true,
     ) { s.hearthLayout = !s.hearthLayout; a.changed() }
 }
 
@@ -488,10 +499,19 @@ private fun SystemPage(a: MainActivity, version: String) {
     ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
     Group("Access")
+    val access = Notifs.hasAccess(a)
     Setting(
-        "Notification access", "Your notifications in the quick menu", "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
-        if (Notifs.hasAccess(a)) "On" else "Off", opens = true,
+        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "Shows the notifications of your other apps in the quick menu. If Android greys it out, choose Allow restricted settings in Wildfire's app info first.",
+        if (access) "On" else NOT_ALLOWED, opens = true, ember = access,
     ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
+    // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two
+    Ask.entries.sortedBy { it != Ask.BROWSER }.filter { it == Ask.BROWSER || it == Ask.NOTES || it.key in s.asked }.forEach { w ->
+        key(w) {
+            val on = a.allowed(w)
+            val no = a.refused(w)
+            Setting(w.label, if (no) IN_ANDROID else w.sub, w.about, if (on) "On" else if (no) NOT_ALLOWED else "Off", opens = true, ember = on) { a.askFor(w) }
+        }
+    }
     Group("Help")
     Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
     Setting("Run the setup again", about = "Goes through the first steps once more.", opens = true) { a.startSetup() }
@@ -523,16 +543,10 @@ private fun MainActivity.pickHomepage() {
     dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
 }
 
+/** What a row of "Access" says after a no. */
+private const val NOT_ALLOWED = "Not allowed"
+private const val IN_ANDROID = "Allow in Android settings"
+
 private const val SOURCE = "github.com/robsretroroom/wildfire_browser"
 
 private val downloadFolders = listOf("Internal storage", "SD card")
-
-/** Asks Android to make Wildfire the browser for links. */
-fun MainActivity.askDefaultBrowser() {
-    val rm = getSystemService(RoleManager::class.java)
-    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
-        if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) { toast("Wildfire is already the default browser"); return }
-        @Suppress("DEPRECATION") runCatching { startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 7) }.onSuccess { return }
-    }
-    startSafe(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-}

@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -143,7 +145,7 @@ fun FireWildfireHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!editing && placeholder != null) FireIcon(FireIcons.search, if (on) pal.onFocusAccent else pal.accent, size = 18.dp, stroke = 2.2f)
+                if (!editing && placeholder != null) FireIcon(FireIcons.search, if (on) pal.onFocusAccent else pal.sub, size = 18.dp, stroke = 2.2f)
                 else if (!editing) Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                     if (work != null) FireWorkEmber(work, pal, animate = animate) else FireMark(FireApp.Wildfire, pal, 22.dp, label = null)
                 }
@@ -272,7 +274,7 @@ fun Modifier.fireWildfirePanel(pal: FirePal, sheet: Boolean): Modifier = this
 /**
  * One row of Wildfire's list windows (Bookmarks, History, Downloads), after the rows of the boards: its picture, its name and the
  * line under it. A download has an [ember] at the end (lit: done, a coal: failed) and, while it runs ([download]), is
- * drawn as in every app ([FireDownloading]). A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
+ * drawn as in every app ([FireDownloading]). The name of a [file] is cut in the middle, so its ending stays. A long name runs while the row has the focus, as in the kit's [app.hearth.wildfire.firelight.FireRow].
  */
 @Composable
 fun FireWildfireRow(
@@ -285,6 +287,7 @@ fun FireWildfireRow(
     chevron: Boolean = false,
     ember: Boolean? = null,
     download: FireDownload? = null,
+    file: Boolean = false,
     lead: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(FireSpec.ROW_RADIUS)
@@ -303,7 +306,9 @@ fun FireWildfireRow(
         lead()
         val words = @Composable {
             Column {
-                BasicText(title, Modifier.fireLongName(focused, animate), style = fireText(FireType.ROW, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val style = fireText(FireType.ROW, ink, FontWeight.SemiBold)
+                if (file && !(focused && animate)) FileName(title, style)
+                else BasicText(title, Modifier.fireLongName(focused, animate), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // how much of a download is there may take a second line where the row is narrow, as on a phone
                 BasicText(sub, style = fireText(FireType.SMALL, inkSub), maxLines = if (download != null) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
@@ -312,6 +317,19 @@ fun FireWildfireRow(
         else Box(Modifier.weight(1f)) { words() }
         if (ember != null) FireEmberDot(ember, pal)
         if (chevron) FireIcon(app.hearth.wildfire.Icons.chevron, inkSub, size = 16.dp)
+    }
+}
+
+/** A file's name on one line, cut in the middle where it doesn't fit ([fireShortName]). TalkBack reads the whole name. */
+@Composable
+private fun FileName(name: String, style: androidx.compose.ui.text.TextStyle) {
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val room = constraints
+        val shown = androidx.compose.runtime.remember(name, style, room.maxWidth, measure) {
+            if (!room.hasBoundedWidth) name else fireShortName(name) { measure.measure(it, style, softWrap = false, maxLines = 1).size.width <= room.maxWidth }
+        }
+        BasicText(shown, if (shown == name) Modifier else Modifier.semantics { contentDescription = name }, style = style, maxLines = 1, softWrap = false)
     }
 }
 

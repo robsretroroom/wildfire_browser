@@ -501,13 +501,344 @@ class WaysTest : RealApp() {
         assertTrue(says(a, "Press the button you use to confirm") && says(a, "Then choose the letter on it."))
         assertNotNull(item(a, "Cancel"))
         a.key(A); letRun(300)
-        assertTrue((a.dialog as Dlg.Pick).coals)
+        assertEquals("its own letter is marked, the other has the coal", 0, (a.dialog as Dlg.Pick).selected)
         a.key(A); letRun(300)
         assertEquals(listOf("Confirm button", "A confirms. Press to change"), words(item(a, "Confirm button")))
         a.prefs.setupStep = 2; a.settingsVersion++; letRun(400)
         val u = item(a, "Skip").size.height / 56f
-        val one = item(a, "Default browser").boundsInWindow; val two = item(a, "Notification access").boundsInWindow; val three = item(a, "Get Ember").boundsInWindow
+        val one = item(a, "Default browser").boundsInWindow; val two = item(a, "Notification access").boundsInWindow; val three = item(a, "Notifications").boundsInWindow
         assertEquals("beside each other", 24 * u, two.left - one.right, 1.5f)
         assertEquals("below each other", 12 * u, three.top - one.bottom, 1.5f)
+    }
+
+    // ---- rc18 ----
+
+    /** While a tour runs a finger reaches nothing behind it, beside the card or on what is lit; the card's buttons and its hint work. */
+    private fun tourKeepsTheFinger(controller: Boolean) = inApp(controller) { a ->
+        page(a)
+        val tabs = a.browser.tabs.toList()
+        fun still(where: String, card: String) {
+            assertTrue("$where: the tour ended", a.touring); assertTrue("$where: another card", says(a, card))
+            assertNull("$where opened a window", a.dialog); assertEquals("$where opened something", Overlay.NONE, a.overlay)
+            assertEquals(where, tabs, a.browser.tabs.toList()); assertFalse(a.findOpen)
+        }
+        a.startTour(); letRun(300)
+        for ((i, card) in cards.withIndex()) {
+            assertTrue(card, says(a, card))
+            // what is lit, in the header and in the bar, and everything else there
+            for ((key, at) in a.tourRects.toMap()) {
+                val title = nodes(a).last { card in words(it) && it.boundsInWindow.top > 0 }.boundsInWindow
+                val go = item(a, if (i == cards.lastIndex) "Start browsing" else "Next").boundsInWindow
+                // the page lies under the card too: there the finger comes down in its corner
+                val spot = if (key == "page") Offset(at.left + 6f, at.bottom - 6f) else at.center
+                if (spot.y in title.top - 60f..go.bottom + 30f && spot.x in title.left - 60f..go.right + 60f) continue
+                tap(a, spot); still("$card: a tap on $key", card)
+            }
+            val w = a.window.decorView.width.toFloat(); val h = a.window.decorView.height.toFloat()
+            for (spot in listOf(Offset(3f, h / 2), Offset(w - 3f, h / 2))) { tap(a, spot); still("$card: a tap beside it", card) }
+            if (i == 1) {
+                tap(a, items(a).last { words(it) == listOf("Back") && isInCard(a, it) }); assertTrue("Back works", says(a, cards[0]))
+                tap(a, item(a, "Next")); letRun(100)
+            }
+            if (i < cards.lastIndex) { tap(a, item(a, "Next")); letRun(200) }
+        }
+        tap(a, item(a, "Start browsing")); letRun(200)
+        assertFalse(a.touring)
+        // the tour's own hint, or its button
+        a.startTour(); letRun(300)
+        tap(a, if (controller) nodes(a).last { "Start, Skip tour" in words(it) } else item(a, "Skip tour")); letRun(200)
+        assertFalse("Skip tour by finger", a.touring); assertEquals(Overlay.NONE, a.overlay)
+    }
+    @Test @Config(qualifiers = WIDE) fun tourKeepsTheFingerSideways() = tourKeepsTheFinger(true)
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun tourKeepsTheFingerOnFourToThree() = tourKeepsTheFinger(true)
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun tourKeepsTheFingerOnASquare() = tourKeepsTheFinger(true)
+    @Test @Config(qualifiers = UPRIGHT) fun tourKeepsTheFingerUpright() = tourKeepsTheFinger(false)
+
+    /** The key of a card is lit in the page's hint bar, never the one on the card itself. */
+    @Test fun tourLightsTheBar() = inApp(true) { a ->
+        page(a)
+        val bar = a.tourRects.getValue("hint-Start")
+        a.startTour(); letRun(300)
+        for (card in cards) {
+            assertEquals(card, bar, a.tourRects["hint-Start"])
+            a.key(A); letRun(200)
+        }
+    }
+
+    /** High windows end below the time, whatever the shape; the window of a list reaches the foot of its room, so it is a high one. */
+    private fun belowTheTime() = inApp(true) { a ->
+        a.prefs.bookmarks = List(30) { Bookmark("Page $it", "https://example.org/$it") }
+        page(a)
+        val time = nodes(a).filter { n -> words(n).any { Regex("\\d{1,2}:\\d{2}.*").matches(it) } }.maxOf { it.boundsInWindow.bottom }
+        for (open in listOf<() -> Unit>({ a.dialog = Dlg.Bookmarks }, { a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, 4) {} })) {
+            open(); letRun(500)
+            val title = nodes(a).last { w -> words(w).any { it == "Bookmarks" || it == "Text size" } }.boundsInWindow
+            val u = a.window.decorView.let { minOf(it.width, it.height) } / 420f
+            assertTrue("the window starts at ${title.top - 22 * u}, the time ends at $time", title.top - 22 * u >= time - 1)
+            a.closeDialog(); letRun(300)
+        }
+    }
+    @Test @Config(qualifiers = WIDE) fun belowTheTimeSideways() = belowTheTime()
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun belowTheTimeOnFourToThree() = belowTheTime()
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun belowTheTimeOnASquare() = belowTheTime()
+    @Test @Config(qualifiers = UPRIGHT) fun belowTheTimeUpright() = belowTheTime()
+
+    /** The window for a value: A on the bar is Done; B, Cancel and a tap beside it bring the old value back; a finger moves it. */
+    @Test fun volumeWindow() = inApp(true) { a ->
+        page(a)
+        val heard = mutableListOf<Int?>()
+        var saved: Int? = null
+        fun open() { heard.clear(); saved = null; a.dialog = Dlg.Slider("Sound volume", 60, { heard += it }) { saved = it }; letRun(300) }
+        open(); a.key(KeyEvent.KEYCODE_DPAD_RIGHT); a.key(KeyEvent.KEYCODE_DPAD_RIGHT); a.key(A); letRun(200)
+        assertEquals(70, saved); assertNull(a.dialog); assertEquals(listOf<Int?>(65, 70, null), heard)
+        open(); a.key(KeyEvent.KEYCODE_DPAD_LEFT); a.key(B); letRun(200)
+        assertNull("B", saved); assertNull(a.dialog); assertEquals(listOf<Int?>(55, null), heard)
+        open(); a.key(KeyEvent.KEYCODE_DPAD_LEFT); tap(a, item(a, "Cancel")); letRun(200)
+        assertNull("Cancel", saved); assertNull(a.dialog); assertNull(heard.last())
+        open(); tap(a, Offset(4f, a.window.decorView.height / 2f)); letRun(200)
+        assertNull("beside it", saved); assertNull(a.dialog)
+        open()
+        val bar = nodes(a).last { "Sound volume" in words(it) && SemanticsProperties.ProgressBarRangeInfo in it.config }.boundsInWindow
+        tap(a, Offset(bar.left + bar.width * 0.3f, bar.center.y)); letRun(200)
+        assertNotNull("a finger leaves it open", a.dialog); assertEquals(1, heard.size); assertTrue("${heard[0]}", heard[0]!! in 15..40)
+        tap(a, item(a, "Done")); letRun(200)
+        assertEquals(heard[0], saved)
+    }
+
+    /** "Press the button you use to confirm": Cancel works by touch, and Start is the way out with a controller. */
+    @Test fun wayOutOfLearning() = inApp(true) { a ->
+        page(a)
+        a.dialog = Dlg.LearnConfirm; letRun(300)
+        a.key(KeyEvent.KEYCODE_DPAD_DOWN); assertNotNull(a.dialog)
+        a.key(START); letRun(200); assertNull(a.dialog); assertEquals(Overlay.NONE, a.overlay)
+        a.dialog = Dlg.LearnConfirm; letRun(300)
+        tap(a, item(a, "Cancel")); letRun(200); assertNull(a.dialog)
+    }
+
+    /** The text of a field is selected at first: what is typed takes its place. */
+    @Test fun typingReplacesTheText() = inApp(true) { a ->
+        page(a)
+        a.dialog = Dlg.TextEntry("Rename Games", "Games", "Rename") {}; letRun(500)
+        val field = nodes(a).last { SemanticsActions.SetText in it.config }
+        assertEquals("Games", field.config[SemanticsProperties.EditableText].text)
+        assertEquals(androidx.compose.ui.text.TextRange(0, 5), field.config[SemanticsProperties.TextSelectionRange])
+    }
+
+    // ---- what Android has to allow ----
+
+    private class Answer : org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback { var said: Boolean? = null; override fun grant() { said = true }; override fun reject() { said = false } }
+    private val camera = arrayOf(android.Manifest.permission.CAMERA)
+
+    /** A website wants the camera: Wildfire's window first, "Not now" says no, "Continue" lets Android ask; what is allowed already asks nobody. */
+    @Test fun cameraForAWebsite() = inApp(true) { a ->
+        page(a)
+        val no = Answer()
+        a.onAndroidPermissions(camera, no); letRun(300)
+        assertEquals("Allow the camera?", (a.dialog as Dlg.Confirm).title)
+        assertEquals("the way out has the focus: a website asked", listOf("Not now"), onFocus(a))
+        assertNull(no.said); assertTrue("Android was not asked", a.prefs.asked.isEmpty())
+        a.key(A); letRun(200); assertEquals(false, no.said); assertNull(a.dialog)
+        a.onAndroidPermissions(camera, Answer()); letRun(300)
+        tap(a, item(a, "Continue")); letRun(200)
+        assertNull(a.dialog); assertEquals(setOf("camera"), a.prefs.asked); assertTrue(a.refused(Ask.CAMERA))
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(*camera)
+        assertTrue(a.allowed(Ask.CAMERA))
+        val yes = Answer()
+        a.onAndroidPermissions(camera, yes); letRun(100)
+        assertEquals(true, yes.said); assertNull(a.dialog)
+    }
+
+    /** After a no Android is silent: the window leads to its settings, and the rows of "Access" say so. */
+    @Test fun afterANo() = inApp(true) { a ->
+        page(a)
+        a.openSettings(); a.openSettingsPage(SettingsPages.SYSTEM); letRun(300)
+        fun row(name: String) = items(a).lastOrNull { words(it).firstOrNull() == name }?.let { words(it) }
+        assertNull("nobody asked yet", row("Camera")); assertEquals(listOf("Default browser", "Opens links from other apps"), row("Default browser")?.take(2))
+        a.prefs.asked = setOf("camera", "browser", "quiet"); a.settingsVersion++; letRun(300)
+        for (name in listOf("Camera", "Default browser", "Do not disturb", "Notification access")) {
+            assertEquals(name, "Allow in Android settings", row(name)?.get(1)); assertTrue("$name: ${row(name)}", "Not allowed" in row(name).orEmpty())
+        }
+        a.settingsBack(); a.settingsBack(); letRun(300)
+        val no = Answer()
+        a.onAndroidPermissions(camera, no); letRun(300)
+        assertEquals("Wildfire may not use the camera", (a.dialog as Dlg.Confirm).title); assertEquals(false, no.said)
+        while (shadowOf(a).nextStartedActivity != null) { }
+        tap(a, item(a, "Open settings")); letRun(200)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(a).nextStartedActivity?.action)
+    }
+
+    /** From Settings a window says first what it is for; in the setup the step does. Next no longer makes Android ask. */
+    @Test fun askedInTheSetup() = inApp(true, set = { it.setupDone = false; it.setupStep = 1 }) { a ->
+        tap(a, item(a, "Next")); letRun(300)
+        assertEquals(2, a.prefs.setupStep); assertTrue("nobody was asked", a.prefs.asked.isEmpty()); assertNull(a.dialog)
+        putFocus(item(a, "Notifications")); a.key(A); letRun(200)
+        assertNull("the step says it", a.dialog); assertEquals(setOf("notes"), a.prefs.asked)
+        putFocus(item(a, "Notification access")); a.key(A); letRun(300)
+        assertTrue("its window with the steps", a.dialog is Dlg.Access)
+        a.closeDialog(); letRun(200)
+        a.askFor(Ask.QUIET); letRun(200)
+        assertEquals("Continue", (a.dialog as Dlg.Confirm).yes); assertEquals(listOf("Continue"), onFocus(a))
+    }
+
+    /** The last step: what is missing first, each row with an ember or a coal; one alone is a card above them. */
+    @Test fun lastStep() = inApp(true, set = { it.setupDone = false; it.setupStep = 4 }) { a ->
+        fun top(name: String) = items(a).last { words(it).firstOrNull() == name }.boundsInWindow.top
+        val order = listOf("Default browser", "Notification access", "Notifications", "Buttons", "Search")
+        assertEquals(order, order.sortedBy { top(it) })
+        assertEquals(listOf("Start browsing"), onFocus(a))
+    }
+
+    // ---- Hearth ----
+
+    /** A finger on a row that Hearth sets gets an answer; A does nothing there. */
+    @Test fun hearthSetsThis() = inApp(true) { a ->
+        HearthTheme.status = HearthTheme.Status.FOUND; HearthTheme.installed = true
+        try {
+            a.prefs.matchHearth = true; a.updateLook()
+            a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(400)
+            putFocus(item(a, "AMOLED")); a.key(A); letRun(100)
+            assertNull("A", a.message)
+            val theme = a.prefs.themeIndex
+            tap(a, item(a, "AMOLED")); letRun(100)
+            assertEquals("Hearth sets this. See Settings, Hearth", a.message?.text); assertNull(a.message?.ok)
+            assertEquals(theme, a.prefs.themeIndex)
+        } finally { HearthTheme.status = HearthTheme.Status.UNKNOWN; HearthTheme.installed = false }
+    }
+
+    // ---- updates and backups ----
+
+    private fun withAnUpdate(progress: Int, test: () -> Unit) {
+        Updater.available = "0.3.1"; Updater.progress = progress; Updater.sizeKnown = progress >= 0
+        try { test() } finally { Updater.available = null; Updater.progress = -1; Updater.sizeKnown = false; Updater.apkUrl = null }
+    }
+
+    /** While the update loads a press on its row only says how far it is: no window, no second download. */
+    @Test fun updateThatLoads() = inApp(true) { a ->
+        withAnUpdate(52) {
+            a.openSettings(); a.openSettingsPage(SettingsPages.SYSTEM); letRun(300)
+            val row = item(a, "Version 0.3.1 is available")
+            putFocus(row); a.key(A); letRun(200)
+            assertNull(a.dialog); assertEquals("Still downloading, 52%", a.message?.text)
+            tap(a, item(a, "Version 0.3.1 is available")); letRun(200)
+            assertNull(a.dialog); assertEquals("Still downloading, 52%", a.message?.text)
+            var said = ""
+            Updater.apkUrl = "http://127.0.0.1:1/none.apk"
+            Updater.install(a, { t, _, _ -> said = t })
+            assertEquals("Still downloading, 52%", said); assertEquals("no second one", 52, Updater.progress)
+        }
+    }
+
+    /** Android has to allow installing first: Wildfire's window says so, and after a yes the update goes on by itself. */
+    @Test fun updateGoesOn() = inApp(true) { a ->
+        withAnUpdate(-1) {
+            val pm = shadowOf(a.packageManager)
+            pm.setCanRequestPackageInstalls(false)
+            Updater.apkUrl = "http://127.0.0.1:1/none.apk"
+            a.dialog = Dlg.Update; letRun(300)
+            while (shadowOf(a).nextStartedActivity != null) { }
+            tap(a, item(a, "Update")); letRun(300)
+            assertEquals("Let Wildfire install updates?", (a.dialog as Dlg.Confirm).title)
+            assertNull("Android's screen waits for the yes", shadowOf(a).nextStartedActivity)
+            tap(a, item(a, "Continue")); letRun(100)
+            assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, shadowOf(a).nextStartedActivity?.action)
+            assertEquals(-1, Updater.progress)
+            // back without a yes: nothing happens
+            pm.setCanRequestPackageInstalls(true)
+            var said = ""
+            Updater.allowed(a, { t, _, _ -> if (said.isEmpty()) said = t })
+            assertEquals("it loads by itself", "Downloading the update\u2026", said)
+            // only once: coming back again starts nothing
+            said = ""; Updater.allowed(a, { t, _, _ -> said = t }); assertEquals("", said)
+        }
+    }
+
+    /** With "Weekly backup" off an update still makes one, in the same place. */
+    @Test fun backupBeforeAnUpdate() = inApp(true) { a ->
+        val kept = mutableListOf<String>()
+        val real = Backup.shelf
+        Backup.shelf = { object : Backup.Shelf {
+            override fun all() = emptyList<Backup.Saved>()
+            override fun read(it: Backup.Saved) = ""
+            override fun write(name: String, bytes: ByteArray): Backup.Saved { kept += name; return Backup.Saved(name, Uri.parse("test://$name")) }
+            override fun delete(it: Backup.Saved) {}
+        } }
+        try {
+            a.prefs.weeklyBackup = false
+            assertTrue(Backup.beforeUpdate(a, a.prefs)); assertEquals(1, kept.size); assertEquals("Documents/Hearth/Wildfire", Backup.FOLDER)
+        } finally { Backup.shelf = real }
+    }
+
+    /** Nothing is restored before the question is answered; "Cancel" has the focus and changes nothing. */
+    @Test fun restoringAsks() = inApp(true) { a ->
+        page(a)
+        a.askRestore("no backup"); letRun(100)
+        assertNull(a.dialog); assertEquals(false, a.message?.ok)
+        a.prefs.accent = 2; a.prefs.bookmarks = listOf(Bookmark("Mine", "https://example.org/mine"))
+        val text = Backup.json(a, a.prefs)
+        a.prefs.accent = 3; a.prefs.bookmarks = listOf(Bookmark("New", "https://example.org/new"))
+        a.askRestore(text); letRun(300)
+        assertEquals("Restore this backup?", (a.dialog as Dlg.Confirm).title); assertEquals(listOf("Cancel"), onFocus(a))
+        a.key(A); letRun(200)
+        assertEquals(3, a.prefs.accent); assertEquals(listOf("New"), a.prefs.bookmarks.map { it.title })
+        a.askRestore(text); letRun(300)
+        tap(a, item(a, "Restore")); letRun(300)
+        assertEquals(2, a.prefs.accent); assertEquals(setOf("New", "Mine"), a.prefs.bookmarks.map { it.title }.toSet())
+    }
+
+    // ---- holding a link, the empty start page, the header ----
+
+    /** The small menu: beside the finger and whole on the screen, the focus on its first row, B closes it, and a file the page made has no download. */
+    private fun linkMenu(narrow: Boolean) = inApp(true) { a ->
+        page(a)
+        val t = a.browser.tab!!
+        fun rows(link: String?, src: String? = null, what: String? = null) = a.heldItems(t, link, src, what, null).map { it.label }
+        assertTrue("Download link" in rows("https://example.org/a.zip")); assertFalse("Download link" in rows("blob:https://example.org/1"))
+        assertFalse("Save picture" in rows(null, "data:image/png;base64,AA", "picture")); assertTrue("Save picture" in rows(null, "https://example.org/a.png", "picture"))
+        val w = a.window.decorView.width.toFloat(); val h = a.window.decorView.height.toFloat()
+        for (at in listOf(Offset(w * 0.1f, h * 0.3f), Offset(w * 0.9f, h * 0.9f), null)) {
+            a.dialog = Dlg.Menu("Samus Aran", a.heldItems(t, "https://example.org/", null, null, "Samus Aran"), at); letRun(400)
+            assertEquals(listOf("Open in new tab"), onFocus(a))
+            val title = nodes(a).last { "Samus Aran" in words(it) }.boundsInWindow
+            val last = items(a).last { words(it) == listOf("Save to bookmarks") }.boundsInWindow
+            assertTrue("$at: $title $last", title.left >= 0 && last.right <= w && title.top >= 0)
+            val middle = last.center.x
+            if (narrow || at == null) assertEquals("in the middle", w / 2, middle, 3f) else assertTrue("$at: beside it, at $middle", if (at.x < w / 2) last.left > at.x else last.right < at.x)
+            a.key(B); letRun(200); assertNull(a.dialog)
+        }
+        a.dialog = Dlg.Menu("Samus Aran", a.heldItems(t, "https://example.org/new", null, null, "Samus Aran"), null); letRun(400)
+        while (onFocus(a) != listOf("Save to bookmarks")) a.key(KeyEvent.KEYCODE_DPAD_DOWN)
+        a.key(A); letRun(200)
+        assertNull(a.dialog); assertTrue(a.prefs.bookmarks.any { it.url == "https://example.org/new" })
+    }
+    @Test @Config(qualifiers = WIDE) fun linkMenuSideways() = linkMenu(false)
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun linkMenuOnFourToThree() = linkMenu(true)
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun linkMenuOnASquare() = linkMenu(true)
+    @Test @Config(qualifiers = UPRIGHT) fun linkMenuUpright() = linkMenu(true)
+
+    /** Without a bookmark the start page's button has the focus, and A puts it into the address bar. */
+    @Test fun startPageWithoutBookmarks() = inApp(true) { a ->
+        a.prefs.bookmarks = emptyList(); a.browser.tab!!.url = ""; a.settingsVersion++; letRun(500)
+        assertTrue(says(a, "No bookmarks yet")); assertEquals(listOf("Type an address"), onFocus(a))
+        a.key(A); letRun(300)
+        assertTrue(a.dialog is Dlg.Address)
+    }
+
+    /** A message stands 12 above the bar that is there. */
+    @Test fun messageAboveTheBar() = inApp(true) { a ->
+        page(a)
+        val u = a.window.decorView.height / 420f
+        a.toast("Saved to bookmarks", ok = true); letRun(200)
+        val at = nodes(a).last { "Saved to bookmarks" in words(it) }.boundsInWindow
+        assertTrue("$at", a.window.decorView.height - 56 * u - at.bottom in 8 * u..30 * u)
+    }
+
+    /** The tab view has only its own hints. */
+    @Test fun tabViewHasItsOwnHints() = inApp(true) { a ->
+        page(a)
+        assertTrue(says(a, "Y, Bookmarks"))
+        a.openTabs(); letRun(400)
+        assertFalse(nodes(a).any { "Y, Bookmarks" in words(it) || "Select, Menu" in words(it) }); assertTrue(nodes(a).any { "B, Hide" in words(it) })
+        a.key(B); letRun(300)
+        assertTrue(nodes(a).any { "Y, Bookmarks" in words(it) })
     }
 }

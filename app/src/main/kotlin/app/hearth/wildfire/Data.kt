@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import app.hearth.wildfire.firelight.FireDownload
 import app.hearth.wildfire.firelight.FireUpdate
 import app.hearth.wildfire.firelight.FireUpdateAnswer
+import app.hearth.wildfire.firelight.fireStillDownloading
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -233,7 +235,7 @@ object Updater {
     private var asked = false
     /** The version the message at the start was shown for. */
     private var told = ""
-    private var apkUrl: String? = null
+    internal var apkUrl: String? = null
     private var shaUrl: String? = null
     /** Download progress from 0 to 100, or -1 when no download runs. */
     var progress by mutableStateOf(-1)
@@ -243,22 +245,30 @@ object Updater {
     /** Android's screen for allowing installs is open: back in Wildfire, [allowed] says how to go on. */
     private var asking = false
 
-    /** Back in Wildfire: says what comes next if it may install updates now. */
-    fun allowed(ctx: Context, say: Say) {
+    /** Back in Wildfire: the update goes on by itself if Android allows installing now. */
+    fun allowed(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }) {
         if (!asking) return
         asking = false
-        if (ctx.packageManager.canRequestPackageInstalls()) say("Now press Update again", null, true)
+        if (ctx.packageManager.canRequestPackageInstalls()) install(ctx, say, before)
     }
 
-    /** Downloads the new version and opens Android's installer. [say] gets lines to show. [before] comes in between: it does what has to be done first, and goes on with what it is given. */
-    fun install(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }) {
-        val url = apkUrl ?: return say("This release has no file to install", false, false)
-        if (progress >= 0) return say("The update is already downloading", null, false)
+    /** What a press on the row says while the update loads, or null while nothing does. A second download would write into the same file. */
+    fun stillLoading(): String? = if (progress < 0) null else fireStillDownloading(if (sizeKnown) progress / 100f else null)
+
+    /**
+     * Downloads the new version and opens Android's installer. [say] gets lines to show. [before] comes in between: it does what has to be done first,
+     * and goes on with what it is given. [why] is asked when Android doesn't allow installing yet: it says what comes, and goes on to Android's settings.
+     */
+    fun install(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }, why: (go: () -> Unit) -> Unit = { it() }) {
+        val url = apkUrl ?: return say("This version has no file yet. Try again later", false, false)
+        stillLoading()?.let { return say(it, null, false) }
         if (!ctx.packageManager.canRequestPackageInstalls()) {
-            runCatching {
-                asking = true
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { asking = false; say("Android has no screen for this here", false, false) }
+            why {
+                runCatching {
+                    asking = true
+                    ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure { asking = false; Log.w("Wildfire", "No screen for installing apps", it); say("This can't be opened here. Look in Android settings", false, false) }
+            }
             return
         }
         val sha = shaUrl
@@ -299,12 +309,15 @@ object Updater {
             }
             main.post {
                 progress = -1
-                result.onFailure { out.delete(); if (damaged) say("The update file was damaged. Try again", false, true) else say("The update could not be downloaded", false, false) }
+                result.onFailure {
+                    Log.w("Wildfire", "The update failed", it)
+                    out.delete(); if (damaged) say("The update file was damaged. Try again", false, true) else say("The update could not be downloaded. Try again later", false, false)
+                }
                 result.onSuccess {
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
                     val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    before { runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open", false, false) } }
+                    before { runCatching { ctx.startActivity(i) }.onFailure { Log.w("Wildfire", "The installer did not open", it); say("Android's installer did not open. Try again", false, false) } }
                 }
             }
         }

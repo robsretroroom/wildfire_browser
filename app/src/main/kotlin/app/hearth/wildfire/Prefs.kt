@@ -125,6 +125,11 @@ class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
     var tourDone by bool("tourDone", false)
     /** The first-time setup is done. Someone who already took the tour of an earlier version skips it. */
     var setupDone by bool("setupDone", p.getBoolean("tourDone", false))
+    /** What Android was asked for already ([Ask.key], one per line). It belongs to this device, so no backup has it. */
+    private var askedFor by str("askedFor", "")
+    var asked: Set<String>
+        get() = askedFor.lines().filter { it.isNotEmpty() }.toSet()
+        set(v) { askedFor = v.joinToString("\n") }
     /** The setup step to come back to, if Wildfire closes during the setup. */
     var setupStep by int("setupStep", 0)
     /** When uBlock Origin was last checked for a newer version, in milliseconds. */

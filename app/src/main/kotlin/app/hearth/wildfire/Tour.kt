@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import app.hearth.wildfire.firelight.*
@@ -46,10 +47,10 @@ private fun tourSteps(ember: Boolean, look: Look) = listOf(
         "The D-pad jumps from link to link, the left stick moves a cursor and the right stick scrolls. Hold L1 or R1 to steer the cursor with the D-pad. L2 and R2 zoom.",
         "Scroll and tap as usual. Scrolling down hides the bars, scrolling up brings them back."),
     TourStep("tabs", "Start", "Tabs",
-        "Start slides your tabs down from the top, with a new tab there. R1 shows the private tabs, L1 the normal ones. Down from a tab reaches its X.",
+        "After the tour, Start slides your tabs down from the top, with a new tab there. R1 shows the private tabs, L1 the normal ones. Down from a tab reaches its X.",
         "This button slides your tabs down from the top. Swipe a tab sideways, or touch its X, to close it."),
     TourStep("menu", "Select", "The quick menu",
-        "Select opens it: this page, $MENU_HOLDS.",
+        "After the tour, Select opens it: this page, $MENU_HOLDS.",
         "This button opens it: this page, $MENU_HOLDS."),
     TourStep(null, "Y", "Bookmarks",
         "${look.yLetter} opens your bookmarks and their folders. Save the page you are on from the quick menu.",
@@ -120,6 +121,11 @@ fun TourView(
         val height = with(d) { maxHeight.toPx() }
         val edge = with(d) { FireSpec.EDGE.toPx() }
         val gap = with(d) { 18.dp.toPx() }
+        // the veil goes over the whole screen, the card keeps clear of a camera at the side
+        val sides = fireCameraSides()
+        val dir = LocalLayoutDirection.current
+        val left = edge + with(d) { sides.calculateLeftPadding(dir).toPx() }
+        val right = edge + with(d) { sides.calculateRightPadding(dir).toPx() }
         // never under the camera
         val least = edge + with(d) { LocalStrip.current.toPx() }
         // a hint has no edge of its own: its glow gets some room after the word
@@ -139,7 +145,7 @@ fun TourView(
                 anchor.top - gap - p.height >= least -> anchor.top - gap - p.height
                 else -> minOf(anchor.bottom, height) - 2 * edge - p.height
             }.coerceIn(least, maxOf(least, height - p.height - edge))
-            val x = (anchor.center.x - p.width / 2f).coerceIn(edge, maxOf(edge, width - p.width - edge))
+            val x = (anchor.center.x - p.width / 2f).coerceIn(left, maxOf(left, width - p.width - right))
             layout(p.width, p.height) { p.place(x.toInt(), y.toInt()) }
         }
         val last = step == count - 1
@@ -156,11 +162,11 @@ fun TourView(
             }
             if (controller && !last) {
                 if (step > 0) Spacer(Modifier.weight(1f))
-                fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it) }
+                fireHints(listOf("Start" to "Skip tour")).forEach { HintOf(it, target = false) }
             }
             Spacer(Modifier.weight(1f))
             val go = rememberFocusItem(onNext, next)
-            FireButton(if (last) "Start browsing" else "Next", fire, go.focused, go.modifier, style = FireButtonStyle.Primary, animate = LocalAnim.current)
+            FireButton(if (last) "Start browsing" else "Next", fire, go.focused, go.modifier, style = FireButtonStyle.Accent, animate = LocalAnim.current)
         }
     }
 }

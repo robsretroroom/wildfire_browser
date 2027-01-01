@@ -33,6 +33,10 @@ import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
@@ -233,6 +237,8 @@ class FirelightShotsTest {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
                 LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone,
+                // the strip as [Top] draws it
+                LocalStrip provides if (square) 32.dp else 0.dp,
             ) {
                 ProvideFire { FireBackdrop(LocalFire.current) { content() } }
             }
@@ -404,8 +410,13 @@ class FirelightShotsTest {
     /** New tab: Wildfire's start page (StartPageView) under the header with "Search or type an address". */
     @Test fun realNewTab() = realScreen("real_newtab") { NewTab() }
 
-    /** The same without a bookmark: no "A Open". */
-    @Test fun realNewTabEmpty() = realScreen("real_newtab_empty") { NewTab(emptyList()) }
+    /** The same without a bookmark: the empty page with its button, which has the focus in the app. */
+    private val typeAnAddress = { focusOn("Type an address") }
+    @Test @Config(qualifiers = G2) fun realNewTabEmpty() = realScreen("real_newtab_empty", focus = typeAnAddress) { NewTab(emptyList()) }
+    @Test @Config(qualifiers = SQUARE) fun realNewTabEmptySquare() = realScreen("real_newtab_empty_43", square = true, focus = typeAnAddress) { NewTab(emptyList()) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realNewTabEmptyOneToOne() = realScreen("real_newtab_empty_11", square = true, focus = typeAnAddress) { NewTab(emptyList()) }
+    @Test @Config(qualifiers = PHONE) fun realNewTabEmptyPhone() = realScreen("real_newtab_empty_phone", phone = true) { NewTab(emptyList()) }
+    @Test @Config(qualifiers = G2) fun realNewTabEmptyPrivate() = realScreen("real_newtab_empty_private", focus = typeAnAddress) { NewTab(emptyList(), private = true) }
 
     @Composable
     private fun NewTab(marks: List<Bookmark> = this.marks, private: Boolean = false) {
@@ -427,7 +438,8 @@ class FirelightShotsTest {
             Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
                 Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                Bottom(pageHints)
+                // the page's hints are gone while the tabs are open
+                Bottom(emptyList())
             }
             val compact = LocalCompact.current
             val faces = listOf(
@@ -451,7 +463,7 @@ class FirelightShotsTest {
                 if (!compact) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                     new(Modifier.width(TAB_NEW_W))
                     faces.indices.forEach { card(it, Modifier.width(TAB_CARD_W)) }
-                } else Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                     (-1..faces.lastIndex).chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                             row.forEach { if (it < 0) new(Modifier.weight(1f)) else card(it, Modifier.weight(1f)) }
@@ -460,7 +472,7 @@ class FirelightShotsTest {
                     }
                 }
                 HintBar(listOf("A" to "Switch", "X" to "Close tab", "Y" to "New tab", "R1" to "Private tabs", "B" to "Hide"), side = 0.dp)
-                if (compact) Spacer(Modifier.height(12.dp))
+                if (compact && !LocalController.current) Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -494,7 +506,7 @@ class FirelightShotsTest {
             }
             at?.let { bar ->
                 AddressView(
-                    bar = bar, barHeight = if (LocalCompact.current || keyboard) 0.dp else FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
+                    bar = bar, barHeight = if (keyboard || LocalCompact.current && !LocalController.current) 0.dp else FireSpec.BAR, value = TextFieldValue("super met", TextRange(9)), onValue = {},
                     hint = "Search with DuckDuckGo or type an address",
                     items = listOf(
                         WildfireSuggestion("Super Metroid – Wikipedia", "History"), WildfireSuggestion("super metroid speedrun", "Search"),
@@ -641,7 +653,7 @@ class FirelightShotsTest {
         val list = files()
         org.junit.Assert.assertEquals(listOf(null, "Pause", "Pause", "Continue", "Continue", "Start again"), list.map { it.word })
         org.junit.Assert.assertEquals("Paused \u00B7 6.2 MB of 12 MB", list[3].line)
-        org.junit.Assert.assertEquals("Waiting for the connection \u00B7 31 MB of 48 MB", list[4].line)
+        org.junit.Assert.assertEquals("Waiting \u00B7 31 MB of 48 MB", list[4].line)
         org.junit.Assert.assertEquals("Failed \u00B7 2 MB of 5 MB", list[5].line)
         var hints = emptyList<Pair<String, String>>()
         val asked = mutableListOf<String>()
@@ -904,13 +916,13 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals(null, offer("0.3.0", true))
     }
 
-    /** The messages at the bottom: done, failed and plain news, the longest ones on an upright phone. Each fits on its one line. */
+    /** The messages at the bottom: done, failed and plain news, the longest ones on an upright phone. Each fits on two lines at most. */
     @Test @Config(qualifiers = PHONE) fun realMessagesPhone() = realScreen("real_messages_phone", phone = true) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             listOf(
                 Message("Backup saved in Documents/Hearth/Wildfire", true), Message("Confirm button set", true), Message("Copied. Paste it into the issue", true),
-                Message("The bookmarks could not be saved there", false), Message("The language of this page is not known yet", false),
-                Message("The update file was damaged. Try again", false), Message("This home screen does not take shortcuts", false),
+                Message("The bookmarks could not be saved there. Pick another folder", false), Message("The language isn't known yet. Try again in a moment", false),
+                Message("The update file was damaged. Try again", false), Message("This home screen takes no shortcuts. Use a bookmark", false), Message("Hearth sets this. See Settings, Hearth", null),
                 Message("Hold Select to get the controller back", null), Message("Translating… the first time takes longer", null),
             ).forEach { FireMessage(it.text, LocalFire.current, ok = it.ok) }
         }
@@ -1231,12 +1243,17 @@ class FirelightShotsTest {
         Triple("several", listOf("Cancel", "Done")) { Several(several()) },
         Triple("typing", listOf("Cancel", "Create")) { Window { bar, hints -> TypeView("New folder", "", "Games", "Create", bar, Modifier, hints, {}) {} } },
         Triple("typing over the keyboard", listOf("Cancel", "OK")) { Typing("What should this list be called? ".repeat(20)) },
-        Triple("slider", listOf("Cancel", "Save")) { Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} } },
+        Triple("slider", listOf("Cancel", "Done")) { Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} } },
         Triple("new version", listOf("Later", "Update")) { Window { bar, hints -> UpdateView(FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"), fireUpdateNotes("- A long line about something new in this version\n".repeat(20)), bar, Modifier, hints, {}) {} } },
         Triple("what changed", listOf("Close")) { Changes() },
         Triple("about", listOf("Close")) { About() },
         Triple("no backup", listOf("Not now", "Update anyway")) { NoBackup() },
         Triple("learn the button", listOf("Cancel")) { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } },
+        Triple("menu of a link", emptyList()) { Window { bar, hints -> LinkMenu(bar, hints) } },
+        Triple("choice", emptyList()) { Choices() },
+        Triple("notification access", emptyList()) { Access() },
+        Triple("asks for the camera", listOf("Not now", "Continue")) { AskCamera() },
+        Triple("restore", listOf("Cancel", "Restore")) { Restoring() },
         Triple("bookmarks", listOf("New folder", "Import", "Export")) { BookmarkWindow() },
         Triple("history", listOf("Clear all")) { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) },
         Triple("passwords", listOf("Remove all")) { Window { bar, hints -> PasswordsView(List(12) { Triple("$it", "example$it.org", "rob") }, bar, Modifier, {}, {}, {}, hints) {} } },
@@ -1251,7 +1268,7 @@ class FirelightShotsTest {
             val look = Look(palette(ThemeMode.DARK, 0), false)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
-                LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone,
+                LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone, LocalStrip provides if (phone || square) 24.dp else 0.dp,
             ) { ProvideFire { androidx.compose.runtime.key(at) { all[at].third() } } }
         }
         val px = rule.density.density
@@ -1507,7 +1524,7 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realSetNotifications() = realScreen("real_set_notifications", focus = { focusOn("Notification access") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = G2) fun realLearn() = realScreen("real_learn") { Window { bar, hints -> LearnConfirmView(bar, Modifier, hints) {} } }
     @Test @Config(qualifiers = G2) fun realLetter() = realScreen("real_letter") {
-        Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}, coals = true) {} }
+        Window { bar, hints -> PickView("Which letter is on that button?", letterNames.map { Choice(it, it == "A") }, bar, Modifier, hints, {}) {} }
     }
 
     /** The printed letter, for every answer: which button confirms, and whether the print is what Android reports. */
@@ -1879,7 +1896,7 @@ class FirelightShotsTest {
         } } finally { fixedClock = null }
     }
 
-    /** What the windows show in the bar: "A Close" when Close is the only button, else "A Select" and "B Back". */
+    /** What the windows show in the bar: a window with one button only "A" and its word, else "A Select" and "B Back". */
     @Test @Config(qualifiers = G2) fun windowHints() {
         var hints = emptyList<Pair<String, String>>()
         val say: (List<Pair<String, String>>) -> Unit = { hints = it }
@@ -1894,12 +1911,13 @@ class FirelightShotsTest {
             Triple("question", both) { ConfirmView("Clear?", "", "Clear", "Not now", bar, Modifier, say, {}) {} },
             Triple("choice", both) { PickView("Theme", listOf(Choice("Dark", true)), bar, Modifier, say, {}) {} },
             Triple("typing", both) { TypeView("New folder", "", "", "Create", bar, Modifier, say, {}) {} },
-            Triple("message", both) { MessageView("example.org", "Hello", bar, Modifier, say) {} },
+            Triple("message", listOf("A" to "OK")) { MessageView("example.org", "Hello", bar, Modifier, say) {} },
             Triple("new version", both) { UpdateView(FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"), notes, bar, Modifier, say, {}) {} },
             // the next A or B is the answer here
             Triple("learn the button", emptyList()) { LearnConfirmView(bar, Modifier, say) {} },
-            Triple("slider, on its bar", listOf("\u25C0\u25B6" to "Change", "B" to "Cancel"), slider),
-            Triple("slider, on a button", both, slider),
+            Triple("slider, on its bar", listOf("\u25C0\u25B6" to "Change", "A" to "Done", "B" to "Cancel"), slider),
+            Triple("slider, on a button", listOf("A" to "Select", "B" to "Cancel"), slider),
+            Triple("the menu of a link", both) { LinkMenu(bar, say) },
             Triple("several, on a chosen one", listOf("A" to "Unselect", "Start" to "Done", "B" to "Back"), list),
             Triple("several, on a button", listOf("A" to "Select", "Start" to "Done", "B" to "Back"), list),
         )
@@ -1913,7 +1931,7 @@ class FirelightShotsTest {
         windows.forEachIndexed { i, (name, words, _) ->
             rule.runOnIdle { at = i }
             rule.waitForIdle()
-            if (name == "slider, on a button") focusOn("Save")
+            if (name == "slider, on a button") focusOn("Done")
             if (name == "several, on a button") focusOn("Done")
             rule.waitForIdle()
             org.junit.Assert.assertEquals(name, words, hints)
@@ -2007,7 +2025,8 @@ class FirelightShotsTest {
         val without = cameraTops(0, false)
         val with = cameraTops(80, false)
         for ((name, at) in without) org.junit.Assert.assertEquals("$name: not lower", at.top, with.getValue(name).top, 2f)
-        org.junit.Assert.assertEquals("beside it", 80f, with.getValue("the page").left - without.getValue("the page").left, 2f)
+        // 8 units more than the camera's own room; a phone 411 dp high has 466 units
+        org.junit.Assert.assertEquals("beside it", 80f + 8 * 411 * 2 / 466f, with.getValue("the page").left - without.getValue("the page").left, 2f)
         cameraFull(false)
     }
     @Test @Config(qualifiers = CAMERA_PHONE) fun cameraFullUpright() = cameraFull(true)
@@ -2166,7 +2185,7 @@ class FirelightShotsTest {
             rule.onRoot().performKeyPress(androidx.compose.ui.input.key.KeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)))
         }
         rule.runOnIdle { org.junit.Assert.assertEquals(listOf(65, 60, 55), heard) }
-        focusOn("Save")
+        focusOn("Done")
         rule.waitForIdle()
         org.junit.Assert.assertFalse(MainActivity.sideways)
     }
@@ -2216,12 +2235,18 @@ class FirelightShotsTest {
     /** What is switched or chosen in Settings shows at once, on every page. */
     @Test @Config(qualifiers = G2) fun settingsShowTheirChange() = withSettings({ SettingsScreen(it, "0.3.0", {}) { FireStatus("16:48", 82, LocalFire.current) } }) { a ->
         for ((page, row) in listOf(
-            SettingsPages.PRIVACY to "Clear data on exit", SettingsPages.SITES to "Picture-in-picture", SettingsPages.HEARTH to "Match Hearth",
+            SettingsPages.PRIVACY to "Clear data on exit", SettingsPages.SITES to "Picture-in-picture",
             SettingsPages.LOOK to "AMOLED", SettingsPages.SYSTEM to "Include pre-releases", SettingsPages.SYSTEM to "Diagnostic line", SettingsPages.SYSTEM to "Weekly backup",
         )) {
             rule.runOnIdle { a.settingsPage = page }
             pressShows(row)
         }
+        // without Hearth its rows are locked; with it they are switches
+        rule.runOnIdle { a.settingsPage = SettingsPages.HEARTH }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(2, rule.onAllNodes(hasText("Needs Hearth")).fetchSemanticsNodes().size)
+        lookOfHearth { rule.runOnIdle { a.settingsVersion++ }; pressShows("Match Hearth"); rule.runOnIdle { a.prefs.matchHearth = false } }
+        rule.runOnIdle { a.updateLook() }
         Updater.answer = null
         rule.runOnIdle { a.settingsPage = SettingsPages.CONTROLS }
         focusOn("Cursor speed")
@@ -2832,7 +2857,7 @@ class FirelightShotsTest {
         rule.runOnIdle { a.settingsPage = SettingsPages.SYSTEM }
         rule.waitForIdle()
         val order = listOf(
-            "UPDATES", "Check automatically", "Include pre-releases", "What changed", "BACKUP", "Back up now", "Weekly backup", "Restore", "ACCESS", "Notification access",
+            "UPDATES", "Check automatically", "Include pre-releases", "What changed", "BACKUP", "Back up now", "Weekly backup", "Restore", "ACCESS", "Notification access", "Default browser", "Notifications",
             "HELP", "Show the tour", "Run the setup again", "Diagnostic line", "ABOUT", "About Wildfire", "Source code", "Licences", "Engine",
         )
         val y = order.map { rule.onNode(hasText(it), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
@@ -2934,6 +2959,160 @@ class FirelightShotsTest {
             val c = java.awt.Color(img.getRGB(x, y))
             org.junit.Assert.assertTrue("light at $x, $y: $c", c.red < 120 && c.green < 120 && c.blue < 120)
         }
+    }
+
+    // ---- rc18 ----
+
+    /** What holding a link that is a picture too offers, beside the place it was held at. */
+    @Composable
+    private fun LinkMenu(bar: androidx.compose.ui.unit.Dp, hints: (List<Pair<String, String>>) -> Unit, picture: Boolean = false, at: androidx.compose.ui.geometry.Offset? = null) {
+        val a = remember { org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()) } }
+        val rows = remember { a.heldItems(Tab(org.mozilla.geckoview.GeckoSession(), false), "https://en.wikipedia.org/wiki/Samus_Aran", if (picture) "https://example.org/a.png" else null, if (picture) "picture" else null, "Samus Aran") }
+        MenuView("Samus Aran", rows.map { it.label to it.icon }, at, bar, Modifier, hints, {}) {}
+    }
+    private fun heldAt(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
+    @Test @Config(qualifiers = G2) fun realLinkMenu() = realScreen("real_link_menu") { Window { bar, hints -> LinkMenu(bar, hints, at = heldAt(330f, 260f)) } }
+    @Test @Config(qualifiers = G2) fun realLinkMenuLow() = realScreen("real_link_menu_low") { Window { bar, hints -> LinkMenu(bar, hints, picture = true, at = heldAt(1500f, 700f)) } }
+    @Test fun realLinkMenuLight() = realScreen("real_link_menu_light", ThemeMode.LIGHT) { Window { bar, hints -> LinkMenu(bar, hints, at = heldAt(330f, 260f)) } }
+    @Test @Config(qualifiers = SQUARE) fun realLinkMenuSquare() = realScreen("real_link_menu_43", square = true) { Window { bar, hints -> LinkMenu(bar, hints, at = heldAt(330f, 260f)) } }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realLinkMenuOneToOne() = realScreen("real_link_menu_11", square = true) { Window { bar, hints -> LinkMenu(bar, hints, picture = true) } }
+    @Test @Config(qualifiers = PHONE) fun realLinkMenuPhone() = realScreen("real_link_menu_phone", phone = true) { Window { bar, hints -> LinkMenu(bar, hints, picture = true) } }
+
+    /** Wildfire's own window before Android asks, and the question before a backup is restored, in the app's own words. */
+    @Composable
+    private fun Asked(open: (MainActivity) -> Unit) = Window { bar, hints ->
+        val d = remember {
+            org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().apply { prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()) }.also(open).dialog as Dlg.Confirm
+        }
+        ConfirmView(d.title, d.message, d.yes, d.no, bar, Modifier, hints, {}, d.safe) {}
+    }
+    @Composable
+    private fun AskCamera() = Asked {
+        it.askForPage(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO), NoAnswer(), free = true)
+    }
+    private class NoAnswer : org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback { var said: Boolean? = null; override fun grant() { said = true }; override fun reject() { said = false } }
+    @Composable
+    private fun Restoring() = Asked { it.askRestore("""{"app":"Wildfire","format":1}""") }
+    @Test @Config(qualifiers = G2) fun realAskCamera() = realScreen("real_ask_camera") { AskCamera() }
+    @Test @Config(qualifiers = SQUARE) fun realAskCameraSquare() = realScreen("real_ask_camera_43", square = true) { AskCamera() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realAskCameraOneToOne() = realScreen("real_ask_camera_11", square = true) { AskCamera() }
+    @Test @Config(qualifiers = PHONE) fun realAskCameraPhone() = realScreen("real_ask_camera_phone", phone = true) { AskCamera() }
+    @Test @Config(qualifiers = G2) fun realAskBrowser() = realScreen("real_ask_browser") { Asked { it.askFor(Ask.BROWSER) } }
+    @Test @Config(qualifiers = G2) fun realAskQuiet() = realScreen("real_ask_quiet") { Asked { it.askFor(Ask.QUIET) } }
+    @Test @Config(qualifiers = G2) fun realRestore() = realScreen("real_restore") { Restoring() }
+    @Test @Config(qualifiers = SQUARE) fun realRestoreSquare() = realScreen("real_restore_43", square = true) { Restoring() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realRestoreOneToOne() = realScreen("real_restore_11", square = true) { Restoring() }
+    @Test @Config(qualifiers = PHONE) fun realRestorePhone() = realScreen("real_restore_phone", phone = true) { Restoring() }
+
+    /** "Access" after a no: a coal, "Not allowed" and the way to Android's settings. */
+    @Test @Config(qualifiers = G2) fun realSetAccess() = realScreen("real_set_access", focus = { focusOn("Camera") }) { AppSettings(SettingsPages.SYSTEM) { it.asked = setOf("browser", "notes", "camera", "microphone", "place", "quiet") } }
+    @Test @Config(qualifiers = SQUARE) fun realSetAccessSquare() = realScreen("real_set_access_43", square = true, focus = { focusOn("Camera") }) { AppSettings(SettingsPages.SYSTEM) { it.asked = setOf("browser", "camera") } }
+    @Test @Config(qualifiers = PHONE) fun realSetAccessPhone() = realScreen("real_set_access_phone", phone = true, focus = { focusOn("Camera") }) { AppSettings(SettingsPages.SYSTEM) { it.asked = setOf("browser", "camera") } }
+    @Test @Config(qualifiers = G2) fun realSetHearthFound() = lookOfHearth { realScreen("real_set_hearth_found") { AppSettings(SettingsPages.HEARTH) { it.matchHearth = true } } }
+
+    // what this version changed, in the shapes that had no picture of it
+    @Composable private fun Volume() = Window { bar, hints -> SliderView("Sound volume", 60, bar, Modifier, hints, {}, {}) {} }
+    @Test @Config(qualifiers = SQUARE) fun realSliderSquare() = realScreen("real_slider_43", square = true) { Volume() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSliderOneToOne() = realScreen("real_slider_11", square = true) { Volume() }
+    @Test @Config(qualifiers = PHONE) fun realSliderPhone() = realScreen("real_slider_phone", phone = true) { Volume() }
+    @Test @Config(qualifiers = G2) fun realSliderOff() = realScreen("real_slider_off", focus = { focusOn("Done") }) { Window { bar, hints -> SliderView("Sound volume", 0, bar, Modifier, hints, {}, {}) {} } }
+    @Test @Config(qualifiers = SQUARE) fun realPickSquare() = realScreen("real_pick_43", square = true) { Choices() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realPickOneToOne() = realScreen("real_pick_11", square = true) { Choices() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realCrashOneToOne() = realScreen("real_crash_11", square = true) { CrashView(true, Modifier, {}, {}) {} }
+    @Test @Config(qualifiers = PHONE) fun realCrashPhonePad() = realScreen("real_crash_phone_pad", phone = true) { Used(true) { CrashView(true, Modifier, {}, {}) {} } }
+    @Test @Config(qualifiers = SIDEWAYS) fun realCrashSideways() = realScreen("real_crash_sideways") { CrashView(true, Modifier, {}, {}) {} }
+    @Test @Config(qualifiers = G2) fun realAboutButton() = realScreen("real_about_quiet") { Window { bar, _ -> AboutView("0.3.0", bar, Modifier.focusProperties { canFocus = false }, {}, {}) {} } }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realBookmarksOneToOne() = realScreen("real_bookmarks_11", square = true) { BookmarkWindow() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realDownloadsOneToOne() = realScreen("real_downloads_11", square = true) { DownloadWindow() }
+    @Test @Config(qualifiers = SQUARE) fun realHistorySquare() = realScreen("real_history_43", square = true) { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) }
+    @Test @Config(qualifiers = G2) fun realHistoryLong() = realScreen("real_history_long") { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realTabsOneToOne() = realScreen("real_tabs_11", square = true) { Tabs() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realTourTabsOneToOne() = realScreen("real_tour_11", square = true, focus = { next(2) }) { Touring() }
+    @Test @Config(qualifiers = PHONE) fun realTourTabsPhonePad() = realScreen("real_tour_phone_pad", phone = true, focus = { next(2) }) { Used(true) { Touring() } }
+    @Test @Config(qualifiers = PHONE) fun realTourMenuPhonePad() = realScreen("real_tour_menu_phone_pad", phone = true, focus = { next(3) }) { Used(true) { Touring() } }
+    @Test @Config(qualifiers = SQUARE) fun realSetupHearthSquare() = lookOfHearth { realScreen("real_setup_hearth_43", square = true) { AppSetup(0) } }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupHearthOneToOne() = lookOfHearth { realScreen("real_setup_hearth_11", square = true) { AppSetup(0) } }
+    @Test @Config(qualifiers = PHONE) fun realSetupHearthPhone() = lookOfHearth { realScreen("real_setup_hearth_phone", phone = true) { Used(true) { AppSetup(0) } } }
+    @Test @Config(qualifiers = SIDEWAYS) fun realSetupHearthSideways() = lookOfHearth { realScreen("real_setup_hearth_sideways") { AppSetup(0) } }
+    @Test @Config(qualifiers = SQUARE) fun realSetupDoneSquare() = realScreen("real_setup_done_43", square = true) { AppSetup(4) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupDoneOneToOne() = realScreen("real_setup_done_11", square = true) { AppSetup(4) }
+    @Test @Config(qualifiers = PHONE) fun realSetupDonePhone() = realScreen("real_setup_done_phone", phone = true) { AppSetup(4) }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realSetupLookOneToOne() = realScreen("real_setup_look_11", square = true) { AppSetup(3) }
+    /** Only one thing is missing: it is a card, and the rest stands in the box below it. */
+    private fun oneMissing(test: () -> Unit) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", app.packageName)
+        test()
+    }
+    @Test @Config(qualifiers = G2) fun realSetupDoneOne() = oneMissing { realScreen("real_setup_done_one") { AppSetup(4) } }
+    @Test @Config(qualifiers = SQUARE) fun realSetupDoneOneSquare() = oneMissing { realScreen("real_setup_done_one_43", square = true) { AppSetup(4) } }
+    @Test @Config(qualifiers = PHONE) fun realSetupDoneOnePhone() = oneMissing { realScreen("real_setup_done_one_phone", phone = true) { AppSetup(4) } }
+    /** Nothing waits: one sentence, and nothing under the title. */
+    @Composable private fun NothingWaits() = Menu(QamTab.NOTIFICATIONS, "", listOf("A" to "Open", "B" to "Close"), 0f) { BasicText("No notifications", style = fireText(FireType.SMALL, LocalFire.current.sub)) }
+    @Test @Config(qualifiers = G2) fun realNothingWaits() = realScreen("real_menu_notifications_none") { NothingWaits() }
+
+    /** The heading and the colours begin in one line with the theme row: at the words' edge. */
+    private fun accentInLine(compact: Boolean) {
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalCompact provides compact) { ProvideFire { AppSetup(3) } }
+        }
+        rule.waitForIdle()
+        fun left(n: androidx.compose.ui.test.SemanticsNodeInteraction) = n.fetchSemanticsNode().positionInRoot.x
+        val edge = left(rule.onNode(hasText("Make it yours")))
+        org.junit.Assert.assertEquals("the heading", edge, left(rule.onNode(hasText("ACCENT COLOUR", substring = true))), 1f)
+        org.junit.Assert.assertEquals("the colours", edge, left(rule.onNode(androidx.compose.ui.test.hasContentDescription(accentNames[0], substring = true), useUnmergedTree = true)), 1f)
+    }
+    @Test @Config(qualifiers = G2) fun accentInLineSideways() = accentInLine(false)
+    @Test @Config(qualifiers = SQUARE) fun accentInLineOnFourToThree() = accentInLine(true)
+    @Test @Config(qualifiers = PHONE) fun accentInLineUpright() = accentInLine(true)
+
+    /**
+     * No button of a window, of a tour's card or of a tip has the glass look: each is quiet or in the accent. It compares the colour inside every button with
+     * the four a button can have on a solid window. (Wildfire has no tips. The round X beside a row is the kit's own round button, which has no quiet look.)
+     */
+    @Test @Config(qualifiers = G2) fun noButtonOfAWindowIsGlass() {
+        val cards: List<Triple<String, List<String>, @Composable () -> Unit>> = listOf(true, false).flatMap { pad ->
+            (0..4).map { card -> Triple("the tour's card ${card + 1}", emptyList<String>()) { Used(pad) { TourView(card, 5, "Tabs", "A text.", null, false, null, pad, null, onBack = {}, onNext = {}) } } }
+        }
+        val all = windows().filter { it.first != "crash" } + cards
+        var at by mutableStateOf(-1)
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, ORANGE), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire {
+                    if (at >= 0) androidx.compose.runtime.key(at) { all[at].third() }
+                    else Column(Modifier.fillMaxSize().background(LocalFire.current.solid).padding(20.dp)) {
+                        for (style in listOf(FireButtonStyle.Glass, FireButtonStyle.Quiet, FireButtonStyle.Accent, FireButtonStyle.Primary)) FireButton("$style", LocalFire.current, false, Modifier.tap { }, style = style)
+                    }
+                }
+            }
+        }
+        fun colours(): List<Pair<String, java.awt.Color>> {
+            rule.waitForIdle()
+            val file = java.io.File("build/glass-check.png")
+            rule.onRoot().captureRoboImage(file.path)
+            val img = javax.imageio.ImageIO.read(file)
+            val px = rule.density.density
+            // a pill with a word: 44 high, and not as wide as a row
+            return rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { n ->
+                val b = n.boundsInRoot
+                kotlin.math.abs(b.height / px - 44) < 1.5f && b.width / px < 260 && n.config.getOrNull(SemanticsProperties.Text) != null && SemanticsActions.SetText !in n.config &&
+                    n.config.getOrNull(SemanticsProperties.Focused) != true
+            }.map { n -> n.config[SemanticsProperties.Text].joinToString() to java.awt.Color(img.getRGB((n.boundsInRoot.left + 10 * px).toInt(), n.boundsInRoot.center.y.toInt())) }
+        }
+        val (glass, quiet, accent) = colours().map { it.second }
+        fun like(a: java.awt.Color, b: java.awt.Color) = kotlin.math.abs(a.red - b.red) <= 1 && kotlin.math.abs(a.green - b.green) <= 1 && kotlin.math.abs(a.blue - b.blue) <= 1
+        org.junit.Assert.assertFalse("glass and quiet look the same: $glass", like(glass, quiet))
+        val wrong = mutableListOf<String>()
+        var seen = 0
+        all.forEachIndexed { i, (name, _, _) ->
+            rule.runOnIdle { at = i }
+            for ((word, colour) in colours()) { seen++; if (!like(colour, quiet) && !like(colour, accent)) wrong += "$name, $word: $colour" }
+        }
+        org.junit.Assert.assertEquals(emptyList<String>(), wrong)
+        org.junit.Assert.assertTrue("only $seen buttons", seen > 25)
     }
 
     /** Gives the item with [text] in it the real focus, as the D-pad would. */

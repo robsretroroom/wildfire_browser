@@ -94,9 +94,9 @@ class Download(val name: String, val mime: String, total: Long, val url: String 
         return when (state) {
             DState.RUNNING -> size
             DState.PAUSED -> "Paused \u00B7 $size"
-            DState.WAITING -> "Waiting for the connection \u00B7 $size"
+            DState.WAITING -> "Waiting \u00B7 $size"
             DState.FAILED -> if (done > 0) "Failed \u00B7 $size" else "Failed"
-            DState.DONE -> listOf(sizeText(total), "Tap to open").filter { it.isNotEmpty() }.joinToString(" \u00B7 ")
+            DState.DONE -> sizeText(total)
         }
     }
 

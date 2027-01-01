@@ -20,6 +20,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import app.hearth.wildfire.firelight.FireBackdrop
+import app.hearth.wildfire.firelight.FireButton
+import app.hearth.wildfire.firelight.FireButtonStyle
+import app.hearth.wildfire.firelight.FireDimMark
+import app.hearth.wildfire.firelight.FireStateScreen
+import app.hearth.wildfire.firelight.fireCameraSides
+import app.hearth.wildfire.firelight.fireClearOfCamera
+import app.hearth.wildfire.firelight.fireLongName
 import app.hearth.wildfire.firelight.FireBarButton
 import app.hearth.wildfire.firelight.FireBottomBar
 import app.hearth.wildfire.firelight.FireCameraStrip
@@ -50,7 +57,6 @@ import app.hearth.wildfire.firelight.wildfire.LocalItemFocused
 import app.hearth.wildfire.firelight.wildfire.readable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -67,11 +73,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
@@ -79,6 +83,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,30 +116,25 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
-import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -179,15 +180,17 @@ fun BrowserScreen(a: MainActivity) {
     FireBackdrop(fire) {
     Box(
         Modifier.fillMaxSize().then(if (framed) Modifier.background(fire.bg) else Modifier)
-            // keep clear of the camera: sideways everything starts beside it; upright the strip with the time and battery holds its room
-            .then(if (full) Modifier else Modifier.windowInsetsPadding(if (upright) WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.displayCutout)),
+            // keep clear of the camera: upright the strip with the time and battery holds its room; for one at the side see [beside] below
+            .then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(if (upright) WindowInsetsSides.Bottom else WindowInsetsSides.Vertical))),
     ) {
     // measured without the keyboard: nothing changes its size, or between a phone's and a handheld's layout, when it opens
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The same scaling as Hearth and Cauldron: one layout unit is a fixed share of the SHORT side (about 1/420),
         // so text and buttons keep their physical size upright and sideways, on a handheld and on a phone. See ScaleSpec.
         val base = LocalDensity.current
-        val widthPx = with(base) { maxWidth.toPx() }
+        // what a camera at the side leaves
+        val cut = WindowInsets.displayCutout.let { if (full) 0 else it.getLeft(base, LocalLayoutDirection.current) + it.getRight(base, LocalLayoutDirection.current) }
+        val widthPx = with(base) { maxWidth.toPx() } - cut
         val heightPx = with(base) { maxHeight.toPx() }
         val shortDp = minOf(widthPx, heightPx) / base.density
         val ratio = (shortDp / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX)
@@ -195,7 +198,8 @@ fun BrowserScreen(a: MainActivity) {
         val compact = widthPx / pxPerUnit < ScaleSpec.COMPACT_BELOW
         a.compact = compact
         CompositionLocalProvider(
-            LocalStrip provides if (upright && compact && !full) with(Density(pxPerUnit, 1f)) { maxOf(24.dp, above.getTop(this).toDp()) } else 0.dp,
+            // the setup shows the time only held upright
+            LocalStrip provides if (compact && !full && (upright || !a.setup)) with(Density(pxPerUnit, 1f)) { maxOf(24.dp, above.getTop(this).toDp()) } else 0.dp,
             LocalDensity provides Density(pxPerUnit, 1f),
             LocalCompact provides compact,
             LocalController provides a.controller,
@@ -206,7 +210,9 @@ fun BrowserScreen(a: MainActivity) {
         ) {
         // the keyboard only takes room away: everything ends above it
         // a wide screen held upright, as a tablet's, has no strip: there everything starts below the camera
-        Box(Modifier.fillMaxSize().then(if (!full && upright && !compact) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)) else Modifier).then(if (full) Modifier else Modifier.imePadding()).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
+        Box(Modifier.fillMaxSize().then(if (!full && upright && !compact) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)) else Modifier).then(if (full) Modifier else Modifier.imePadding())) {
+        // beside the camera, with a small gap, stand the page with its bars, Settings and the setup; what lies over them, as a menu or a window, reaches the edge
+        val beside = if (full) Modifier else Modifier.fireClearOfCamera()
         val touchPhone = !fireShowsHints((widthPx / pxPerUnit).dp, a.controller)
         val hidden = a.barsGone && !full && !addressing && tab != null && !tab.isStart
         // while the keyboard is open its buttons are its own, also when typing in a web page; the touch bar's still work there
@@ -225,9 +231,12 @@ fun BrowserScreen(a: MainActivity) {
                 "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs",
             )
             // the app's own button, only on a wide screen; a window and typing an address have none
+            // the tab view has its own hints: the page's never stand dimmed behind it
+            val shown = if (a.overlay == Overlay.TABS) emptyList() else own
             val button: (@Composable () -> Unit)? = if (compact || addressing || a.dialogHints != null) null else ({ DownloadsButton(saving, Downloads.progress) { a.dialog = Dlg.Downloads } })
-            BrowseBar(own, own = button)
+            BrowseBar(shown, own = button)
         }
+        Box(Modifier.fillMaxSize().then(beside).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
         Column(Modifier.fillMaxSize()) {
             if (!full) {
                 if (compact) PhoneStatus()
@@ -269,7 +278,7 @@ fun BrowserScreen(a: MainActivity) {
         }
 
         // a dialog, the find bar, typing an address and the tour need their hints: there they are up without the cursor
-        if (hintsOver) HintsOver(a, a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter)) { hints() }
+        if (hintsOver) HintsOver(a, a.overlay != Overlay.TABS && a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter)) { hints() }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
         if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
@@ -280,28 +289,28 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
 
-        when (a.overlay) {
-            Overlay.TABS -> TabsPanel(a)
-            Overlay.SETTINGS -> SettingsScreen(a)
-            Overlay.MENU, Overlay.NONE -> {}
-        }
-        // also while it still slides out
-        if (a.menuUp) QuickMenu(a)
+        if (a.overlay == Overlay.SETTINGS) SettingsScreen(a)
         if (a.setup) SetupScreen(a)
         spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
+        }
+        if (a.overlay == Overlay.TABS) TabsPanel(a)
+        // also while it still slides out
+        if (a.menuUp) QuickMenu(a)
         // the hint bar under a dialog: the page's, or the one of Settings; the tab view's stands elsewhere, and the setup has none
         val barUnder = when {
             a.setup || a.overlay == Overlay.TABS -> false
             a.overlay == Overlay.SETTINGS -> !touchPhone
             else -> hintBar
         }
-        DialogHost(a, if (barUnder) FireSpec.BAR else 0.dp)
+        // a page of its own (the licences, "Wildfire stopped") stands beside the camera too; a window is in the middle, and its dimmed layer reaches the edge
+        Box(Modifier.fillMaxSize().then(if (a.dialog is Dlg.Licences || a.dialog is Dlg.Crash) beside else Modifier)) { DialogHost(a, if (barUnder) FireSpec.BAR else 0.dp) }
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
         if (a.prefs.diag) DiagLine(a)
 
-        // 12 above the bar; in the setup 12 above its buttons, which are 56 high and stand 16 above the edge
-        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (a.setup) SETUP_BUTTONS else FireSpec.BAR) + FireSpec.EDGE, start = 16.dp, end = 16.dp)
+        // 12 above whatever bar is there; in the setup 12 above its buttons, which are 56 high and stand 16 above the edge. Without any bar 12 above the page's own edge
+        val bare = a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.setup && (barAway || !touchPhone && !hintBar)
+        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (a.setup) SETUP_BUTTONS else if (bare) FireSpec.EDGE else FireSpec.BAR) + FireSpec.EDGE, start = 16.dp, end = 16.dp)
         val closing = a.closing
         if (closing != null) ClosingMessage(closing.b, place) else a.message?.let { m -> FireMessage(m.text, fire, place, ok = m.ok) }
         }
@@ -336,6 +345,7 @@ private class PageSpots {
         // the screen as it is now, without the keyboard's part: how far the cursor can go
         a.screenW = s.size.width.toFloat()
         a.screenH = s.size.height.toFloat()
+        if (s.isAttached) s.positionInRoot().let { a.rootLeft = it.x; a.rootTop = it.y }
         address?.let { if (s.isAttached && it.isAttached) addressAt = s.localBoundingBoxOf(it, clipBounds = false) }
         val p = page ?: return
         if (!s.isAttached || !p.isAttached) return
@@ -364,7 +374,7 @@ internal fun SlimStripView(url: String, private: Boolean, time: String, work: Fi
         // the lock's place is always kept: the ember takes it while a page loads, and the site never moves
         Box(Modifier.size(13.dp), contentAlignment = Alignment.Center) {
             if (work != null) FireWorkEmber(work, LocalFire.current, animate = LocalAnim.current)
-            else if (url.startsWith("https://")) SvgIcon(Icons.lock, size = 13.dp, color = p.accent)
+            else if (url.startsWith("https://")) SvgIcon(Icons.lock, size = 13.dp, color = p.sub)
         }
         Spacer(Modifier.width(6.dp))
         T(host(url), Modifier.weight(1f), FireType.SMALL, p.sub, maxLines = 1)
@@ -461,7 +471,8 @@ fun BrowseTop(
         reload = if (!compact && !isStart) loading else null,
         // on a phone Stop is in the bar below
         plainStop = false,
-        quickIcon = if (upright) FireIcons.quickMenuUpright else FireIcons.quickMenu,
+        // turned where the menu comes from below, on 4:3 and square too
+        quickIcon = if (compact) FireIcons.quickMenuUpright else FireIcons.quickMenu,
         // on a phone the clock is in the strip beside the camera
         status = !compact,
         side = if (compact) 16.dp else 28.dp,
@@ -469,9 +480,9 @@ fun BrowseTop(
     )
 }
 
-/** The hints of the start page. Without a bookmark there is nothing to open on it, so A has no hint. */
+/** The hints of the start page. Without a bookmark the button "Type an address" is there. */
 fun startHints(bookmarks: Boolean): List<Pair<String, String>> =
-    (if (bookmarks) listOf("A" to "Open") else emptyList()) + listOf("X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
+    listOf("A" to (if (bookmarks) "Open" else "Select"), "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs")
 
 /**
  * The hint bar of web pages, a part of the frame round them: Wildfire's [own] button at the left, the hints at the right,
@@ -608,14 +619,22 @@ private fun StartPage(a: MainActivity) {
         compact = compact,
         first = first,
         open = { a.openUrl(it.url) },
+        onType = { a.dialog = Dlg.Address },
         hold = { b -> a.dialog = Dlg.Confirm("Remove ${b.title}?", "It is taken off the start page and the bookmarks.", "Remove", danger = true) { a.removeBookmark(b) } },
     )
 }
 
+/** What a private tab says on its start page. */
+@Composable
+private fun PrivateLine(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
+    T("Private: nothing is kept when you close it", Modifier.padding(start = 8.dp), FireType.SMALL, LocalPal.current.sub)
+}
+
 /**
  * The start page, Firelight's (board "Wildfire — New tab"): on the room itself, Wildfire's logo, then the saved
- * bookmarks as glass tiles that grow on focus, five to a row (three on a phone), as before. The private line, the
- * empty text and every focus stop are the same as before.
+ * bookmarks as glass tiles that grow on focus, five to a row (three on a phone). Without a bookmark it is the kit's empty page,
+ * with the button "Type an address" ([onType]), which has the focus.
  */
 @Composable
 fun StartPageView(
@@ -625,6 +644,7 @@ fun StartPageView(
     first: FocusRequester,
     open: (Bookmark) -> Unit,
     hold: (Bookmark) -> Unit,
+    onType: () -> Unit = {},
 ) {
     val p = LocalPal.current
     val fire = LocalFire.current
@@ -641,6 +661,18 @@ fun StartPageView(
                 layout(c.maxWidth, c.maxHeight) { pl.place(-at.x.roundToInt(), -at.y.roundToInt()) }
             },
         )
+        if (bookmarks.isEmpty()) {
+            Column(Modifier.fillMaxSize()) {
+                if (private) PrivateLine(Modifier.align(Alignment.CenterHorizontally).padding(top = FireSpec.EDGE))
+                FireStateScreen(
+                    "No bookmarks yet", "Save a page with Bookmark in the quick menu.", fire, Modifier.weight(1f), mark = { FireDimMark(FireApp.Wildfire, fire) },
+                ) {
+                    val type = rememberFocusItem(onType, first)
+                    FireButton("Type an address", fire, type.focused, type.modifier, style = FireButtonStyle.Primary, animate = LocalAnim.current)
+                }
+            }
+            return@Box
+        }
         val list = rememberScrollState()
         Column(
             Modifier.fillMaxSize().fireListFade(list).verticalScroll(list)
@@ -648,22 +680,10 @@ fun StartPageView(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             FireMark(FireApp.Wildfire, fire, if (compact) 64.dp else 80.dp, label = null)
-            if (private) {
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SvgIcon(Icons.mask, size = 18.dp, color = PrivateViolet)
-                    T("Private: nothing is kept when you close it", Modifier.padding(start = 8.dp), FireType.SMALL, p.sub)
-                }
-            }
+            if (private) PrivateLine(Modifier.padding(top = 10.dp))
             val cols = if (compact) 3 else 5
             Column(Modifier.widthIn(max = (cols * 180 + (cols - 1) * 24).dp).fillMaxWidth()) {
                 BasicText("Bookmarks".uppercase(), Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp), style = fireCaps(fire.sub))
-                if (bookmarks.isEmpty()) {
-                    BasicText(
-                        "Save a page with Bookmark in the quick menu. It shows up here.",
-                        Modifier.padding(start = 6.dp, top = 6.dp), style = fireText(FireType.BODY, fire.sub),
-                    )
-                    Box(Modifier.size(1.dp).focusRequester(first).stop())
-                }
                 bookmarks.chunked(cols).forEachIndexed { r, row ->
                     // tiles grow on focus: FireSpec.GAP between them, FireSpec.EDGE above and below a row
                     Row(Modifier.fillMaxWidth().padding(vertical = FireSpec.EDGE), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
@@ -676,7 +696,7 @@ fun StartPageView(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     SiteIcon(host(b.url), b.title, 40.dp)
-                                    T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp), FireType.HINT, weight = FontWeight.SemiBold, maxLines = 1)
+                                    T(b.title, Modifier.padding(top = 10.dp, start = 8.dp, end = 8.dp).fireLongName(LocalItemFocused.current, LocalAnim.current), FireType.HINT, weight = FontWeight.SemiBold, maxLines = 1)
                                 }
                             }
                         }
@@ -803,13 +823,16 @@ fun TabsFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val fire = LocalFire.current
+    // the panel reaches the edge, its content keeps clear of a camera at the side
+    val sides = fireCameraSides()
+    val dir = LocalLayoutDirection.current
     val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Box(Modifier.fillMaxSize().then(trap)) {
         FireScrim(fire, Modifier.tap { close() })
         Column(
             // on a phone the page always shows below it, however many tabs there are: a tap there closes it
             Modifier.padding(bottom = if (compact && !LocalController.current) 64.dp else 0.dp).fillMaxWidth().fireSolid(fire, shape).solid()
-                .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp, top = if (compact) maxOf(24.dp, LocalStrip.current) + 16.dp else 20.dp),
+                .padding(start = (if (compact) 16.dp else 28.dp) + sides.calculateStartPadding(dir), end = (if (compact) 16.dp else 28.dp) + sides.calculateEndPadding(dir), top = if (compact) maxOf(24.dp, LocalStrip.current) + 16.dp else 20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -911,7 +934,7 @@ fun TabCard(
                     Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!face.isStart) { SiteIcon(host(face.url), face.title, 22.dp); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
-                            T(face.title, size = FireType.HINT, color = if (isCurrent) mine else p.text, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(face.title, Modifier.fireLongName(onCard, LocalAnim.current), FireType.HINT, color = if (isCurrent) mine else p.text, weight = FontWeight.SemiBold, maxLines = 1)
                             T(face.host, size = FireType.CAPS, color = p.sub, maxLines = 1)
                         }
                     }
@@ -924,7 +947,7 @@ fun TabCard(
                 onFocus = { onCardFocus(); onX(true); MainActivity.removeFocused = close },
                 surface = FireSurface.Solid,
             ) {
-                SvgIcon(Icons.close, size = 15.dp, color = LocalPal.current.text, stroke = 2.4f)
+                SvgIcon(Icons.close, size = 15.dp, color = LocalPal.current.text, stroke = 2.4f, label = "Close tab")
             }
         }
         if (below) {
@@ -1012,8 +1035,8 @@ fun FindBarView(
             )
         }
         if (result.isNotEmpty()) BasicText(result, style = fireText(FireType.HINT, fire.sub, FontWeight.SemiBold), maxLines = 1)
-        HButton(onPrevious, icon = Icons.up)
-        HButton(onNext, icon = Icons.down)
+        HButton(onPrevious, icon = Icons.up, says = "Previous match")
+        HButton(onNext, icon = Icons.down, says = "Next match")
         HButton(onClose, label = "Close")
     }
 }
@@ -1023,8 +1046,8 @@ fun FindBarView(
 @Composable
 private fun DiagLine(a: MainActivity) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-        Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            T(a.diagLine, size = 11.sp, color = Color(0xFFFFE08A), maxLines = 3)
+        Box(Modifier.fillMaxWidth().background(LocalFire.current.solid).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            T(a.diagLine, size = FireType.CAPS, color = LocalFire.current.text, maxLines = 3)
         }
     }
 }

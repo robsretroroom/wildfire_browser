@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0-rc18
+
+The eighteenth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Hold a link for a small menu right beside it
+- Wildfire says why before Android asks
+- Restoring a backup asks first
+- Held links and pictures: the menu stands beside what you held, with an icon in every row. Links without a file to fetch have no "Download".
+- Permissions: a window says what the camera, the microphone, your location, Do not disturb or the default browser is for, then Android asks. Settings, System, "Access" shows what is allowed. Android no longer asks about notifications in the middle of the setup: it is a card in its Extras.
+- Restoring a backup says what it replaces and what stays, and waits for your yes.
+- Updates: after you allow installing, the update goes on by itself. A press while it loads only says how far it is.
+- The sound volume: A is "Done", B brings the old value back, and a finger can move the bar.
+- "Wildfire stopped": "Continue" comes first.
+- Lists with one choice: what is chosen glows, the others are coals. Windows end below the time, on 4:3 and square screens too.
+- Quick menu: Reload, Back and Forward are the same tiles as the others, and its symbol shows where it opens.
+- The start page without bookmarks says how to add one and has a button for the address bar.
+- Setup: with Hearth its first step has one box, and the last step shows what is still missing first.
+- Messages stand just above the bar and say what to do when something failed.
+- On phones with a camera at the side nothing lies under it any more.
+
+The source of the Firelight kit (kit 43), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/e81ab4d
+
 ## 0.3.0-rc17
 
 The seventeenth test version of 0.3.0 "Firelight", with kit 42. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

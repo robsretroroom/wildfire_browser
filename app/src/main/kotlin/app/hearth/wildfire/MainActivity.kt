@@ -1,13 +1,11 @@
 package app.hearth.wildfire
 
-import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -39,8 +37,10 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.geometry.Offset
 import app.hearth.wildfire.firelight.FireController
 import app.hearth.wildfire.firelight.FireControllerMode
+import app.hearth.wildfire.firelight.FireIcons
 import app.hearth.wildfire.firelight.FireSound
 import app.hearth.wildfire.firelight.FireSounds
 import app.hearth.wildfire.firelight.fireControllerInUse
@@ -55,6 +55,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 
 enum class Overlay { NONE, TABS, MENU, SETTINGS }
+
+private const val NO_DOWNLOAD = "The download could not start. Try again"
+
+/** Nothing on the device can pick a file. */
+private const val NO_PICKER = "No app here can pick files. Install a file manager"
 
 /** Asked when the backup before an update could not be saved. */
 internal const val NO_BACKUP = "The backup of your bookmarks and settings could not be saved. An update keeps them, so this is only for safety."
@@ -233,9 +238,10 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val themeListener: () -> Unit = { updateLook() }
 
     private var pendingPermissions: GeckoSession.PermissionDelegate.Callback? = null
-    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+    internal val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val cb = pendingPermissions
         pendingPermissions = null
+        settingsVersion++
         if (result.isNotEmpty() && result.values.all { it }) cb?.grant() else cb?.reject()
     }
     private var pendingFiles: ((List<Uri>?) -> Unit)? = null
@@ -245,16 +251,15 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         pendingFiles?.invoke(uri?.let { listOf(it) }); pendingFiles = null
     }
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bookmarksHtml(prefs.bookmarks).toByteArray()) } }
-            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported", ok = true) }.onFailure { toast("The bookmarks could not be saved there", ok = false) }
+            .onSuccess { toast("${prefs.bookmarks.size} bookmarks exported", ok = true) }.onFailure { failed("The bookmarks could not be saved there. Pick another folder", it) }
     }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val found = runCatching { contentResolver.openInputStream(uri)?.use { parseBookmarksHtml(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
-        if (found.isNullOrEmpty()) { toast("No bookmarks found in that file", ok = false); return@registerForActivityResult }
+        if (found.isNullOrEmpty()) { toast("No bookmarks in that file. Pick another one", ok = false); return@registerForActivityResult }
         val have = prefs.bookmarks
         val add = found.filter { f -> have.none { it.url == f.url && it.folder == f.folder } }.distinctBy { it.url + "\t" + it.folder }
         prefs.bookmarks = have + add
@@ -316,10 +321,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
         stillness = !android.animation.ValueAnimator.areAnimatorsEnabled()
         HearthTheme.show(this, this, prefs)
         hideSystemBars()
-        if (overlay == Overlay.MENU) { Notifs.rebind(this); settingsVersion++ }
+        if (overlay == Overlay.MENU) Notifs.rebind(this)
+        // what Android allows may have changed in its settings
+        settingsVersion++
         // back from Android's settings with the access turned on: nothing is left to do in its window
-        if (dialog is Dlg.Access && Notifs.hasAccess(this)) { dialog = null; settingsVersion++ }
-        Updater.allowed(this, ::toast)
+        if (dialog is Dlg.Access && Notifs.hasAccess(this)) dialog = null
+        Updater.allowed(this, ::toast, ::backupThenUpdate)
         Updater.look(prefs)
         weeklyBackup()
         // with a controller in use, Wildfire starts out of touch mode, so the setup, a panel or a dialog shows its focus ring at
@@ -394,7 +401,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Asks what is printed on the button that confirms: only the player can see it. */
     fun askLetter(then: () -> Unit = {}) {
-        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter), coals = true) { prefs.letterIs(letterNames[it]); updateLook(); then() }
+        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter)) { prefs.letterIs(letterNames[it]); updateLook(); then() }
     }
 
     fun updateController() {
@@ -415,6 +422,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
         Sounds.notice()
         show(text, ok, toDo)
     }
+
+    /** Something failed: [text] says what to do instead, and Android's own words go into the log, never on the screen. */
+    fun failed(text: String, why: Throwable? = null) { if (why != null) android.util.Log.w("Wildfire", text, why); toast(text, ok = false) }
 
     /** Wildfire is not on the screen. */
     private var away = false
@@ -452,7 +462,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     fun startSafe(i: Intent) {
-        try { startActivity(i) } catch (e: Exception) { toast("Android has no screen for this here", ok = false) }
+        try { startActivity(i) } catch (e: Exception) { failed("This can't be opened here. Look in Android settings", e) }
     }
 
     fun openTabs() {
@@ -600,22 +610,33 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     private val pickBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@registerForActivityResult
-        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-        if (text == null) { toast("The file could not be read", ok = false); return@registerForActivityResult }
+        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.onFailure { android.util.Log.w("Wildfire", "A backup could not be read", it) }.getOrNull()
+        askRestore(text)
+    }
+
+    /** What is in a picked file ([text], null when it can't be read): nothing is restored before this question was answered. */
+    internal fun askRestore(text: String?) {
+        if (text == null || !Backup.isOurs(text)) { toast("That is no Wildfire backup. Pick another file", ok = false); return }
+        dialog = Dlg.Confirm(
+            "Restore this backup?", "Its settings replace the ones you have now. Its bookmarks are added to yours. Passwords, history, downloads and open tabs stay as they are.", "Restore",
+        ) { restore(text) }
+    }
+
+    private fun restore(text: String) {
         runCatching { Backup.restore(this, prefs, text) }
             .onSuccess { n ->
                 Engine.applyLook(prefs); Engine.applyProtection(prefs); Engine.setAdBlock(prefs.adBlock)
                 updateController(); updateLook()
                 toast(if (n > 0) "Backup restored, $n bookmarks added" else "Backup restored", ok = true)
             }
-            .onFailure { toast("This backup could not be read", ok = false) }
+            .onFailure { failed("This backup is damaged. Pick another one", it) }
     }
 
     /** Saves bookmarks and settings to Documents/Hearth/Wildfire. */
     fun backupNow() {
         runCatching { Backup.write(this, prefs) }
             .onSuccess { toast("Backup saved in ${Backup.FOLDER}", ok = true) }
-            .onFailure { toast("The backup could not be saved", ok = false) }
+            .onFailure { failed("The backup could not be saved. Make some room and try again", it) }
     }
 
     /** At the start and when Wildfire comes back to the front. It says nothing, as in Hearth. */
@@ -643,12 +664,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun restoreBackup() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Backup.folderUri())
-        runCatching { pickBackup.launch(i) }.onFailure { toast("Android has no file picker here", ok = false) }
+        runCatching { pickBackup.launch(i) }.onFailure { failed(NO_PICKER, it) }
     }
 
-    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { toast("Android has no file picker here", ok = false) } }
+    fun exportBookmarks() { runCatching { exportTo.launch("Wildfire bookmarks.html") }.onFailure { failed(NO_PICKER, it) } }
 
-    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { toast("Android has no file picker here", ok = false) } }
+    fun importBookmarks() { runCatching { importFrom.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }.onFailure { failed(NO_PICKER, it) } }
 
     fun share() {
         val t = browser.tab ?: return
@@ -661,7 +682,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun addShortcut() {
         val t = browser.tab ?: return
         if (t.isStart) return
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen does not take shortcuts", ok = false); return }
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) { toast("This home screen takes no shortcuts. Use a bookmark", ok = false); return }
         val icon = Favicons.icons[host(t.url)]?.let { IconCompat.createWithBitmap(it.asAndroidBitmap()) }
             ?: IconCompat.createWithResource(this, R.mipmap.ic_launcher)
         val info = ShortcutInfoCompat.Builder(this, "site-" + t.url.hashCode())
@@ -669,7 +690,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             .setIcon(icon)
             .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(t.url), this, MainActivity::class.java))
             .build()
-        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { toast("The shortcut could not be added", ok = false) }
+        runCatching { ShortcutManagerCompat.requestPinShortcut(this, info, null) }.onFailure { failed("The shortcut could not be added. Use a bookmark", it) }
     }
 
     /** Firefox's own reader view: the text of the page without the rest. */
@@ -874,6 +895,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touched = true
+                fingerAt = Offset(ev.x, ev.y)
                 // while a finger is on the screen the bars stay as they are (BarsRule)
                 browser.tab?.let { followBars(it) }
                 barsRule.fingerDown(now)
@@ -886,6 +908,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
         return taken
     }
     private var closingTouched: Closing? = null
+    /** Where a finger came down last, in the window. */
+    private var fingerAt: Offset? = null
 
     // ---- Browser.Events ----
 
@@ -935,19 +959,49 @@ class MainActivity : ComponentActivity(), Browser.Events {
         if (!canAsk(tab)) { answer(false); return }
         dialog = Dlg.Confirm("${host(tab.url).ifEmpty { "This page" }} wants to ${what.question}", "", "Allow", "Don't allow", onNo = { answer(false) }) {
             answer(true)
-            if (what == SitePermission.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (what == SitePermission.NOTIFICATIONS && !allowed(Ask.NOTES)) askFor(Ask.NOTES)
         }
     }
 
     override fun onAndroidPermissions(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback) {
+        val t = browser.tab
+        askForPage(permissions, callback, free = t != null && canAsk(t))
+    }
+
+    internal fun launchForPage(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback) {
         pendingPermissions?.reject()
         pendingPermissions = callback
         runCatching { askPermissions.launch(permissions) }.onFailure { pendingPermissions = null; callback.reject() }
     }
 
-    /** mailto:, tel:, intent: and the like go to the app that handles them. */
     /** When the engine last opened a long-press menu: holding A on a D-pad link waits for it before falling back. */
     private var contextAt = 0L
+
+    /** What can be done with a held [link], and with the picture, video or sound ([what]) at [src]. */
+    internal fun heldItems(tab: Tab, link: String?, src: String?, what: String?, label: String?): List<MenuItem> {
+        // a file the page made itself has no address to fetch it from
+        fun loads(url: String) = !url.startsWith("data:") && !url.startsWith("blob:")
+        val items = ArrayList<MenuItem>()
+        if (link != null) {
+            items += MenuItem("Open in new tab", FireIcons.tabs) { openInBackground(link, tab.private) }
+            if (!tab.private) items += MenuItem("Open in private tab", FireIcons.mask) { openInBackground(link, true) }
+            items += MenuItem("Copy link", FireIcons.copy) { copyText(link, "Link copied") }
+            items += MenuItem("Share link", FireIcons.share) { shareText(link) }
+            if (loads(link)) items += MenuItem("Download link", FireIcons.download) { downloadUrl(tab, link) }
+            items += MenuItem("Save to bookmarks", FireIcons.bookmark) { saveBookmark(label ?: host(link), link) }
+        }
+        if (src != null && what == "picture") {
+            items += MenuItem("Open picture in new tab", FireIcons.image) { openInBackground(src, tab.private) }
+            if (loads(src)) items += MenuItem("Save picture", FireIcons.save) { downloadUrl(tab, src) }
+            items += MenuItem("Copy picture address", FireIcons.copy) { copyText(src, "Picture address copied") }
+            items += MenuItem("Share picture", FireIcons.share) { shareText(src) }
+        } else if (src != null && what != null) {
+            items += MenuItem("Open $what in new tab", if (what == "video") FireIcons.video else FireIcons.music) { openInBackground(src, tab.private) }
+            items += MenuItem("Copy $what address", FireIcons.copy) { copyText(src, "Address copied") }
+            if (loads(src)) items += MenuItem("Download $what", FireIcons.download) { downloadUrl(tab, src) }
+        }
+        return items
+    }
 
     override fun onContextMenu(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement) {
         contextAt = SystemClock.uptimeMillis()
@@ -955,39 +1009,32 @@ class MainActivity : ComponentActivity(), Browser.Events {
         val link = element.linkUri?.takeIf { it.isNotBlank() && !it.startsWith("javascript:") }
         val src = element.srcUri?.takeIf { it.isNotBlank() }
         val kind = element.type
-        val items = ArrayList<Pair<String, () -> Unit>>()
         val label = (element.title ?: element.altText)?.trim()?.takeIf { it.isNotEmpty() }
-        if (link != null) {
-            items += "Open in new tab" to { openInBackground(link, tab.private) }
-            if (!tab.private) items += "Open in private tab" to { openInBackground(link, true) }
-            items += "Copy link" to { copyText(link, "Link copied") }
-            items += "Share link" to { shareText(link) }
-            items += "Download link" to { downloadUrl(tab, link) }
-            items += "Save to bookmarks" to { saveBookmark(label ?: host(link), link) }
+        val what = when (kind) {
+            GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE -> "picture"
+            GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO -> "video"
+            GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO -> "sound"
+            else -> null
         }
-        if (src != null && kind == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) {
-            items += "Open picture in new tab" to { openInBackground(src, tab.private) }
-            items += "Save picture" to { downloadUrl(tab, src) }
-            items += "Copy picture address" to { copyText(src, "Picture address copied") }
-            items += "Share picture" to { shareText(src) }
-        } else if (src != null && (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO || kind == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO)) {
-            val what = if (kind == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO) "video" else "sound"
-            items += "Open $what in new tab" to { openInBackground(src, tab.private) }
-            items += "Copy $what address" to { copyText(src, "Address copied") }
-            items += "Download $what" to { downloadUrl(tab, src) }
-        }
+        val items = heldItems(tab, link, src, what, label)
         if (items.isEmpty()) return
         // the press that opened it ends here: the page gets no click when A comes up
         if (touchDown != 0L) { touch(MotionEvent.ACTION_CANCEL); touchDown = 0L; touchOnBars = false }
+        // where it stands: under the finger or the cursor. A link the D-pad went to says nothing about its place
+        val at = when {
+            touched -> fingerAt
+            cursorVisible -> Offset(rootLeft + pageLeft + cursorX, rootTop + pageTop + cursorY)
+            else -> null
+        }
         cursorVisible = false
-        val title = link ?: src ?: ""
-        dialog = Dlg.Pick(title.removePrefix("https://").removePrefix("http://").take(80), items.map { it.first }, -1) { i -> items[i].second() }
+        val address = (link ?: src ?: "").removePrefix("https://").removePrefix("http://")
+        dialog = Dlg.Menu((label ?: address).take(80), items, at)
     }
 
     /** A new tab behind the one shown, as other browsers open links from the long-press menu. */
     private fun openInBackground(url: String, private: Boolean) {
         browser.open(url, private, show = false, at = browser.current + 1)
-        toast(if (private) "Opened in a private tab" else "Opened in a new tab")
+        toast(if (private) "Opened in a private tab" else "Opened in a new tab", ok = true)
     }
 
     private fun copyText(text: String, done: String) {
@@ -1010,14 +1057,14 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Fetches the file as the page would and hands it to the usual download question. */
     private fun downloadUrl(tab: Tab, url: String) {
-        if (url.startsWith("data:") || url.startsWith("blob:")) { toast("Save this file from the page itself", toDo = true); return }
         val req = org.mozilla.geckoview.WebRequest.Builder(url).referrer(tab.url).build()
         runCatching {
             org.mozilla.geckoview.GeckoWebExecutor(browser.runtime).fetch(req, org.mozilla.geckoview.GeckoWebExecutor.FETCH_FLAGS_NONE)
-                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { runOnUiThread { toast("The download could not start", ok = false) } })
-        }.onFailure { toast("The download could not start", ok = false) }
+                .accept({ r -> if (r != null) runOnUiThread { onDownload(tab, r) } }, { e -> runOnUiThread { failed(NO_DOWNLOAD, e) } })
+        }.onFailure { failed(NO_DOWNLOAD, it) }
     }
 
+    /** mailto:, tel:, intent: and the like go to the app that handles them. */
     override fun onExternal(tab: Tab, uri: String) {
         var fallback: String? = null
         val intent = try {
@@ -1034,7 +1081,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             try { startActivity(intent); return } catch (e: ActivityNotFoundException) { } catch (e: SecurityException) { }
         }
         val fb = fallback
-        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app can open this link", ok = false)
+        if (fb != null && fb.startsWith("http")) browser.load(tab, fb) else toast("No app here can open this link. Install one for it", ok = false)
     }
 
     override fun onScroll(tab: Tab, y: Int) {
@@ -1462,10 +1509,12 @@ class MainActivity : ComponentActivity(), Browser.Events {
                 if (d is Dlg.Licences && down) dialogScroll?.invoke(if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
                 return true
             }
-            // Start goes to what was typed while typing an address, and is "Done" in a list of several; in every other dialog it does nothing
+            // Start goes to what was typed while typing an address, is "Done" in a list of several and the way out of "Press the button"; in every other dialog it does nothing
             KeyEvent.KEYCODE_BUTTON_START -> {
                 if (first && d is Dlg.Address && addressTyped.isNotBlank()) { Sounds.select(); go(addressTyped) }
                 if (first && d is Dlg.Prompt && d.prompt is PagePrompt.Several) { Sounds.select(); answerPrompt(true) }
+                // while it waits for the button that confirms, A and B are both the answer: Start is the way out
+                if (first && d is Dlg.LearnConfirm) closeDialog()
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_SELECT,
@@ -1659,6 +1708,9 @@ class MainActivity : ComponentActivity(), Browser.Events {
     var pageLeft = 0f
     var pageTop = 0f
     var screenW = 0f
+    /** Where that screen starts in the window: beside a camera, when the phone is held sideways. */
+    var rootLeft = 0f
+    var rootTop = 0f
     var screenH = 0f
     /** The press that is held went to Wildfire's own bars, not to the page. */
     private var touchOnBars = false

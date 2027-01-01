@@ -147,7 +147,7 @@ fun ListWindow(
         // the layer that closes it lies behind the card, never around it (FireScrim)
         FireScrim(fire, Modifier.tap { onClose() })
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).padding(top = LocalStrip.current).solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
+            title, fire, Modifier.align(Alignment.Center).belowTime().solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
             content = {
                 if (top != null) {
                     val across = rememberScrollState()
@@ -214,7 +214,7 @@ private fun WindowButton(label: String, spot: ListSpot, icon: List<String>? = nu
 @Composable
 private fun WindowRow(
     i: Int, spot: ListSpot, title: String, sub: String, onOpen: () -> Unit, onRemove: (() -> Unit)?, onHold: (() -> Unit)? = onRemove,
-    chevron: Boolean = false, opens: Boolean = true, work: String? = null, ember: Boolean? = null, download: FireDownload? = null, lead: @Composable () -> Unit,
+    chevron: Boolean = false, opens: Boolean = true, work: String? = null, ember: Boolean? = null, download: FireDownload? = null, file: Boolean = false, lead: @Composable () -> Unit,
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -227,7 +227,7 @@ private fun WindowRow(
         if (spot.goTo == i) spot.goTo = -1
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, download = download) {
+        FireWildfireRow(title, sub, fire, row.focused, row.modifier.weight(1f), animate = anim, chevron = chevron, ember = ember, download = download, file = file) {
             // the icon reads its colours from the palette: dark on the cream of focus
             CompositionLocalProvider(LocalPal provides LocalPal.current.onFocus(fire, itemShare(row.focused, anim))) {
                 CompositionLocalProvider(LocalRowFocused provides row.focused) { lead() }
@@ -396,9 +396,10 @@ fun DownloadsView(
             // while it stands still only a bar that shows how far it is: one of an unknown size would move
             val bar = d.state == DState.RUNNING || (d.total > 0 && (d.state == DState.PAUSED || d.state == DState.WAITING))
             WindowRow(
-                i, spot, d.name, d.line, { onOpen(d) }, { if (d.complete) spot.gone(i, list.size - 1); onRemove(i, d) }, opens = d.complete || d.word != null, work = d.word,
+                i, spot, d.name, if (d.complete && LocalTouched.current) listOf(d.line, "Tap to open").filter { it.isNotEmpty() }.joinToString(" \u00B7 ") else d.line, { onOpen(d) }, { if (d.complete) spot.gone(i, list.size - 1); onRemove(i, d) }, opens = d.complete || d.word != null, work = d.word,
                 ember = when (d.state) { DState.DONE -> true; DState.FAILED -> false; else -> null },
                 download = if (bar) FireDownload(if (d.total > 0) d.done.toFloat() / d.total else null) else null,
+                file = true,
             ) { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { RowIcon(FireIcons.page) } }
         }
     }
@@ -413,8 +414,8 @@ fun DownloadsDialog(a: MainActivity, bar: Dp) {
     DownloadsView(
         Downloads.items, bar, rememberTrap(a.dialog),
         onOpen = {
-            if (it.complete) { if (!Downloads.open(a, it)) a.toast("No app can open this file", ok = false) }
-            else if (!Downloads.press(a, a.prefs, it)) a.toast("The SD card of this download is not in the device", ok = false)
+            if (it.complete) { if (!Downloads.open(a, it)) a.toast("No app here can open this file. Install one for it", ok = false) }
+            else if (!Downloads.press(a, a.prefs, it)) a.toast("Put the SD card of this download back in", ok = false)
         },
         onRemove = { i, d ->
             if (d.complete) Downloads.remove(a, a.prefs, d) else {

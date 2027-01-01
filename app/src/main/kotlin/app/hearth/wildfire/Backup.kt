@@ -22,7 +22,7 @@ object Backup {
 
     /** Settings that belong to this install, not to a backup. */
     internal val skip = setOf(
-        "openTabs", "currentTab", "downloads", "downloadsOnCard", "hearthLook", "hearthConfirm", "hearthLetter", "hearthVolume", "addonChecked", "updateChecked", "updateFound", "updateTold", "setupStep", "backupAt", "bookmarks", "emptyFolders",
+        "openTabs", "currentTab", "downloads", "downloadsOnCard", "hearthLook", "hearthConfirm", "hearthLetter", "hearthVolume", "addonChecked", "updateChecked", "updateFound", "updateTold", "setupStep", "askedFor", "backupAt", "bookmarks", "emptyFolders",
     )
 
     fun json(ctx: Context, prefs: Prefs): String {
@@ -165,6 +165,9 @@ object Backup {
 
     /** Where the file picker opens, so the backups are the first thing shown. */
     fun folderUri(): Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$FOLDER")
+
+    /** Whether [text] is a backup Wildfire wrote. */
+    fun isOurs(text: String): Boolean = runCatching { JSONObject(text).optString("app") == "Wildfire" }.getOrDefault(false)
 
     /** Puts a backup back: the bookmarks are added to the ones here, the settings replace these. Returns how many bookmarks came. */
     fun restore(ctx: Context, prefs: Prefs, text: String): Int {
