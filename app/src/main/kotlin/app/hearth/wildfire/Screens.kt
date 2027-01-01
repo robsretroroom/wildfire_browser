@@ -351,7 +351,7 @@ private class PageSpots {
         val at = s.localPositionOf(p, androidx.compose.ui.geometry.Offset.Zero)
         // the page glides under the header: the cursor stays where it is on the screen
         val slides = a.barsSlide.on
-        if (slides && slid && a.cursorVisible) a.cursorY += a.pageTop - at.y
+        if (slides && slid) a.cursorY += a.pageTop - at.y
         slid = slides
         a.pageLeft = at.x
         a.pageTop = at.y
@@ -412,12 +412,12 @@ internal fun PageFrame(
                 shape = if (sliding) Seen(slide.seenTop - y, slide.seenEnd - y, round) else if (framed) RoundedCornerShape(round) else androidx.compose.ui.graphics.RectangleShape
             }
             seenAt.place(edge, seenTop)
-            slimAt?.placeWithLayer(0, above) { alpha = if (sliding) slide.out else 1f }
+            slimAt?.placeWithLayer(0, above) { alpha = if (sliding) (slide.out * 2f - 1f).coerceIn(0f, 1f) else 1f }
             if (headerAt != null) {
                 val at = if (sliding) (slide.seenTop - high).roundToInt() else above
                 headerAt.placeWithLayer(0, at) {
-                    // on a phone it goes behind the time, on a handheld it makes room for the strip
-                    if (sliding && slide.out > 0f) { if (strip > 0) alpha = 1f - slide.out else { clip = true; shape = Seen((above - at).toFloat(), high.toFloat(), 0f) } }
+                    // on a phone it goes behind the time, on a handheld it makes room for the strip: first it fades, then the strip comes, so the two never lie over each other
+                    if (sliding && slide.out > 0f) { if (strip > 0) alpha = (1f - slide.out * 2f).coerceIn(0f, 1f) else { clip = true; shape = Seen((above - at).toFloat(), high.toFloat(), 0f) } }
                 }
             }
             findAt?.place(0, above + (if (hidden) strip else high))

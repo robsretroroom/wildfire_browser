@@ -2554,7 +2554,8 @@ class FirelightShotsTest {
         letRun(400)
         org.junit.Assert.assertTrue("the hints are there", a.hintsUp && a.hintsOver > 0f)
         org.junit.Assert.assertEquals("the page keeps its size", size, v.width to v.height)
-        val end = v.height - a.hintsOver
+        // the page reaches on below the edge while it stands below the header
+        val end = a.barsSlide.seenEnd - a.pageTop - a.hintsOver
         for (x in listOf(3f, v.width / 2f, v.width - 3f)) org.junit.Assert.assertEquals(listOf(x to end - 2f), press(x, end - 2f))
         org.junit.Assert.assertEquals("on the hints", emptyList<Pair<Float, Float>>(), press(5f, end + 3f))
     }

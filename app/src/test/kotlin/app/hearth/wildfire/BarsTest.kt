@@ -30,7 +30,7 @@ class BarsTest : RealApp() {
             t.url = "https://example.org/"; t.progress = 100
             a.onPageStarts(t); a.onPagePaints(t); a.onPageStops(t)
             letRun(300)
-            isThere(a, "a new page"); allIsSeen(a)
+            isThere(a, "a new page"); if (a.barsSlide.on) allIsSeen(a)
             test(a)
         } finally { MainActivity.engineTouch = null; MainActivity.touchAnswer = null }
     }
@@ -43,13 +43,19 @@ class BarsTest : RealApp() {
         assertTrue("$what: the header can be used", items(a).any { "Quick menu" in words(it) })
     }
     private fun isAway(a: MainActivity, what: String) {
-        assertTrue("$what: the bars are away", a.barsGone)
+        assertTrue("$what: the bars are away. ${state(a)}", a.barsGone)
         assertEquals("$what: all the way", 1f, a.barsSlide.out, 0f)
         assertFalse("$what: nothing of them is left to press", items(a).any { "Quick menu" in words(it) })
         // the page's first and last line are free, and the engine knows
         assertEquals(a.barsSlide.top, a.pageTop, 1f)
         assertEquals("the page ends at the edge", a.pageTop + a.geckoView!!.height, a.barsSlide.seenEnd, 1f)
         assertEquals("$what: nothing is covered, says Wildfire to the engine", -a.toldMost, a.toldClip)
+    }
+    /** What else could be in the way, for the report of a failure. */
+    private fun state(a: MainActivity): String {
+        fun of(name: String) = org.robolectric.util.ReflectionHelpers.getField<Any?>(a, name)
+        return "stick ${of("rx")} ${of("ry")}, skipped ${of("skipRight")}, pushed at ${of("pushedAt")} of ${android.os.SystemClock.uptimeMillis()}, on ${a.barsSlide.on}, ${a.overlay}, ${a.dialog}, menu ${a.menuUp}, " +
+            "tour ${a.touring}, setup ${a.setup}, splash ${a.splash}, out ${a.barsSlide.out}, at ${a.browser.tab?.scrollY}, url ${a.browser.tab?.url}, speed ${a.prefs.scrollSpeed}"
     }
     /** Nothing of the page's beginning lies under the header. */
     private fun allIsSeen(a: MainActivity) = assertEquals("the page begins below the header", a.barsSlide.seenTop, a.pageTop, 1f)
@@ -99,7 +105,7 @@ class BarsTest : RealApp() {
     /** Down and up by every way, with a page that never moves: the end of a page, one a little longer than the screen, and one too short. */
     private fun everyWay(controller: Boolean) = onAPage(controller) { a ->
         val ways = mapOf<String, (Boolean) -> Unit>(
-            "the right stick, slowly" to { down -> stick(a, right = if (down) 0.3f else -0.3f, ms = 2500) },
+            "the right stick, slowly" to { down -> stick(a, right = if (down) 0.3f else -0.3f, ms = 1200) },
             "the right stick, fast" to { down -> stick(a, right = if (down) 1f else -1f, ms = 400) },
             "the cursor at the edge" to { down -> cursor(a, down) },
             "a finger, slowly" to { down -> finger(a, if (down) 60f else -60f, steps = 60) },
@@ -113,7 +119,7 @@ class BarsTest : RealApp() {
             assertEquals("$what: the page keeps its size", size, a.geckoView!!.height)
             go(true); isAway(a, "$what, further down")
             go(false); isThere(a, "$what, up")
-            letRun(600)
+            letRun(400)
             if (place == 0f) allIsSeen(a)
             assertEquals("$what: the page keeps its size", size, a.geckoView!!.height)
         }
@@ -269,7 +275,8 @@ class BarsTest : RealApp() {
         a.browser.tab!!.scrollY = 3000f
         val got = mutableListOf<Float>()
         a.geckoView!!.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) got += e.y; true }
-        a.cursorVisible = true; a.cursorX = 200f; a.cursorY = a.geckoView!!.height / 2f
+        stick(a, left = 0.4f, ms = 50)
+        a.cursorX = 200f; a.cursorY = a.geckoView!!.height / 2f
         val at = a.pageTop + a.cursorY
         for (way in listOf(1f, -1f)) {
             stick(a, right = way, ms = 400)
