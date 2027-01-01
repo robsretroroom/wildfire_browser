@@ -122,6 +122,8 @@ object Icons {
     val bookmark = listOf("M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z")
     val folder = listOf("M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z")
     val translate = listOf("M4 5h8", "M8 3v2", "M5.5 5c.8 3 3 5.5 6 7", "M10.5 5c-.8 3-3 5.5-6 7", "M12 20l4-9 4 9", "M13.5 17h5")
+    /** Wildfire's own tab in the quick menu: a tree with a flame, thin-lined as the others, until the kit has it. */
+    val wildfire = listOf("M5.5 17.5H2.5L7.5 10H5L12 1.8L19 10H16.5L21.5 17.5H18.5", "M12.4 10c.5 2.9 2.9 4.3 2.9 7.7a3.3 3.7 0 0 1-6.6 0c0-1.9 1-3 1.7-4.2")
     val zoom = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4", "M8 11h6M11 8v6")
     val chevron = listOf("M9 5l7 7-7 7")
     val up = listOf("M5 15l7-7 7 7")

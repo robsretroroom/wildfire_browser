@@ -33,7 +33,7 @@ Wildfire needs **Android 12 or newer** (0.2.0: Android 8) on a 64-bit ARM device
 | R3 | Back to the top of the page; held: hide the bars, or bring them back | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
 | L1 / R1 | | Normal or private tabs (Tabs), the quick menu's tabs, the pages of Settings |
-| L2 / R2 | Zoom the page out / in, both together back to 100% | |
+| L2 / R2 | Zoom the page out / in; held: on and on; both together back to 100% | |
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
 

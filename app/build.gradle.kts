@@ -29,8 +29,8 @@ android {
         applicationId = "app.hearth.wildfire"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "29").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc18"
+        versionCode = (System.getenv("VERSION_CODE") ?: "30").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc19"
         if (firelight) {
             applicationIdSuffix = ".firelight"
             versionName = "0.2.9.9"

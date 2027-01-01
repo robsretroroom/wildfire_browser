@@ -66,6 +66,8 @@ internal const val NO_BACKUP = "The backup of your bookmarks and settings could 
 
 /** How long the hints stay after the cursor stopped, in milliseconds ([HINTS_CURSOR]). */
 private const val HINTS_STAY = 2000L
+/** So long L2 or R2 is held before the page goes on zooming by itself. */
+private const val HOLD_ZOOM = 450L
 
 /**
  * Wildfire's one screen. The page fills it; the tab panel, quick menu and settings open over it, and dialogs over those.
@@ -77,6 +79,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
     companion object {
         /** Off only in the tests, which bring their own clock: Compose's real one would outlive a test and disturb the next ones. */
         internal var ownClock = true
+        /** Only for the tests: stands in for the engine, which gets the made-up fingers. */
+        internal var engineTouch: ((Tab, MotionEvent) -> Unit)? = null
         /** Only for the tests: whether a gamepad is connected, in place of what Android says. */
         internal var gamepad: Boolean? = null
         /** Only for the tests: how often Wildfire went to the back. */
@@ -719,49 +723,97 @@ class MainActivity : ComponentActivity(), Browser.Events {
         settingsVersion++
     }
 
-    /** L2 and R2: the page one step smaller or bigger; both together go back to 100%. */
-    private fun zoomStep(dir: Int) {
+    /**
+     * L2 and R2, and the buttons in the quick menu: the page one step smaller (-1) or bigger (1), around the cursor when it shows, else around
+     * the middle; 0 goes back to 100%. Steps start at what the engine measures, so pinching counts too. Pressed while a step runs, they add up.
+     */
+    fun zoomStep(dir: Int) {
         val t = browser.tab ?: return
-        when {
-            dir == 0 -> zoomTo(t, 1f)
-            dir > 0 -> zoomTo(t, (t.zoom * 1.25f).coerceAtMost(5f))
-            else -> zoomTo(t, (t.zoom / 1.25f).coerceAtLeast(1f))
+        val v = geckoView ?: return
+        if (t.isStart) return
+        if (zoomTab !== t) stopZoom()
+        val from = if (zoom.running) zoom.target else t.zoom
+        val goal = when {
+            dir == 0 -> 1f
+            dir > 0 -> (from * ZOOM_STEP).coerceAtMost(t.zoomMost)
+            else -> if (from <= 1f) from else (from / ZOOM_STEP).coerceAtLeast(1f)
         }
+        zoomTab = t
+        val cursor = cursorVisible && onPageView(v)
+        zoom.go(goal, t.zoom, if (cursor) cursorX else v.width / 2f, if (cursor) cursorY else v.height / 2f, v.width, v.height, SystemClock.uptimeMillis())
+        // nothing to do: said once, with what the page has
+        if (!zoom.running) showZoom(t)
     }
 
-    /**
-     * Zooms the page as pinching does: Wildfire hands GeckoView the same two-finger gesture, centred on the cursor when it
-     * shows, else on the middle of the page. The page reflows as it would for fingers.
-     */
-    fun zoomTo(t: Tab, target: Float) {
-        val v = geckoView ?: return
-        if (t.isStart || v.width == 0) return
-        val goal = target.coerceIn(1f, 5f)
-        val factor = goal / t.zoom
-        if (kotlin.math.abs(factor - 1f) < 0.01f) { showValue("Zoom ${(goal * 100).roundToInt()}%"); return }
-        val cx = if (cursorVisible) cursorX else v.width / 2f
-        val cy = if (cursorVisible) cursorY else v.height / 2f
-        // the fingers start apart and spread (zoom in) or close (zoom out), so the page scales by [factor]
-        val start = minOf(v.width, v.height) * (if (factor > 1f) 0.18f else 0.36f)
-        val end = start * factor
-        val down = SystemClock.uptimeMillis()
-        val steps = 8
-        fun event(time: Long, action: Int, d: Float, count: Int): MotionEvent {
-            val props = Array(count) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
-            val coords = Array(count) { i ->
-                MotionEvent.PointerCoords().apply { x = (cx + (if (i == 0) -d else d) / 2f).coerceIn(1f, v.width - 1f); y = cy; pressure = 1f; size = 1f }
-            }
-            return MotionEvent.obtain(down, time, action, count, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+    /** The page the made-up fingers are on. */
+    private var zoomTab: Tab? = null
+    private val zoom by lazy { ZoomStep(PageFingers(), resources.displayMetrics.density) }
+    /** Since when L2 or R2 is held, or 0. */
+    private var zoomHeld = 0L
+
+    /** Takes the made-up fingers off the page: another tab, another page, or a real finger. */
+    private fun stopZoom() { zoom.cancel(); zoomTab = null }
+
+    /** Only what the engine measured is ever shown. */
+    private fun showZoom(t: Tab) { val text = "Zoom ${(t.zoom * 100).roundToInt()}%"; if (message?.text != text || !zoom.running) showValue(text) }
+
+    /** With every frame: the step that runs goes on, and a held L2 or R2 begins the next. */
+    private fun zoomFrame(now: Long) {
+        // a release may have gone to a window or to another app
+        if (!onPage || findOpen || padActive()) { l2Down = false; r2Down = false }
+        val t = zoomTab
+        if (t != null && t !== browser.tab) stopZoom()
+        else if (t != null && zoom.running) {
+            val was = t.zoom
+            zoom.frame(was, now)
+            // what the zoom does to the page's place is not scrolling
+            barsRule.changed(now)
+            if (!zoom.running) { zoom.limit?.let { if (zoom.target > it) t.zoomMost = it }; showZoom(t) }
+            else if (shownZoom != was) showZoom(t)
+            shownZoom = was
         }
-        fun send(e: MotionEvent) { v.dispatchTouchEvent(e); e.recycle() }
-        send(event(down, MotionEvent.ACTION_DOWN, start, 1))
-        send(event(down, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), start, 2))
-        for (i in 1..steps) send(event(down + i * 16L, MotionEvent.ACTION_MOVE, start + (end - start) * i / steps, 2))
-        val last = down + (steps + 1) * 16L
-        send(event(last, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), end, 2))
-        send(event(last, MotionEvent.ACTION_UP, end, 1))
-        t.zoom = goal
-        showValue("Zoom ${(goal * 100).roundToInt()}%")
+        if (l2Down == r2Down) { zoomHeld = 0L; return }
+        if (zoomHeld == 0L) zoomHeld = now
+        if (now - zoomHeld > HOLD_ZOOM && !zoom.running && !zoom.stuck) browser.tab?.let { if (if (l2Down) it.zoom > 1.01f else it.zoom < it.zoomMost * 0.99f) zoomStep(if (l2Down) -1 else 1) }
+    }
+    private var shownZoom = 1f
+
+    override fun onZoom(tab: Tab, value: Float, byPlayer: Boolean) {
+        val m = tab.measure ?: PageZoom(resources.displayMetrics.density).also { tab.measure = it }
+        m.see(value, byPlayer, tab.url, geckoView?.width ?: 0)
+        showMeasure(tab, m)
+    }
+
+    override fun onPageStarts(tab: Tab) { if (tab === zoomTab) stopZoom(); tab.measure?.starts(); tab.zoomMost = tab.engineMost }
+
+    override fun onPagePaints(tab: Tab) { tab.measure?.paints() }
+
+    override fun onPageStops(tab: Tab) { tab.measure?.let { it.stops(tab.url, geckoView?.width ?: 0); showMeasure(tab, it) } }
+
+    private fun showMeasure(tab: Tab, m: PageZoom) {
+        // where it stopped before is its limit, until it gets past that or is another page
+        if (m.most != tab.engineMost || m.now > tab.zoomMost * 1.005f) { tab.engineMost = m.most; tab.zoomMost = m.most }
+        tab.zoom = m.now
+    }
+
+    /** Two fingers on the page, handed straight to the engine of the tab they began on. */
+    private inner class PageFingers : ZoomFingers {
+        private var began = 0L
+        private var at = intArrayOf(0, 0, 0, 0)
+        private val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        private val secondUp = MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        private fun send(action: Int, count: Int) {
+            val t = zoomTab ?: return
+            val props = Array(count) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = Array(count) { i -> MotionEvent.PointerCoords().apply { x = at[2 * i].toFloat(); y = at[2 * i + 1].toFloat(); pressure = 1f; size = 1f } }
+            val e = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, count, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            engineTouch?.invoke(t, e) ?: t.session.panZoomController.onTouchEvent(e)
+            e.recycle()
+        }
+        override fun down(x1: Int, y1: Int, x2: Int, y2: Int) { began = SystemClock.uptimeMillis(); at = intArrayOf(x1, y1, x2, y2); send(MotionEvent.ACTION_DOWN, 1); send(second, 2) }
+        override fun move(x1: Int, y1: Int, x2: Int, y2: Int) { at = intArrayOf(x1, y1, x2, y2); send(MotionEvent.ACTION_MOVE, 2) }
+        override fun up() { send(secondUp, 2); send(MotionEvent.ACTION_UP, 1) }
+        override fun cancel() = send(MotionEvent.ACTION_CANCEL, 2)
     }
 
     /** Hands every button and stick to the page, for web games. Select held for a second takes them back. */
@@ -896,6 +948,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             MotionEvent.ACTION_DOWN -> {
                 fingerOn = true
                 touched = true
+                stopZoom()
                 fingerAt = Offset(ev.x, ev.y)
                 // while a finger is on the screen the bars stay as they are (BarsRule)
                 browser.tab?.let { followBars(it) }
@@ -1694,6 +1747,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         hatKey(y, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, false)
         hatDownAt = 0L
         dpadHeld.clear()
+        l2Down = false; r2Down = false
         skipLeft = lx != 0f || ly != 0f
         skipRight = rx != 0f || ry != 0f
         lx = 0f; ly = 0f; rx = 0f; ry = 0f
@@ -1741,6 +1795,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             Updater.tell(prefs)
             toast("Version $it is out: Settings, System", toDo = true)
         }
+        zoomFrame(now)
         turnBars(barsRule.rest(now))
         // on a handheld the bars come back once scrolling stops
         if (barsHidden && !compact && !touched && now - lastScroll > 1500 && rx == 0f && ry == 0f) barsHidden = false
@@ -1863,7 +1918,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun touch(action: Int) {
         val v = geckoView ?: return
         val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN) { touchDown = now; touchOnBars = !onPageView(v) }
+        if (action == MotionEvent.ACTION_DOWN) { stopZoom(); touchDown = now; touchOnBars = !onPageView(v) }
         if (touchDown == 0L) return
         if (touchOnBars) {
             // the bars are Wildfire's own: the press goes to the screen at the cursor, as a finger would

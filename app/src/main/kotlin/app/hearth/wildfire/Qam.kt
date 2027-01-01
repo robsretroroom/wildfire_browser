@@ -83,7 +83,7 @@ import kotlin.math.roundToInt
 
 /** The tabs of the quick menu in their order. Which of them are there says [MainActivity.qamTabs]. */
 enum class QamTab(val label: String, val icon: List<String>) {
-    PAGE("This page", Icons.page), WILDFIRE("Wildfire", FireIcons.globe), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
+    PAGE("This page", Icons.page), WILDFIRE("Wildfire", Icons.wildfire), QUICK("Quick settings", app.hearth.wildfire.firelight.FireIcons.switches), NOTIFICATIONS("Notifications", Icons.bell)
 }
 
 /**
@@ -280,7 +280,7 @@ internal fun PageTab(a: MainActivity, first: FocusRequester) {
     }
     QRow("Find in page", if (!a.touched) "Or hold ${LocalLook.current.xLetter} on the page" else null, icon = Icons.find) { a.leaveMenu(); a.openFind() }
     QRow("Reader view", "The text of the page, without the rest", icon = Icons.reader) { a.leaveMenu(); a.readerView() }
-    ZoomRow(tab.zoom, !a.touched) { a.zoomTo(tab, it) }
+    ZoomRow(tab.zoom, !a.touched, tab.zoomMost) { a.zoomStep(it) }
     QRow(
         if (tab.translated) "Show the original" else "Translate page",
         if (tab.translated) null else "Nothing leaves this device",
@@ -375,20 +375,25 @@ private fun ActTile(icon: List<String>, title: String, enabled: Boolean, modifie
     ) { FireToggleTile(icon, title, null, false, LocalFire.current, LocalItemFocused.current, Modifier.fillMaxWidth(), animate = LocalAnim.current) }
 }
 
-/** The page's zoom: − and + beside the level, as L2 and R2 do on the controller. A greyed button does nothing, so it has no hint. */
+/**
+ * The page's zoom as the engine measures it, up to [most]: − and + beside the level, one step as L2 and R2 on the controller ([onStep] gets -1
+ * or 1). A greyed button does nothing, so it has no hint.
+ */
 @Composable
-fun ZoomRow(zoom: Float, controller: Boolean, onZoom: (Float) -> Unit) {
+fun ZoomRow(zoom: Float, controller: Boolean, most: Float = PageZoom.MOST, onStep: (Int) -> Unit) {
     val fire = LocalFire.current
-    @Composable fun part(enabled: Boolean, to: Float) = rememberFocusItem(
-        { onZoom(to) }, enabled = enabled, onFocus = { if (enabled) menuHints("A" to "Select", "B" to "Back") else menuHints("B" to "Back") },
+    @Composable fun part(enabled: Boolean, dir: Int) = rememberFocusItem(
+        { onStep(dir) }, enabled = enabled, onFocus = { if (enabled) menuHints("A" to "Select", "B" to "Back") else menuHints("B" to "Back") },
     )
-    val less = part(zoom > 1.01f, (zoom / 1.25f).coerceAtLeast(1f))
-    val more = part(zoom < 4.99f, (zoom * 1.25f).coerceAtMost(5f))
+    val smaller = zoom > 1.01f
+    val bigger = zoom < most * 0.99f
+    val less = part(smaller, -1)
+    val more = part(bigger, 1)
     val grey = Modifier.graphicsLayer { alpha = 0.4f }
     FireQuickRow("Zoom", fire, false, icon = Icons.zoom, sub = if (controller) "Or L2 and R2" else "Or pinch", trailing = {
         FireStepper(
-            "${(zoom * 100).roundToInt()}%", fire, minusModifier = if (zoom > 1.01f) less.modifier else grey.then(less.modifier),
-            plusModifier = if (zoom < 4.99f) more.modifier else grey.then(more.modifier), minusFocused = less.focused, plusFocused = more.focused,
+            "${(zoom * 100).roundToInt()}%", fire, minusModifier = if (smaller) less.modifier else grey.then(less.modifier),
+            plusModifier = if (bigger) more.modifier else grey.then(more.modifier), minusFocused = less.focused, plusFocused = more.focused,
         )
     })
 }

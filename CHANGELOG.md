@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-rc19
+
+The nineteenth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- Zoom: every step is a real step now
+- The zoom shown is the one the page has
+- Hold L2 or R2 to keep zooming
+- Zoom: pinching counts too. After it, L2 and R2 go on from there, and both together go back to 100%. A page that doesn't follow or goes no further stops, and the number says where it really is.
+- Zoom with the cursor near an edge works as well as in the middle.
+- The quick menu's tab "Wildfire" has an icon of its own: a tree with a flame.
+
+The source of the Firelight kit (kit 43), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/e81ab4d
+
 ## 0.3.0-rc18
 
 The eighteenth test version of 0.3.0 "Firelight", with kit 43. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

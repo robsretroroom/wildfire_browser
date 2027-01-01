@@ -209,8 +209,14 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     var app by mutableStateOf<Pair<String, Intent>?>(null)
     /** How far down the page is scrolled, in pixels. */
     var scrollY = 0
-    /** How far Wildfire has zoomed the page (L2 and R2), 1 = as the page comes. Pinching is not counted. */
+    /** How big the page is, as the engine measures it: 1 = as it came. L2 and R2, pinching and a double tap all count. */
     var zoom by mutableStateOf(1f)
+    /** As big as it gets, in the same measure. */
+    var zoomMost by mutableStateOf(PageZoom.MOST)
+    /** What 100% is here. */
+    var measure: PageZoom? = null
+    /** [zoomMost] as the engine has it, without a place where the page stopped before. */
+    internal var engineMost = PageZoom.MOST
     /** The page's language as Firefox detected it, and the language to translate into ("en", "de" …). */
     var pageLang by mutableStateOf<String?>(null)
     var userLang by mutableStateOf<String?>(null)
@@ -262,6 +268,11 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         fun onAndroidPermissions(permissions: Array<String>, callback: GeckoSession.PermissionDelegate.Callback)
         fun onExternal(tab: Tab, uri: String)
         fun onScroll(tab: Tab, y: Int)
+        /** The engine shows the page at [value] screen pixels for one CSS pixel; [byPlayer]: a pinch or a double tap did it. */
+        fun onZoom(tab: Tab, value: Float, byPlayer: Boolean)
+        fun onPageStarts(tab: Tab)
+        fun onPagePaints(tab: Tab)
+        fun onPageStops(tab: Tab)
         fun onFiles(mimeTypes: Array<String>?, multiple: Boolean, done: (List<Uri>?) -> Unit)
         fun context(): Context
     }
@@ -387,6 +398,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 hasUserGesture: Boolean,
             ) {
                 t.url = url.orEmpty()
+                t.measure?.moved(t.url)
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { t.canBack = canGoBack }
@@ -420,8 +432,8 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
             }
         }
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { t.failed = false; t.progress = 5; t.blocked = 0; t.zoom = 1f; t.translated = false; t.pageLang = null }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { t.failed = !success; t.progress = 100 }
+            override fun onPageStart(session: GeckoSession, url: String) { t.failed = false; t.progress = 5; t.blocked = 0; t.translated = false; t.pageLang = null; events.onPageStarts(t) }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { t.failed = !success; t.progress = 100; events.onPageStops(t) }
             override fun onProgressChange(session: GeckoSession, progress: Int) { t.progress = progress }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
@@ -434,6 +446,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
                 events.onFullscreen(fullScreen)
             }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) { t.files++; events.onDownload(t, response) }
+            override fun onFirstContentfulPaint(session: GeckoSession) { events.onPagePaints(t) }
             override fun onCloseRequest(session: GeckoSession) { close(t) }
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
                 events.onContextMenu(t, element)
@@ -460,6 +473,11 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
         s.scrollDelegate = object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) { events.onScroll(t, scrollY) }
         }
+        s.setCompositorScrollDelegate(object : GeckoSession.CompositorScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, update: GeckoSession.ScrollPositionUpdate) {
+                events.onZoom(t, update.zoom, update.source == GeckoSession.ScrollPositionUpdate.SOURCE_USER_INTERACTION)
+            }
+        })
         s.contentBlockingDelegate = object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) { t.blocked++ }
         }
