@@ -3284,6 +3284,9 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = G2) fun realThemeSystem() = realScreen("real_theme_system", focus = { focusOn("Switches with Android") }) { AppSettings(SettingsPages.LOOK) }
     @Test @Config(qualifiers = G2) fun realThemeOnLight() = realScreen("real_theme_on_light", ThemeMode.LIGHT, focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 0 } }
     @Test @Config(qualifiers = G2) fun realThemeOnAmoled() = realScreen("real_theme_on_amoled", ThemeMode.AMOLED, focus = { focusOn("True black") }) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 2 } }
+    /** The lowest screen with the panel: the small picture gives way, the words don't. */
+    @Test @Config(qualifiers = "w800dp-h400dp-land-xhdpi") fun realThemeLow() = realScreen("real_theme_low", focus = { focusOn("Switches with Android") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = "w800dp-h400dp-land-xhdpi") fun realAboutLow() = realScreen("real_about_low", focus = { focusOn("Notification access") }) { AppSettings(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = SIDEWAYS) fun realThemeSideways() = realScreen("real_theme_sideways", focus = { focusOn("The default") }) { AppSettings(SettingsPages.LOOK) }
 
     /** The accent colours with the rows around them, in every shape: six in a row at most. */

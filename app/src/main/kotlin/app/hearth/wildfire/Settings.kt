@@ -127,7 +127,12 @@ internal class SettingRows(val first: FocusRequester, val list: ScrollState) {
     var works by mutableStateOf(true)
 
     /** The row [title] has the focus. */
-    fun on(title: String, text: String, works: Boolean, theme: FireTheme? = null) { about = title to text; this.works = works; this.theme = theme }
+    fun on(title: String, text: String, works: Boolean, theme: FireTheme? = null) {
+        // the one title wider than the panel: it breaks there as it always has, and the kit, which only breaks at spaces, knows it fits
+        about = title.replace("Picture-in-picture", "Picture-in-\npicture") to text
+        this.works = works
+        this.theme = theme
+    }
 }
 
 internal val LocalSettingRows = compositionLocalOf<SettingRows> { error("Only on a page of Settings") }
@@ -351,7 +356,7 @@ private fun SitesPage(a: MainActivity) {
         if (s.homepage.isEmpty()) "Start page" else host(s.homepage).ifEmpty { s.homepage }, opens = true, first = true,
     ) { a.pickHomepage() }
     Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
-    Setting("Picture-in-picture", "A video goes on in a small window", "A full screen video goes on when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
+    Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
     Group("Downloads")
     val card = Downloads.sdCard(a) != null
     Setting(
@@ -439,7 +444,7 @@ private fun LookPage(a: MainActivity) {
         a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }
     }
     Setting(FireSettingWords.VIBRATION, FireSettingWords.VIBRATION_SUB, "A short tick when the focus moves, on the phone and on a controller with rumble.", on = s.haptics) { s.haptics = !s.haptics; a.changed() }
-    Setting(FireSettingWords.ANIMATIONS, FireSettingWords.ANIMATIONS_SUB, "The splash, the focused item that grows a little, and everything else that moves. Off: everything is there at once.", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
+    Setting(FireSettingWords.ANIMATIONS, FireSettingWords.ANIMATIONS_SUB, "The splash, the focused item that grows, and all that moves. Off, changes are instant.", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
 }
 
 @Composable
@@ -507,14 +512,14 @@ private fun SystemPage(a: MainActivity, version: String) {
     Group("Backup")
     Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings. Saved passwords stay on this device.") { a.backupNow() }
     Setting(
-        "Weekly backup", "Keeps the newest ten", "When something changed, and before every update. Back up now counts among the ten. Older ones are deleted.",
+        "Weekly backup", "Keeps the newest ten", "If something changed, and before every update. Back up now counts too. Older ones are deleted.",
         on = s.weeklyBackup,
     ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
     Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
     Group("Access")
     val access = Notifs.hasAccess(a)
     Setting(
-        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "For the quick menu. Greyed out? First allow restricted settings in Wildfire's app info.",
+        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "In the quick menu. Greyed out? First allow restricted settings in the app info.",
         if (access) "On" else NOT_ALLOWED, opens = true, ember = access,
     ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
     // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two

@@ -12,7 +12,7 @@ A test version of 0.3.0 "Firelight", with kit alpha. From now on all Firelight a
 - The settings that every app has say the same in every app.
 - Accent colours on Light are the same in every app, and small text in them is easier to read.
 
-The source of the Firelight kit (kit alpha), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/0516fda
+The source of the Firelight kit (kit alpha), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/283e6b6
 
 ## 0.3.0-rc20
 
