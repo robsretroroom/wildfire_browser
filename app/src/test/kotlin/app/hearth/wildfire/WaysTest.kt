@@ -703,8 +703,9 @@ class WaysTest : RealApp() {
             repeat(40) { Thread.sleep(20); letRun(20) }
             HearthTheme.status = HearthTheme.Status.FOUND; a.settingsVersion++; letRun(200)
             assertTrue("${words(item(a, "AMOLED"))}", "Set in Hearth" in words(item(a, "AMOLED")))
-            putFocus(item(a, "AMOLED")); a.key(A); letRun(100)
-            assertNull("A", a.message)
+            putFocus(item(a, "AMOLED")); letRun(500)
+            hears("A on a locked row") { a.key(A) }
+            assertNull("A", a.message); assertFalse("no hint for A", says(a, "A, Select")); assertTrue(says(a, "B, Back"))
             val theme = a.prefs.themeIndex
             tap(a, item(a, "AMOLED")); letRun(100)
             assertEquals("Hearth sets this. See Settings, Hearth", a.message?.text); assertNull(a.message?.ok)

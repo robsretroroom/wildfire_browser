@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.hearth.wildfire.firelight.FireStill
+import app.hearth.wildfire.firelight.FireTestStill
 import org.junit.Rule
 
 /** A handheld, a 4:3 one, a square one and a phone, as Android names them: the real app makes its own units. */
@@ -24,11 +26,11 @@ abstract class RealApp {
         override fun starting(description: org.junit.runner.Description) {
             val app = org.robolectric.RuntimeEnvironment.getApplication()
             org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
-            app.hearth.wildfire.firelight.FireStill.test = app.hearth.wildfire.firelight.FireTestStill(null)
+            FireStill.test = FireTestStill(null)
         }
 
         // no menu of Wildfire's is glass; should one ever be, its picture doesn't depend on when it is taken
-        override fun finished(description: org.junit.runner.Description) { app.hearth.wildfire.firelight.FireStill.test = null }
+        override fun finished(description: org.junit.runner.Description) { FireStill.test = null }
     }
 
     @get:Rule(order = 1)
