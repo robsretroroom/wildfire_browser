@@ -2,27 +2,13 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc20** (version code 31, commit `d99f1ef`, kit 43 = `e81ab4d`), released on 1 January 2027. The newest full version is 0.2.0.
+**Newest test version: 0.3.0-rc31** (version code 32, commit `21fc295`, kit alpha = `283e6b6`), released on 1 January 2027. The newest full version is 0.2.0. All seven apps have the same number from now on, so rc21 to rc30 don't exist.
 
-The guide chat has checked rc19 and found nothing to correct. rc20 is not checked yet. `docs/GUIDE-CHECK.md`, the check of rc17 (31 December 2026), has to stay: the guide chat still needs it for its big check of all seven apps, point by point. Don't delete it. Of its part B nothing was to change at B7, B16, B25, B30, B31, B40, B41 and B43.
+The guide chat has checked rc20. rc31 is not checked yet.
 
 ## List for the next version
 
-What Paul reports or wishes goes here until he says "start". Nothing of it is built.
-
-1. **The screen tests take 16 minutes now, with rc19 they took 10.5:** find out why and make them quicker. No test may be dropped for it. If the reason is in the app itself and not in the tests, tell Paul first.
-2. **With kit 44** (planned, not built: wait for Paul's message): the tree for the tab "Wildfire" comes from the kit's `FireIcons`, and a tap on a row that Hearth locks comes from the kit too. Wildfire's own code for both goes out then (the icon and `lockedTap` in `Kit.kt`). Wildfire's small menu over a web page stays solid.
-
-**After the big check (Paul, 1 January 2027).** The numbers are those of `mockups/README.md` on `main` of `firelight_kit`, where the pictures are too: read them on GitHub, the submodule stays where it is. Where a picture and `FIRELIGHT.md` differ, the guide counts; the words in the pictures are meant exactly.
-- **Point 2, waits for kit 44:** the kit darkens an app's own accent on Light, with one function that Wildfire calls once in place of its own 22 % (`palette` in `Theme.kt`). The accent that comes from Hearth is used as it is, as today: Hearth has darkened it already.
-- **Point 14:** Settings, Look and sound: at most six accent colours in a row, as in the setup.
-- **Point 17:** a new version is told as "Wildfire 0.3.1 is available. See Settings, System".
-- **Point 19, waits for kit 44:** the second lines of the shared settings come from the kit.
-- **Point 21:** the chime is for news, the last column of the table counts. New with a chime: the answer to "Check for updates", and an update that has finished loading, once. For messages the table doesn't name (Paul, 1 January 2027), with a test for the three cases:
-  - With an ember or a coal ("Saved to bookmarks", "Copied", "Backup saved", something that didn't work): the chime, in place of the sound of the press, never both.
-  - Without one, right after a press ("Hearth sets this", "Already in bookmarks", "Still downloading", "Download started", "Press B again"): silent.
-  - Without one, but later by itself or after a search (a new version, a search that found nothing): the chime.
-- **Point 22, waits for kit 44:** a preview of the theme in Look and sound, with Wildfire's own small picture.
+What Paul reports or wishes goes here until he says "start". Nothing of it is built. The list is empty.
 
 ## Open faults
 
@@ -35,6 +21,8 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
+- **The chime (rc31):** whether it comes at the right moments on real downloads and a real update, above all once when the update is loaded, right before Android's window; and that a download that failed chimes while its coal is lit.
+- **The preview of a theme (rc31)** on the handheld, in Settings, Look and sound.
 - **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
 - **Speed (rc20):** whether scrolling feels slower than in rc19.
 - **A short drag with a finger** near the top of a long list in a window, as one with several choices: does it spring back? See "Open faults".
@@ -62,6 +50,9 @@ No result from a device is known here for these. Drop what works.
 - Older ones: learning the confirm button on a controller with swapped letters; a backup restored on another device; downloads to an SD card, also with the card out.
 
 ## Decisions that stand neither in the guide nor in the code's comments
+
+- **The chime (Paul, 1 January 2027):** the rule is in the guide and at `toast` in `MainActivity.kt`. Added by the chat with rc31, told to Paul in the report: a website's download that failed chimes without a message, as its coal in the header says it, and not during a video, the setup or the tour; holding R3 to hide the bars has the sound of a press; "Nothing here has a long-press menu" is silent; questions a website brings up are silent as before.
+- **"About this setting" (rc31):** every text fits on a screen of 800 by 400 units: four lines under a title of one line, three under one of two. `aboutTextsFit` names every one that doesn't.
 
 - **For all Firelight apps (Paul):** check all screens to the end first. If something is cut off, overlaps or newly scrolls, stop only once and show everything together, with a suggestion for each point.
 - Fast scrolling: normal pace for half a second, then up to 5 times after 3 seconds. Paul judges it on the device; the numbers stand together in `ScrollPace.kt`.
@@ -120,10 +111,9 @@ The full versions come out in this order, each one still only when Paul says so:
 - **The zoom** (`Zoom.kt`), from Firefox's source: the engine says how many screen pixels a CSS pixel takes, first with a page's first paint. It swallows the first 35 screen pixels of a pinch, so the old short steps did little. It rounds the place of a finger down to whole pixels, so a step can be off by about 1%. Its upper limit is 10 times (`apz.max_zoom`), which is 1000% on a page made for phones and more on one made to fit; a page can set a lower one. Turning the device scales the page and its 100% alike. Going back brings a page's zoom back, so Wildfire keeps what its 100% was.
 - While a zoom step runs, what it does to the page's place doesn't move the bars.
 - **The bars** (`Bars.kt`, `PageView.kt`, `PageFrame` in `Screens.kt`): once a page is taller than the view without the bars, the engine scrolls it only as far as if they were away, so its last strip lies under them while they show. It tells an app neither a page's height nor its end. `setVerticalClipping` moves what a site fixes to the lower edge; for the upper edge the view itself moves. `PageView` asks the engine with every finger whether the page uses it itself; in tests `MainActivity.touchAnswer` answers.
-- `WebBarsTest` has its name so it runs after the picture tests: run before them, those took 468 seconds in place of 181. The whole test job got only a little shorter by it, 18 to 16 minutes, because `WebBarsTest` itself takes longer at the end. **Not explained:** rc19's tests, run again the same day, took 10.5 minutes. A page that stands still is not laid out again (`standingStillIsFree`), but nobody has measured the app's speed on a device. The run's log lists the slowest tests (`SLOW`, `CLASS`).
+- **Quick tests:** `QuickClock` (from the kit's `testing/`) stands in every test class that opens screens. With it all 647 tests take under 3 minutes, the whole test job about 5; before it 16. Robolectric leaves a thread behind after each test, and each slows the next ones; nothing in the app was slow. A new test class needs the rule too. The run's log lists the slowest tests (`SLOW`, `CLASS`).
 - The first test that starts the real app gets the window "Wildfire stopped": the engine's library can't be loaded there. `WebBarsTest` closes it, and fails if anything else was the reason.
 - `MainActivity.engineTouch` lets a test stand in for the engine and get the made-up fingers (`ZoomTest`).
-- The icon of the tab "Wildfire" stands in `Kit.kt` until the next kit has it.
 
 - Android's text size changes nothing in Wildfire today: it draws in its own units and ignores that setting. So "compare with large letters" shows no difference until the rule under "Later", point 5, comes.
 - Keep the chain of modifiers of a focusable row the same with and without the focus. A greyed entry lost its `graphicsLayer` when it got the focus, and then the list didn't bring it into view. Now only the alpha changes (`Dialogs.kt`).
@@ -131,9 +121,8 @@ The full versions come out in this order, each one still only when Paul says so:
 - The branch `readme-0.3.0` points to the same commit as `main` (`dd8b747`) and holds nothing of its own. Delete no branch without Paul's word.
 - While a finger is down, what it came down on must not change: `touched` turns on with the finger, and the tour's hint "Start Skip tour" became a button under it, so the tap was lost. `MainActivity.fingerOn` holds it until the finger has left.
 - In the tests the app finds out on a thread of its own that there is no Hearth. Wait for it before you set `HearthTheme.status`.
-- The kit's `FireSettingRow` keeps every tap for itself while it is locked, and has no way to answer one. Wildfire sees the finger before it does (`lockedTap` in `Kit.kt`); when the kit gets its own way, that goes.
 - Tests that start the real app use the test's clock (`MainActivity.ownClock = false`, helpers `started()` and `letRun()`). With Compose's own clock they hung for half an hour. A test that hangs shows as a run that never ends: cancel it and read the log.
-- `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them. With them the tests take 8 to 16 minutes.
+- `ReachTest` (every action of the menu can be reached) and `WaysTest` (closing, the menu's tabs, the tour, the windows) use the real app through `RealApp`, with real presses or a finger. `MainActivity.gamepad`, `MainActivity.leaves` and the test tag "quick menu" serve only them.
 - Don't use `performScrollTo` on a list in a window: such a list rests with its lower edge in a row's words, and the two pull against each other for ever.
 - `boundsInRoot` is cut at the edge of a list; the size isn't. Inside a button the word is only found with `useUnmergedTree = true`.
 - The first focus on a page needs a few frames (`startHere()`). `clearFocus` hands the focus to GeckoView, which then swallows the D-pad.
