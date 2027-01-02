@@ -182,7 +182,9 @@ fun ShareView(
                 opened = true
                 if (scroll.maxValue == 0) return@LaunchedEffect
                 val lead = with(density) { FireSpec.GAP.roundToPx() }; val step = tile + with(density) { FireShareSpec.GAP.roundToPx() }
-                val high = listCut(scroll.viewportSize, List((all.size + columns - 1) / columns) { r -> RowSpot(lead + r * step, lead + r * step + tile, false) }, density)
+                // a tile ends here with the first line of its name: most names have one, and the room for a second one below it is empty
+                val words = with(density) { 81.dp.roundToPx() }.coerceAtMost(tile)
+                val high = listCut(scroll.viewportSize, List((all.size + columns - 1) / columns) { r -> RowSpot(lead + r * step, lead + r * step + words, false) }, density)
                 if (high < scroll.viewportSize) most = with(density) { (card - (scroll.viewportSize - high)).toDp() }
             }
             FireShareCard(

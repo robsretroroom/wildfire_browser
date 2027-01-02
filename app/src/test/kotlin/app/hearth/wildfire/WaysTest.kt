@@ -1197,11 +1197,11 @@ class WaysTest : RealApp() {
     private fun shareWays(across: Int, n: Int) = withApps(List(n) { "App ${it + 100}" } ) { inApp(true) { a ->
         page(a); a.share(); letRun(700)
         val want = (a.dialog as Dlg.Share).apps!!.map { it.name } + last
-        // where more follow, the next row shows at the lower edge: at least a third of an icon
+        // where more follow, the lower edge goes through a row, between the middle of its icons and the first line of its names
         val list = items(a).filter { words(it).singleOrNull() in want }
         if (list.any { it.boundsInWindow.height < it.size.height - 1 }) {
             val cut = list.filter { it.boundsInWindow.height > 0 && it.boundsInWindow.height < it.size.height - 1 }
-            assertTrue("nothing shows that more follow", cut.isNotEmpty() && cut.all { it.boundsInWindow.height > it.size.height * 0.25f })
+            assertTrue("nothing shows that more follow: ${cut.map { it.boundsInWindow.height / it.size.height }}", cut.isNotEmpty() && cut.all { it.boundsInWindow.height in it.size.height * 0.3f..it.size.height * 0.73f })
         }
         val card = nodes(a).last { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Share" }.boundsInWindow
         fun here(i: Int, how: String) {
