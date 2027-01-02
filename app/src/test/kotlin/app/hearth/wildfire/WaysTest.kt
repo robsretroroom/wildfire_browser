@@ -1032,6 +1032,193 @@ class WaysTest : RealApp() {
         round(0, "AMOLED")
     }
 
+    /** While Wildfire matches Hearth, Hearth's "See-through menus" counts at once, also in the quick menu, and the row does nothing. */
+    @Test @Config(shadows = [NoPixelCopy::class]) fun hearthsGlass() = inApp(true) { a ->
+        FireStill.test = null
+        fun taken() = app.hearth.wildfire.firelight.FireStills.taken
+        fun asked(want: Int, what: String, open: () -> Unit = { a.dialog = Dlg.Pick("Text size", listOf("100%", "110%"), 0) {} }) {
+            val before = taken(); open(); letRun(500)
+            assertEquals(what, want, taken() - before)
+            a.dialog = null; if (a.menuUp) a.close(); letRun(900)
+        }
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600)
+        a.prefs.matchHearth = true
+        asked(0, "an older Hearth, the own one off")
+        a.prefs.seeThrough = true; letRun(100); asked(1, "an older Hearth, the own one on")
+        a.prefs.hearthSeeThrough = 0; a.updateLook(); letRun(300); asked(0, "Hearth: off")
+        fun row() = nodes(a).filter { n -> words(n).any { "Set in Hearth" in it && ("On" in it || "Off" in it) } }.flatMap { words(it) }.toString()
+        assertTrue(row(), "Off \u00B7 Set in Hearth" in row())
+        a.prefs.hearthSeeThrough = 1; letRun(300); asked(1, "Hearth: on, while the app is open")
+        assertTrue(row(), "On \u00B7 Set in Hearth" in row())
+        putFocus(item(a, "See-through menus")); a.key(A); letRun(300)
+        assertTrue("A does nothing", a.prefs.seeThrough && a.prefs.glass)
+        a.prefs.seeThrough = false; letRun(300)
+        a.key(B); letRun(300); a.key(B); letRun(600)
+        page(a); asked(1, "the quick menu") { a.overlay = Overlay.MENU }
+        a.prefs.matchHearth = false; letRun(300); asked(0, "matching ended")
+    }
+
+    // ---- hints with the cursor, and what is open over a page ----
+
+    /** With "With the cursor" a page with anything open over it looks exactly as with "Always", and the page's view keeps its size. */
+    private fun asAlways() = inApp(true) { a ->
+        page(a)
+        val t = a.browser.tab!!
+        fun picture(): java.awt.image.BufferedImage { val f = java.io.File("build/cursor.png"); a.window.decorView.captureRoboImage(f.path); return javax.imageio.ImageIO.read(f) }
+        fun same(x: java.awt.image.BufferedImage, y: java.awt.image.BufferedImage): Int {
+            var n = 0
+            // not the header: its time may go on between two pictures
+            for (v in x.height / 4 until x.height) for (u in 0 until x.width) if (x.getRGB(u, v) != y.getRGB(u, v)) n++
+            return n
+        }
+        fun mode(m: Int) { a.prefs.hintMode = m; a.updateLook(); letRun(500) }
+        for ((what, open) in listOf<Pair<String, () -> Unit>>(
+            "a question" to { a.dialog = Dlg.Confirm("Clear?", "", "Clear") {} },
+            "a list" to { a.dialog = Dlg.Pick("Text size", listOf("100%", "110%"), 0) {} },
+            "a held link" to { a.dialog = Dlg.Menu("Samus Aran", a.heldItems(t, "https://example.org/", null, null, "Samus Aran"), null) },
+            "the address bar" to { a.dialog = Dlg.Address },
+            "the quick menu" to { a.overlay = Overlay.MENU },
+        )) {
+            mode(HINTS_CURSOR)
+            val high = a.geckoView!!.height
+            assertEquals("$what: nothing over the page", 0f, a.hintsOver)
+            open(); letRun(700)
+            assertTrue("$what: the ground", a.hintsOver > 0f)
+            assertEquals("$what: the page keeps its size", high, a.geckoView!!.height)
+            val seen = a.pageSeen()!!.bottom
+            val cursor = picture()
+            mode(0)
+            assertEquals("$what: as with Always", 0, same(picture(), cursor))
+            assertEquals("$what: what the glass shows of the page", a.pageSeen()!!.bottom.toFloat(), seen.toFloat(), 2f)
+            mode(HINTS_CURSOR)
+            a.dialog = null; if (a.menuUp) a.close(); letRun(900)
+            assertEquals("$what: it goes back", 0f, a.hintsOver)
+            assertEquals("$what: and its size is the same", high, a.geckoView!!.height)
+        }
+    }
+    @Test @Config(qualifiers = WIDE) fun asAlwaysWide() = asAlways()
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun asAlwaysOnFourToThree() = asAlways()
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun asAlwaysOnSquare() = asAlways()
+    @Test @Config(qualifiers = UPRIGHT) fun asAlwaysUpright() = asAlways()
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun asAlwaysSideways() = asAlways()
+
+    // ---- Share ----
+
+    /** [names] on the device, each an app that takes text. Their icons and names are read at once. */
+    private fun withApps(names: List<String>, test: () -> Unit) {
+        val pm = shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+        names.forEachIndexed { i, n ->
+            val own = "com.example.share$i"
+            pm.installPackage(android.content.pm.PackageInfo().also { info ->
+                info.packageName = own
+                info.applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = own; it.nonLocalizedLabel = n }
+                info.activities = arrayOf(android.content.pm.ActivityInfo().also { it.packageName = own; it.name = "$own.Send"; it.exported = true; it.nonLocalizedLabel = n; it.applicationInfo = info.applicationInfo })
+            })
+            pm.addIntentFilterForActivity(ComponentName(own, "$own.Send"), IntentFilter(Intent.ACTION_SEND).also { it.addCategory(Intent.CATEGORY_DEFAULT); it.addDataType("text/plain") })
+        }
+        val real = Shares.io
+        Shares.io = java.util.concurrent.Executor { it.run() }
+        try { test() } finally { Shares.io = real }
+    }
+    private fun tiles(a: MainActivity) = items(a).filter { it.boundsInWindow.height > 0 || it.size.height > 0 }.map { words(it) }.filter { it.size == 1 }.map { it[0] }
+    private fun lastStarted(a: MainActivity): Intent? { var last: Intent? = null; while (true) last = shadowOf(a).nextStartedActivity ?: return last }
+    private val android = app.hearth.wildfire.firelight.FireShareWords.ANDROID
+
+    /** The names in their order, the focus, what is opened, and the one used last. */
+    @Test fun sharesAPage() = withApps(listOf("Signal", "Gmail", "notes")) { inApp(true) { a ->
+        page(a); lastStarted(a)
+        fun order() = tiles(a).filter { it in listOf("Signal", "Gmail", "notes", android) }
+        a.share(); letRun(600)
+        assertEquals(listOf("Gmail", "notes", "Signal", android), order())
+        assertEquals(listOf("Gmail"), onFocus(a))
+        a.key(KeyEvent.KEYCODE_DPAD_RIGHT); a.key(KeyEvent.KEYCODE_DPAD_RIGHT); letRun(200); assertEquals(listOf("Signal"), onFocus(a))
+        a.key(A); letRun(300)
+        val went = lastStarted(a)!!
+        assertEquals(Intent.ACTION_SEND, went.action); assertEquals("https://example.org/", went.getStringExtra(Intent.EXTRA_TEXT)); assertEquals("com.example.share0", went.component?.packageName)
+        assertNull("choosing closes it", a.dialog)
+        a.share(); letRun(600)
+        assertEquals("the one used last comes first", listOf("Signal", "Gmail", "notes", android), order()); assertEquals(listOf("Signal"), onFocus(a))
+        // B closes it, and nothing opens
+        a.key(B); letRun(300); assertNull(a.dialog); assertNull(lastStarted(a))
+        // a private tab doesn't say which one was used
+        a.shareAddress("https://example.org/b", "B", private = true); letRun(600)
+        a.key(KeyEvent.KEYCODE_DPAD_RIGHT); a.key(A); letRun(300)
+        assertEquals("com.example.share1", lastStarted(a)!!.component?.packageName)
+        a.share(); letRun(600); assertEquals("Signal", order().first())
+        // the last one is Android's own
+        repeat(3) { a.key(KeyEvent.KEYCODE_DPAD_RIGHT) }; assertEquals(listOf(android), onFocus(a))
+        a.key(A); letRun(300)
+        assertEquals(Intent.ACTION_CHOOSER, lastStarted(a)!!.action); assertNull(a.dialog)
+    } }
+
+    /** From the quick menu the window lies over it, and back is the row it came from. From a held link the menu is gone. */
+    @Test fun shareComesBack() = withApps(listOf("Signal", "Gmail")) { inApp(true) { a ->
+        page(a)
+        a.overlay = Overlay.MENU; a.qamTab = QamTab.PAGE; letRun(900)
+        putFocus(item(a, "Share")); a.key(A); letRun(700)
+        assertTrue(a.dialog is Dlg.Share); assertEquals(listOf("Gmail"), onFocus(a))
+        a.key(B); letRun(700)
+        assertNull(a.dialog); assertTrue(a.menuUp); assertEquals(listOf("Share"), onFocus(a))
+        a.close(); letRun(900)
+        val t = a.browser.tab!!
+        a.dialog = Dlg.Menu("Samus Aran", a.heldItems(t, "https://example.org/new", null, null, "Samus Aran"), null); letRun(400)
+        while (onFocus(a) != listOf("Share link")) a.key(KeyEvent.KEYCODE_DPAD_DOWN)
+        a.key(A); letRun(600)
+        val d = a.dialog as Dlg.Share
+        assertEquals("https://example.org/new", d.text); assertEquals("Samus Aran", d.name); assertEquals("example.org/new", d.detail)
+    } }
+
+    @Test fun shareWithoutAnyApp() = withApps(emptyList()) { inApp(true) { a ->
+        page(a); a.share(); letRun(500)
+        assertNull("no window", a.dialog); assertEquals(SHARE_NONE, a.message?.text)
+    } }
+
+    /** An app that is removed while the window is open: a message, the window stays, and the app is gone from it. */
+    @Test fun shareWithAnAppThatIsGone() = withApps(listOf("Gmail", "Signal")) { inApp(true) { a ->
+        page(a); a.share(); letRun(600)
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).deletePackage("com.example.share0")
+        shadowOf(app).checkActivities(true)
+        a.key(A); letRun(300)
+        assertEquals(SHARE_GONE, a.message?.text)
+        assertEquals(listOf("Signal"), (a.dialog as Dlg.Share).apps!!.map { it.name }); assertEquals(listOf("Signal"), onFocus(a))
+        a.key(A); letRun(300); assertNull(a.dialog)
+    } }
+
+    /** The D-pad gets to every one of [n] apps and back, each one is whole in view with the focus, and a row has [across] tiles. */
+    private fun shareWays(across: Int, n: Int) = withApps(List(n) { "App ${it + 100}" } ) { inApp(true) { a ->
+        page(a); a.share(); letRun(700)
+        val want = (a.dialog as Dlg.Share).apps!!.map { it.name } + android
+        val card = nodes(a).last { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Share" }.boundsInWindow
+        fun here(i: Int, how: String) {
+            letRun(60)
+            assertEquals("$how to $i of ${want.size}", listOf(want[i]), onFocus(a))
+            val f = focused(a)!!
+            assertEquals("$how: ${want[i]} is whole in view", f.size.height.toFloat(), f.boundsInWindow.height, 1.5f)
+            assertTrue("$how: ${want[i]} in $card", f.boundsInWindow.bottom <= card.bottom && f.boundsInWindow.top >= card.top)
+        }
+        val rows = want.indices.chunked(across)
+        here(0, "first")
+        for ((r, row) in rows.withIndex()) {
+            for (i in row.drop(1)) { a.key(KeyEvent.KEYCODE_DPAD_RIGHT); here(i, "right") }
+            for (i in row.reversed().drop(1)) { a.key(KeyEvent.KEYCODE_DPAD_LEFT); here(i, "left") }
+            if (r < rows.lastIndex) { a.key(KeyEvent.KEYCODE_DPAD_DOWN); here(rows[r + 1][0], "down") }
+        }
+        // and up again, to the first row
+        for (r in rows.lastIndex - 1 downTo 0) { a.key(KeyEvent.KEYCODE_DPAD_UP); here(rows[r][0], "up") }
+        assertEquals("tiles side by side", across, items(a).filter { words(it).singleOrNull() in want }.map { it.positionInWindow.x }.distinct().size)
+    } }
+    @Test @Config(qualifiers = WIDE) fun shareWaysWide() { shareWays(5, 12) }
+    @Test @Config(qualifiers = WIDE) fun shareWaysForty() { shareWays(5, 40) }
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi") fun shareWaysLarge() { shareWays(5, 12) }
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun shareWaysOnFourToThree() { shareWays(4, 12) }
+    /** A large 4:3 screen: the kit would count five by Android's size of it. */
+    @Test @Config(qualifiers = "w1024dp-h768dp-land-mdpi") fun shareWaysOnLargeFourToThree() { shareWays(4, 12) }
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun shareWaysOnSquare() { shareWays(4, 12) }
+    @Test @Config(qualifiers = "w720dp-h720dp-hdpi") fun shareWaysOnLargeSquare() { shareWays(4, 12) }
+    @Test @Config(qualifiers = UPRIGHT) fun shareWaysUpright() { shareWays(3, 12) }
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun shareWaysSideways() { shareWays(5, 12) }
+
     /** Behind an open window the page's hints, the settings' and the quick menu's are gone: only the window's own stand there. */
     @Test fun hintsOfTheWindowAlone() = inApp(true) { a ->
         // a bar of hints is one text

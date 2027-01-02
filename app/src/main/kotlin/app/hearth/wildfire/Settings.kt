@@ -178,12 +178,12 @@ private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: B
  * One setting, the kit's row. [sub] is its line, [about] what the panel beside the page says, in full. [on] a switch, [value] what
  * it is set to, [bar] a value on a bar, [opens] the arrow. [locked] says why it can't be changed here: greyed, still a focus stop,
  * and A does nothing; [hearth]: because Hearth sets it, so it has the small lock. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
- * [download]: what the row stands for is being downloaded. [theme]: the theme this row chooses, for its preview.
+ * [download]: what the row stands for is being downloaded. [theme]: the theme this row chooses, for its preview. [keepsSub]: its line stays while it is locked, because [value] says why.
  */
 @Composable
 internal fun Setting(
     title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
-    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, theme: FireTheme? = null, onClick: () -> Unit = {},
+    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, theme: FireTheme? = null, keepsSub: Boolean = false, onClick: () -> Unit = {},
 ) {
     val fire = LocalFire.current
     val anim = LocalAnim.current
@@ -193,7 +193,7 @@ internal fun Setting(
     val text = about ?: sub.orEmpty()
     LaunchedEffect(item.focused, title, text, works, theme) { if (item.focused) rows.on(title, text, works, theme.takeIf { works }) }
     FireScrollEnds(item.focused, first, last, rows.list, anim)
-    FireSettingRow(title, fire, item.focused, item.modifier, sub = locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download, onLockedTap = if (hearth) HEARTH_SETS else null) {
+    FireSettingRow(title, fire, item.focused, item.modifier, sub = if (keepsSub) sub else locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download, onLockedTap = if (hearth) HEARTH_SETS else null) {
         when {
             on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
             bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)
@@ -401,7 +401,7 @@ private fun HearthPage(a: MainActivity) {
     }
     Group("Hearth")
     Setting(
-        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth && found,
+        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour, see-through menus and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth && found,
         locked = without, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(
@@ -427,12 +427,13 @@ private fun LookPage(a: MainActivity) {
         ) { s.themeIndex = i; a.changed() }
     }
     val amoled = LocalFire.current.mode == FireMode.Amoled
-    // on the lowest screens the kit's text is a line too long for "About this setting": without its last words there, which the row says itself on AMOLED
-    val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density < with(LocalDensity.current) { 424.dp.toPx() }
-    val about = if (low) FireSettingWords.SEE_THROUGH_ABOUT.replace(", and so does AMOLED", "") else FireSettingWords.SEE_THROUGH_ABOUT
-    Setting(FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, about, on = s.seeThrough) {
-        s.seeThrough = !s.seeThrough; a.changed()
-    }
+    val hearthGlass = s.hearthGlass
+    Setting(
+        FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB,
+        if (hearthGlass != null) "Hearth sets it. Turn off Match Hearth on the Hearth page to choose it here." else FireSettingWords.SEE_THROUGH_ABOUT,
+        value = hearthGlass?.let { (if (it) "On" else "Off") + " \u00B7 Set in Hearth" }, on = if (hearthGlass == null) s.seeThrough else null,
+        locked = if (hearthGlass != null) "Set in Hearth" else null, hearth = true, keepsSub = true,
+    ) { s.seeThrough = !s.seeThrough; a.changed() }
     AccentColours(accent, locked) { s.accent = it; a.changed() }
     Group("Screen")
     Setting("Hide bars while scrolling", "The page gets the whole screen", "Scroll down and they go, up and they are back. R3 held hides them until held again.", on = s.hideBars) {

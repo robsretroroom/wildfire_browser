@@ -103,8 +103,9 @@ object HearthTheme {
                     prefs.hearthConfirm = answer.confirm
                     prefs.hearthLetter = answer.letter
                     prefs.hearthVolume = answer.volume
+                    prefs.hearthSeeThrough = answer.seeThrough
                     observe(app, prefs)
-                } else if (!there) prefs.hearthVolume = -1
+                } else if (!there) { prefs.hearthVolume = -1; prefs.hearthSeeThrough = -1 }
                 listeners.toList().forEach { it() }
                 if (again) { again = false; refresh(ctx, prefs) }
             }
@@ -127,8 +128,8 @@ object HearthTheme {
         }
     }
 
-    /** Hearth's look, its confirm button, the letter printed on it ("": nobody answered, or an older Hearth) and its sound volume (-1: an older Hearth). */
-    internal class Answer(val look: HearthLook, val confirm: String, val letter: String, val volume: Int)
+    /** Hearth's look, its confirm button, the letter printed on it ("": nobody answered, or an older Hearth) its sound volume and its "See-through menus", 0 or 1 (both -1: an older Hearth). */
+    internal class Answer(val look: HearthLook, val confirm: String, val letter: String, val volume: Int, val seeThrough: Int)
 
     /** What Hearth says, or null when there is no usable answer. */
     private fun ask(app: Context, dark: Boolean): Answer? {
@@ -155,7 +156,7 @@ object HearthTheme {
         )
         // the names go into one saved line, which is split at "|"
         val look = HearthLook(pal, text("mode").orEmpty().replace("|", ""), text("accentName").orEmpty().replace("|", ""))
-        return Answer(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("confirmLetter").orEmpty().takeIf { it == "A" || it == "B" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1)
+        return Answer(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("confirmLetter").orEmpty().takeIf { it == "A" || it == "B" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1, text("seeThrough")?.toIntOrNull()?.takeIf { it == 0 || it == 1 } ?: -1)
     }
 
     private fun isInstalled(app: Context): Boolean = try {

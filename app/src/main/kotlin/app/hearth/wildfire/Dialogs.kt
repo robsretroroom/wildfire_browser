@@ -89,6 +89,12 @@ sealed class Dlg {
     ) : Dlg()
     /** What can be done with one thing that was held, such as a link, beside where it was held ([at], in the window; null where that is not known). */
     class Menu(val title: String, val items: List<MenuItem>, val at: Offset?) : Dlg()
+    /** "Share": the apps that take the address [text]. [name] and [detail] say what it is, [site] is its host, [picture] the address of a picture. [apps] is null until they are found. */
+    class Share(val text: String, val name: String, val detail: String, val site: String, val picture: Boolean, val private: Boolean) : Dlg() {
+        var apps by mutableStateOf<List<ShareApp>?>(null)
+        /** The window is closed: no more icons are read. */
+        @Volatile var gone = false
+    }
     /** The page of licences. [open]: the one whose text has the page to itself, on a narrow screen; -1 for the list. */
     class Licences : Dlg() { var open by mutableIntStateOf(-1) }
     /** What Wildfire is, whose, and what it is based on. */
@@ -124,6 +130,7 @@ fun DialogHost(a: MainActivity, bar: Dp = 0.dp) {
         is Dlg.Pick -> PickDialog(a, bar, d)
         is Dlg.Confirm -> ConfirmDialog(a, bar, d)
         is Dlg.Menu -> MenuView(d.title, d.items.map { it.label to it.icon }, d.at, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.items[i].action() }
+        is Dlg.Share -> ShareDialog(a, bar, d)
         is Dlg.Licences -> LicencesDialog(a, d)
         is Dlg.About -> AboutDialog(a, bar)
         is Dlg.Address -> {} // in the header: AddressScreen, drawn by BrowserScreen

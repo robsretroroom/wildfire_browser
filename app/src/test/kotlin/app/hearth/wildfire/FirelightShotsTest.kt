@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -1383,7 +1384,7 @@ class FirelightShotsTest {
             }
         }
         pages("new")
-        lookOfHearth { rule.runOnIdle { a.prefs.matchHearth = true; a.prefs.hearthLayout = true; a.prefs.hearthLetter = "A"; a.prefs.hearthVolume = 40; a.updateLook() }; pages("Hearth") }
+        lookOfHearth { rule.runOnIdle { a.prefs.matchHearth = true; a.prefs.hearthLayout = true; a.prefs.hearthLetter = "A"; a.prefs.hearthVolume = 40; a.prefs.hearthSeeThrough = 1; a.updateLook() }; pages("Hearth") }
         withCard("1234-5678") { withUpdate(52) { pages("card and update") } }
         for (answer in FireUpdateAnswer.entries) withAnswer(answer) { pages("$answer") }
         for (text in listOf(
@@ -1674,6 +1675,8 @@ class FirelightShotsTest {
         org.junit.Assert.assertEquals("", ask(mapOf("confirmLetter" to "")).letter)
         org.junit.Assert.assertEquals("", ask(emptyMap()).letter)
         org.junit.Assert.assertEquals("right", ask(emptyMap()).confirm)
+        org.junit.Assert.assertEquals("an older Hearth", -1, ask(emptyMap()).seeThrough)
+        for ((said, want) in listOf("0" to 0, "1" to 1, "" to -1, "2" to -1, "on" to -1)) org.junit.Assert.assertEquals(said, want, ask(mapOf("seeThrough" to said)).seeThrough)
     }
 
     /** "Confirm button": the press, then the question about its letter, then the message. */
@@ -3533,6 +3536,95 @@ class FirelightShotsTest {
     }
 
     /** "See-through menus" is off at first and stands in the backup; a backup that doesn't name it leaves it as it is, like every other setting. */
+    // ---- kit gamma ----
+
+    /** "With the cursor" over a web page, with [top] open: the page ends above the bar, which has its ground. [menu]: the page's hints stay, dimmed. */
+    private fun cursorWindow(name: String, mode: ThemeMode = ThemeMode.DARK, square: Boolean = false, menu: Boolean = false, top: @Composable () -> Unit) {
+        onlyTop = true
+        try {
+            realScreen(name, mode, square = square) {
+                val a = remember { org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get() }
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) { Top(); FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = true) { WikiPage() } }
+                    HintsOver(a, true, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), slides = false) { Bottom(if (menu) pageHints else emptyList(), downloads = menu) }
+                    top()
+                }
+            }
+        } finally { onlyTop = false; windowOpen = false }
+    }
+    @Test @Config(qualifiers = G2) fun cursorQuestion() = cursorWindow("real_cursor_question") { Question() }
+    @Test @Config(qualifiers = G2) fun cursorQuestionLight() = cursorWindow("real_cursor_question_light", ThemeMode.LIGHT) { Question() }
+    @Test @Config(qualifiers = G2) fun cursorBookmarks() = cursorWindow("real_cursor_bookmarks") { BookmarkWindow() }
+    @Test @Config(qualifiers = G2) fun cursorMenu() = cursorWindow("real_cursor_menu", menu = true) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun cursorLink() = cursorWindow("real_cursor_link") { GlassLink() }
+    @Test @Config(qualifiers = SQUARE) fun cursorQuestionSquare() = cursorWindow("real_cursor_question_43", square = true) { Question() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun cursorQuestionOneToOne() = cursorWindow("real_cursor_question_11", square = true) { Question() }
+    @Test @Config(qualifiers = PHONE) fun cursorQuestionUpright() = cursorWindow("real_cursor_question_upright", square = true) { Question() }
+    @Test @Config(qualifiers = SIDEWAYS) fun cursorQuestionSideways() = cursorWindow("real_cursor_question_sideways") { Question() }
+
+    private val shareNames = listOf("Messages", "Gmail", "Bluetooth", "Nearby Share", "Save to Drive", "Telegram", "Syncthing", "Signal", "Notes", "Photos", "K-9 Mail", "Keep")
+    /** Round and square icons of no real app; every fourth a white outline, which takes the colour of the words. */
+    private fun shareApps(names: List<String>) = names.mapIndexed { i, n ->
+        val outline = i % 4 == 3
+        val b = android.graphics.Bitmap.createBitmap(88, 88, android.graphics.Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = if (outline) -1 else listOf(0xFF2E7D32, 0xFFC62828, 0xFF1565C0, 0, 0xFFEF6C00)[i % 5].toInt().let { if (it == 0) 0xFF6A1B9A.toInt() else it }; if (outline) { style = android.graphics.Paint.Style.STROKE; strokeWidth = 7f } }
+        android.graphics.Canvas(b).run { if (i % 2 == 0) drawCircle(44f, 44f, 42f, paint) else drawRoundRect(6f, 6f, 82f, 82f, 20f, 20f, paint) }
+        FireShareApp(n, b.asImageBitmap(), outline)
+    }
+    @Composable
+    private fun ShareWindow(names: List<String> = shareNames, title: String = "Super Metroid \u2013 Wikipedia", detail: String = "en.wikipedia.org/wiki/Super_Metroid", picture: Boolean = false) =
+        Window { bar, hints -> ShareView(title, detail, null, if (picture) FireIcons.image else FireIcons.globe, remember(names) { shareApps(names) }, bar, Modifier, hints, {}) {} }
+
+    @Test @Config(qualifiers = G2) fun realShare() = realScreen("real_share") { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun realShareLight() = realScreen("real_share_light", ThemeMode.LIGHT, focus = { focusOn("Nearby Share") }) { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun realShareAmoled() = realScreen("real_share_amoled", ThemeMode.AMOLED) { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun realShareEnd() = realScreen("real_share_end", focus = { focusOn(FireShareWords.ANDROID) }) { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun realShareOne() = realScreen("real_share_one") { ShareWindow(shareNames.take(1)) }
+    @Test @Config(qualifiers = G2) fun realShareForty() = realScreen("real_share_forty", focus = { focusOn("App 23") }) { ShareWindow(List(40) { "App $it" }) }
+    @Test @Config(qualifiers = G2) fun realShareLong() = realScreen("real_share_long") {
+        ShareWindow(listOf("Send to my other handheld over the local network", "Donaudampfschifffahrtsgesellschaft") + shareNames, "A page with a very long name that goes on and on, far beyond what two lines of this window can ever show \u2013 and its end", "example.org/" + "a-long-way/".repeat(12), picture = true)
+    }
+    @Test fun realShareLarge() = realScreen("real_share_large") { ShareWindow() }
+    @Test @Config(qualifiers = SQUARE) fun realShareSquare() = realScreen("real_share_43", square = true) { ShareWindow() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun realShareOneToOne() = realScreen("real_share_11", square = true) { ShareWindow() }
+    @Test @Config(qualifiers = PHONE) fun realSharePhone() = realScreen("real_share_phone", phone = true) { ShareWindow() }
+    @Test @Config(qualifiers = SIDEWAYS) fun realShareSideways() = realScreen("real_share_sideways") { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun glassShare() = seeThrough("real_glass_share") { ShareWindow() }
+    @Test @Config(qualifiers = G2) fun glassShareAmoled() = seeThrough("real_glass_share_amoled", ThemeMode.AMOLED) { ShareWindow() }
+    @Test @Config(qualifiers = PHONE) fun glassSharePhone() = seeThrough("real_glass_share_phone", phone = true) { ShareWindow() }
+
+    /** Hearth sets "See-through menus": the lock, and what Hearth has. */
+    private fun hearthGlass(name: String, mode: ThemeMode = ThemeMode.DARK, on: Int = 1, phone: Boolean = false, square: Boolean = false) = lookOfHearth {
+        realScreen(name, mode, phone = phone, square = square, focus = { focusOn("See-through menus") }) {
+            AppSettings(SettingsPages.LOOK) { it.matchHearth = true; it.hearthSeeThrough = on; it.hearthLook = HearthLook(palette(mode, ORANGE), mode.name.lowercase(), "Orange").save() }
+        }
+    }
+    @Test @Config(qualifiers = G2) fun hearthGlassOn() = hearthGlass("real_see_through_hearth")
+    @Test @Config(qualifiers = G2) fun hearthGlassOff() = hearthGlass("real_see_through_hearth_off", on = 0)
+    @Test @Config(qualifiers = G2) fun hearthGlassAmoled() = hearthGlass("real_see_through_hearth_amoled", ThemeMode.AMOLED)
+    @Test @Config(qualifiers = SQUARE) fun hearthGlassSquare() = hearthGlass("real_see_through_hearth_43", square = true)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun hearthGlassOneToOne() = hearthGlass("real_see_through_hearth_11", square = true)
+    @Test @Config(qualifiers = PHONE) fun hearthGlassPhone() = hearthGlass("real_see_through_hearth_phone", on = 0, phone = true)
+    @Test @Config(qualifiers = SIDEWAYS) fun hearthGlassSideways() = hearthGlass("real_see_through_hearth_sideways")
+
+    /** Hearth's "See-through menus" counts only while Match Hearth is on and Hearth sends it. The own choice stays, also in a backup, which holds neither Hearth's nor the app used last. */
+    @Test fun whoseGlass() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val p = Prefs(app)
+        p.seeThrough = true; p.matchHearth = true
+        val before = Backup.json(app, p)
+        for ((hearth, want) in listOf(-1 to true, 0 to false, 1 to true)) { p.hearthSeeThrough = hearth; org.junit.Assert.assertEquals("$hearth", want, p.glass) }
+        p.hearthSeeThrough = 0; p.shareLast = "com.example/com.example.Send"
+        org.junit.Assert.assertEquals("the backup", before, Backup.json(app, p))
+        org.junit.Assert.assertTrue("the own choice", p.seeThrough)
+        p.matchHearth = false
+        org.junit.Assert.assertTrue("matching ended", p.glass)
+        p.matchHearth = true; p.seeThrough = false; p.hearthSeeThrough = 1
+        org.junit.Assert.assertTrue("Hearth's, the own one is off", p.glass)
+        Backup.restore(app, p, before)
+        org.junit.Assert.assertTrue("restored", p.seeThrough); org.junit.Assert.assertEquals("stays on the device", "com.example/com.example.Send", p.shareLast)
+    }
+
     @Test fun seeThroughInTheBackup() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val p = Prefs(app)

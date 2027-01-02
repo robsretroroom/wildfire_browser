@@ -181,7 +181,7 @@ fun BrowserScreen(a: MainActivity) {
     val saving = downloadsWork()
     // what "See-through menus" shows of a web page, which the engine draws by itself: in memory only, and gone with the menu
     val content = remember(a) { FireContent({ a.pageSeen() }, { give -> a.pagePicture(give) }) }
-    val seeThrough = a.settingsVersion.let { a.prefs.seeThrough }
+    val seeThrough = a.settingsVersion.let { a.prefs.glass }
     val overPage = tab != null && !tab.isStart && a.overlay != Overlay.SETTINGS && !a.setup
     val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
     val above = WindowInsets.displayCutout.union(WindowInsets.statusBars)
@@ -286,8 +286,9 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
 
-        // the find bar and the tour need their hints: there they are up without the cursor. A window brings its own, without this ground
-        if (hintsOver) HintsOver(a, a.dialog == null && (a.overlay != Overlay.TABS && a.hintsUp || a.findOpen || a.touring), Modifier.align(Alignment.BottomCenter)) { hints() }
+        // the find bar and the tour need their hints: there they are up without the cursor. While a menu, a window or the address bar is open the page ends
+        // above the bar, as with "Always": the window's own hints stand on this ground, at once, as the window does
+        if (hintsOver) HintsOver(a, a.dialog != null || a.menuUp || a.overlay != Overlay.TABS && a.hintsUp || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter), slides = a.dialog == null) { hints() }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
         if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
@@ -597,11 +598,11 @@ fun BrowseBar(hints: List<Pair<String, String>>, own: (@Composable () -> Unit)? 
 
 /**
  * The hints over the lower edge of a web page ([HINTS_CURSOR]), sliding in from below while [up]: a part of the frame, in its plain colour.
- * The page behind keeps its size; the bar brings the page's two round corners with it.
+ * [slides] false: there at once, under a window. The page behind keeps its size; the bar brings the page's two round corners with it.
  */
 @Composable
-internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, hints: @Composable () -> Unit) {
-    val away by animateFloatAsState(if (up) 0f else 1f, tween(if (LocalAnim.current) 180 else 0), label = "hints")
+internal fun HintsOver(a: MainActivity, up: Boolean, modifier: Modifier, slides: Boolean = true, hints: @Composable () -> Unit) {
+    val away by animateFloatAsState(if (up) 0f else 1f, tween(if (slides && LocalAnim.current) 180 else 0), label = "hints")
     val height = with(LocalDensity.current) { FireSpec.BAR.toPx() }
     // the page ends above the lower edge of the screen, so less of it lies under the hints
     val onPage = height - with(LocalDensity.current) { WILDFIRE_EDGE.toPx() }

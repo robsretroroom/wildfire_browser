@@ -52,12 +52,22 @@ val letterNames = listOf("A", "B")
 class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
     private val app: Context = ctx.applicationContext
     private val p: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire", Context.MODE_PRIVATE)
+    /** What belongs to this device alone, in a file of its own: a backup reads only the other one. */
+    private val device: SharedPreferences = ctx.applicationContext.getSharedPreferences("wildfire-device", Context.MODE_PRIVATE)
 
     // Look
     /** Use Hearth's colours. Wildfire's own theme and accent stay saved. Off on a new install, as in Cauldron and Ember. */
     var matchHearth by bool("matchHearth", false)
-    /** "See-through menus". */
+    /** "See-through menus", Wildfire's own choice. Hearth's counts while Match Hearth is on ([glass]). */
     var seeThrough by bool("seeThrough", false)
+    /** What Hearth says of it: 0 or 1; -1 without Hearth, or with one that does not send it. */
+    var hearthSeeThrough by int("hearthSeeThrough", -1, device)
+    /** Hearth's value while Wildfire matches it, else null: then Wildfire's own counts. */
+    val hearthGlass: Boolean? get() = if (matchHearth && hearthSeeThrough >= 0) hearthSeeThrough == 1 else null
+    /** Whether the menus are see-through right now. */
+    val glass: Boolean get() = hearthGlass ?: seeThrough
+    /** The app that an address was shared with last. */
+    var shareLast by str("shareLast", "", device)
     var themeIndex by int("theme", 1)
     var accent by int("accent", 0)
     /** The button hints at the bottom ([hintNames]). Who had them off before there were three choices keeps them off. */
@@ -212,12 +222,12 @@ class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
         override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getBoolean(k, d) }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(k, value).apply(); tick.move() }
     }
-    private fun int(k: String, d: Int) = object : ReadWriteProperty<Any?, Int> {
+    private fun int(k: String, d: Int, p: SharedPreferences = this.p) = object : ReadWriteProperty<Any?, Int> {
         private val tick = Tick()
         override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getInt(k, d) }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(k, value).apply(); tick.move() }
     }
-    private fun str(k: String, d: String) = object : ReadWriteProperty<Any?, String> {
+    private fun str(k: String, d: String, p: SharedPreferences = this.p) = object : ReadWriteProperty<Any?, String> {
         private val tick = Tick()
         override fun getValue(thisRef: Any?, property: KProperty<*>) = tick.read { p.getString(k, d) ?: d }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(k, value).apply(); tick.move() }

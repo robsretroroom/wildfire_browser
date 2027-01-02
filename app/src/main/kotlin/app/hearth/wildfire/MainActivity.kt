@@ -716,8 +716,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
     fun share() {
         val t = browser.tab ?: return
         if (t.isStart) return
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.url)
-        runCatching { startActivity(Intent.createChooser(i, null)) }
+        shareAddress(t.url, t.label, t.private)
+    }
+
+    /** The window "Share" for [url]. [name]: what the page or the link is called, null where nothing says it. */
+    internal fun shareAddress(url: String, name: String?, private: Boolean, picture: Boolean = false) {
+        val short = url.take(300).removePrefix("https://").removePrefix("http://").take(200)
+        dialog = Dlg.Share(url, (name ?: host(url)).ifBlank { if (picture) "Picture" else "Link" }.take(200), short, host(url), picture, private)
     }
 
     /** Puts the page on the home screen, with the site's icon when it has one. */
@@ -946,6 +951,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             r.top = maxOf(r.top, (screen + barsSlide.seenTop).roundToInt())
             r.bottom = minOf(r.bottom, (screen + barsSlide.seenEnd).roundToInt())
         }
+        // the hints that lie over its lower edge have a ground of their own
+        r.bottom -= hintsOver.roundToInt()
         return r.takeIf { it.top < it.bottom }
     }
 
@@ -1108,7 +1115,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             items += MenuItem("Open in new tab", FireIcons.tabs) { openInBackground(link, tab.private) }
             if (!tab.private) items += MenuItem("Open in private tab", FireIcons.mask) { openInBackground(link, true) }
             items += MenuItem("Copy link", FireIcons.copy) { copyText(link, "Link copied") }
-            items += MenuItem("Share link", FireIcons.share) { shareText(link) }
+            items += MenuItem("Share link", FireIcons.share) { shareAddress(link, label, tab.private) }
             if (loads(link)) items += MenuItem("Download link", FireIcons.download) { downloadUrl(tab, link) }
             items += MenuItem("Save to bookmarks", FireIcons.bookmark) { saveBookmark(label ?: host(link), link) }
         }
@@ -1116,7 +1123,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
             items += MenuItem("Open picture in new tab", FireIcons.image) { openInBackground(src, tab.private) }
             if (loads(src)) items += MenuItem("Save picture", FireIcons.save) { downloadUrl(tab, src) }
             items += MenuItem("Copy picture address", FireIcons.copy) { copyText(src, "Picture address copied") }
-            items += MenuItem("Share picture", FireIcons.share) { shareText(src) }
+            items += MenuItem("Share picture", FireIcons.share) { shareAddress(src, label, tab.private, picture = true) }
         } else if (src != null && what != null) {
             items += MenuItem("Open $what in new tab", if (what == "video") FireIcons.video else FireIcons.music) { openInBackground(src, tab.private) }
             items += MenuItem("Copy $what address", FireIcons.copy) { copyText(src, "Address copied") }
@@ -1162,11 +1169,6 @@ class MainActivity : ComponentActivity(), Browser.Events {
     private fun copyText(text: String, done: String) {
         getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Wildfire", text))
         toast(done, ok = true)
-    }
-
-    private fun shareText(text: String) {
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        runCatching { startActivity(Intent.createChooser(i, null)) }
     }
 
     private fun saveBookmark(title: String, url: String) {

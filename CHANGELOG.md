@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-rc33
+
+A test version of 0.3.0 "Firelight", with kit gamma. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- New: a window for Share, for the controller
+- Hints no longer lie on the page's words
+- See-through menus can follow Hearth
+- "Share" for a page, a link or a picture's address opens a window of Wildfire's own, where the D-pad chooses the app. The one used last comes first, except from a private tab, and "Android's menu" is the last one.
+- With "Button hints" on "With the cursor", the page ends above the button bar while a menu, a window or the address bar is open, as with "Always". It doesn't load again and stays where it was.
+- While Wildfire matches Hearth, Hearth's "See-through menus" counts, as soon as your Hearth hands it over. Your own choice stays saved.
+
+The source of the Firelight kit (kit gamma), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/a0cf8f7
+
 ## 0.3.0-rc32
 
 A test version of 0.3.0 "Firelight", with kit beta. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

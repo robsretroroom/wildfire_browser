@@ -44,6 +44,11 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="http" />
         </intent>
+        <!-- the apps in the window "Share", which take a page's address -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
         <!-- to tell a start from the home screen from a link in another app -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
