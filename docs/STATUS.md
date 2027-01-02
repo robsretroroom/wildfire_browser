@@ -2,9 +2,9 @@
 
 Up to date on 2 January 2027. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc32** (version code 33, commit `5dbac70`, kit beta = `d27003c`), released on 2 January 2027. The newest full version is 0.2.0. All seven apps have the same number from rc31 on, so rc21 to rc30 don't exist.
+**Newest test version: 0.3.0-rc33** (version code 34, commit `78190b4`, kit gamma = `a0cf8f7`), released on 2 January 2027. The newest full version is 0.2.0. All seven apps have the same number from rc31 on, so rc21 to rc30 don't exist.
 
-The guide chat has checked rc20. rc31 and rc32 are not checked yet.
+The guide chat has checked rc20. rc31 to rc33 are not checked yet.
 
 ## What rc32 decided
 
@@ -12,31 +12,22 @@ The guide chat has checked rc20. rc31 and rc32 are not checked yet.
 
 **Glass with "See-through menus" on:** the quick menu's ground, the menu beside something held on a page (`Dlg.Menu`), the lists of `Dlg.Pick`. **Solid:** "Move" of a bookmark and "Which letter is on that button?" (`glass = false`), and every other window. **Fits no line of the table, left as it is:** the view of the tabs and the find bar.
 
-**Own choices, told to Paul in the report; the shorter text is fine with him until kit gamma:**
-- On the lowest screens (under 424 units) the switch's long text goes without ", and so does AMOLED": the kit's whole text is a line too long there.
+**Own choices, told to Paul in the report:**
 - "Address" and "Learn the confirm button" dim the bar too.
 - A press of A that Android cancels, or that is still held when Wildfire goes to the back, is forgotten as well.
 
 **Time and battery under a long list (Paul, 2 January 2027):** in every shape, where "Bookmarks", "History" or "Downloads" covers any part of the time or the battery, both are hidden while it is open, and back when it closes; where it touches neither, both stay. Nothing else in the header moves. `OverTime`, `underWindow` and `liesOverTime` in `Kit.kt`; tests `timeUnderLists…` and `timeUnderAList…`.
 
+## What rc33 decided
+
+- **Hints over a web page:** with "With the cursor", `HintsOver` is up while a menu, a window or the address bar is open, at once under a window. The page keeps its size. Only while an address is typed the page stands below the header, as it always did, also with "Always". `asAlways` in `WaysTest` compares both modes in every shape.
+- **"See-through menus" from Hearth:** `Prefs.glass` says what counts, `hearthGlass` is Hearth's value or null. Hearth's value and the app used last (`shareLast`) stand in the file "wildfire-device", which no backup reads; `Backup.kt` did not change.
+- **Share** (`Share.kt`), all said yes to by Paul: the window gets the screen's size in Wildfire's units around it, so a large 4:3 or square screen has four in a row; an app chosen in a private tab isn't kept; "No app can take this. Copy the address instead" and "This app didn't open. Choose another one"; "Share picture" has the window too. From the quick menu it opens over it, and B leads back to "Share".
+- Added by the chat, told to Paul in the report: with more apps than fit, the window gets a little lower, so that its edge goes through the names of a row (`listCut`). The kit alone ended exactly between two rows on 16:9, 4:3 and square.
+
 ## List for the next version
 
 What Paul reports or wishes goes here until he says "start". Nothing of it is built.
-
-**0.3.0-rc33 with kit gamma** (`a0cf8f71c6be965228ed46d54a8151a32290cded`, 46 in the code), version code 34. The page is `rounds/rc33.md` on `main` of the kit's repo: "For every app", "See-through menus follows Match Hearth", "Share and Open with", "Wildfire". Read it again at the start; where this list says something else, the page counts.
-
-1. **Hints over a web page** (Paul's fault in rc32, mockup 35, he said yes). With "Button hints" on "With the cursor", while a menu, a window or the address bar is open, the page ends above the bar, which has its ground, as with "Always". Then it goes back. `HintsOver` in `Screens.kt` stays up then: it lies over the page, so the page keeps its size, doesn't load again and stays where it was scrolled to. The quick menu and the glass' picture of the page (`seenPart`) need the same lower edge. Pictures and a test in this mode, in every shape; the tests had only "Always".
-2. **"See-through menus" follows Hearth** while Wildfire matches it, in the quick menu too. `HearthTheme.read` takes `seeThrough`, 0 or 1. The row is locked and says "On · Set in Hearth" or "Off · Set in Hearth"; on AMOLED its line stays. The own choice stays saved and in the backup. An older Hearth without it, or none: the own value, and the row isn't locked. Tests as on the page.
-3. **The window for "Share"** (`FireShareCard`), over a web page with `overContent = true`, in place of Android's popup: for the page (`share()`), a held link and a held picture's address (`shareText()`). `queries` in the manifest gets ACTION_SEND with text/plain. Tests: none, one, twelve and forty apps, a very long name, an app that goes away, the focus in every shape.
-4. **The long text of "See-through menus":** the own shortening in `LookPage` (`Settings.kt`) goes, when `aboutTextsFit` passes with the kit's new text.
-5. The menu beside a held link stays as it is, with its own hints. It has its own place (`Dialogs.kt`) and doesn't use `firePopupPlace`, which changes in kit gamma.
-
-**How the chat wants to do it, told to Paul on 2 January 2027:**
-- Hearth's value and the app used last go into a file of their own on the device, not into "wildfire", which the backup reads. So `Backup.kt` and what a backup holds don't change. If that can't be kept, stop before the release.
-- The kit's window counts its tiles by Android's screen size, Wildfire draws in its own units: on a large 4:3 or square screen it would take five in a row in place of four. The window gets the size in Wildfire's units (`LocalConfiguration` around it); the kit stays as it is.
-- Wildfire has no message yet for "no app at all". New: "No app can take this. Copy the address instead", and for an app that is gone or doesn't open: "This app didn't open. Choose another one".
-- An app chosen in a private tab isn't kept as the one used last.
-- The long text of "Match Hearth" in the settings names the see-through menus too, if it still fits. The short line, also the kit's in the setup, stays.
 
 ## Open faults
 
@@ -50,7 +41,9 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 
 Only what is new in a version, in five short lines at most. It goes out again with the next version, unless Paul reports something; that is then a fault.
 
-Nothing is open: Paul closed the whole list on 2 January 2027, with the points of 0.3.0-rc32.
+- "Share" with the real apps of the device: their names and icons, and that the chosen one gets the address.
+- "With the cursor" on a real page: a window, the quick menu and the address bar open, then closed.
+- "See-through menus" from Hearth, once Hearth has its rc33.
 
 ## Decisions that stand neither in the guide nor in the code's comments
 
