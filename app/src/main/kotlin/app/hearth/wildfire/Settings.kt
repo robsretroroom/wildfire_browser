@@ -428,7 +428,7 @@ private fun LookPage(a: MainActivity) {
     }
     val amoled = LocalFire.current.mode == FireMode.Amoled
     // on the lowest screens the kit's text is a line too long for "About this setting": without its last words there, which the row says itself on AMOLED
-    val low = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 424.dp.toPx() }
+    val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density < with(LocalDensity.current) { 424.dp.toPx() }
     val about = if (low) FireSettingWords.SEE_THROUGH_ABOUT.replace(", and so does AMOLED", "") else FireSettingWords.SEE_THROUGH_ABOUT
     Setting(FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, about, on = s.seeThrough) {
         s.seeThrough = !s.seeThrough; a.changed()
