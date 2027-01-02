@@ -7,6 +7,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.fireSolid
+import app.hearth.wildfire.firelight.FireContent
+import app.hearth.wildfire.firelight.FireStillKeep
+import app.hearth.wildfire.firelight.LocalFireContent
+import app.hearth.wildfire.firelight.LocalFireSeeThrough
 import app.hearth.wildfire.firelight.fireTitle
 import app.hearth.wildfire.firelight.wildfire.FireSurface
 import androidx.compose.ui.draw.clipToBounds
@@ -175,6 +179,10 @@ fun BrowserScreen(a: MainActivity) {
     // one for each tab, whether its bars show or not
     val work = pageWork(tab)
     val saving = downloadsWork()
+    // what "See-through menus" shows of a web page, which the engine draws by itself: in memory only, and gone with the menu
+    val content = remember(a) { FireContent({ a.pageSeen() }, { give -> a.pagePicture(give) }) }
+    val seeThrough = a.settingsVersion.let { a.prefs.seeThrough }
+    val overPage = tab != null && !tab.isStart && a.overlay != Overlay.SETTINGS && !a.setup
     val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
     val above = WindowInsets.displayCutout.union(WindowInsets.statusBars)
     FireBackdrop(fire) {
@@ -200,6 +208,10 @@ fun BrowserScreen(a: MainActivity) {
         CompositionLocalProvider(
             // the setup shows the time only held upright
             LocalStrip provides if (compact && !full && (upright || !a.setup)) with(Density(pxPerUnit, 1f)) { maxOf(24.dp, above.getTop(this).toDp()) } else 0.dp,
+            LocalCamera provides if (compact && !full && upright) with(Density(pxPerUnit, 1f)) { above.getTop(this).toDp() } else 0.dp,
+            LocalFireSeeThrough provides seeThrough,
+            LocalFireContent provides content,
+            LocalOverPage provides overPage,
             LocalDensity provides Density(pxPerUnit, 1f),
             LocalCompact provides compact,
             LocalController provides a.controller,
@@ -226,9 +238,8 @@ fun BrowserScreen(a: MainActivity) {
         // a bar belongs below, whether it is there right now or away
         val barBelow = touchPhone || a.prefs.showHints && a.prefs.hintMode != HINTS_CURSOR
         val hints = @Composable {
-            val own = if (addressing) addressHints(a.addressOnRow, a.addressTyped)
-            // a dialog ends above the bar and has its own hints
-            else if (a.dialogHints != null) a.dialogHints.orEmpty()
+            // behind an open window the page's hints go; the window's own stand on top of its dimmed layer (WindowHints)
+            val own = if (a.dialog != null) emptyList()
             // with the find bar open X and Y do nothing and B closes it: a hint is only there while its button does something
             else if (a.findOpen) findHints
             else if (tab == null || tab.isStart) startHints(a.prefs.bookmarks.isNotEmpty()) else listOf(
@@ -238,7 +249,7 @@ fun BrowserScreen(a: MainActivity) {
             // the app's own button, only on a wide screen; a window and typing an address have none
             // the tab view has its own hints: the page's never stand dimmed behind it
             val shown = if (a.overlay == Overlay.TABS) emptyList() else own
-            val button: (@Composable () -> Unit)? = if (compact || addressing || a.dialogHints != null) null else ({ DownloadsButton(saving, Downloads.progress) { a.dialog = Dlg.Downloads } })
+            val button: (@Composable () -> Unit)? = if (compact || a.dialog != null) null else ({ DownloadsButton(saving, Downloads.progress) { a.dialog = Dlg.Downloads } })
             BrowseBar(shown, own = button)
         }
         Box(Modifier.fillMaxSize().then(beside).onGloballyPositioned { spots.screen = it; spots.place(a) }) {
@@ -275,8 +286,8 @@ fun BrowserScreen(a: MainActivity) {
             }
         }
 
-        // a dialog, the find bar, typing an address and the tour need their hints: there they are up without the cursor
-        if (hintsOver) HintsOver(a, a.overlay != Overlay.TABS && a.hintsUp || a.dialog != null || a.findOpen || a.touring, Modifier.align(Alignment.BottomCenter)) { hints() }
+        // the find bar and the tour need their hints: there they are up without the cursor. A window brings its own, without this ground
+        if (hintsOver) HintsOver(a, a.dialog == null && (a.overlay != Overlay.TABS && a.hintsUp || a.findOpen || a.touring), Modifier.align(Alignment.BottomCenter)) { hints() }
 
         // the cursor is drawn over the bars too: with the bars showing it can move onto their buttons and press them
         if (a.cursorVisible && a.overlay == Overlay.NONE && !a.menuUp && tab?.isStart == false) {
@@ -292,6 +303,8 @@ fun BrowserScreen(a: MainActivity) {
         spots.addressAt?.let { if (addressing) AddressScreen(a, it, if (hintBar) FireSpec.BAR else 0.dp) }
         }
         if (a.overlay == Overlay.TABS) TabsPanel(a)
+        // what follows each other, solid or not, shows the page behind it, never the window before it
+        if (a.menuUp || a.dialog != null) FireStillKeep(fire, overPage)
         // also while it still slides out
         if (a.menuUp) QuickMenu(a)
         // the hint bar under a dialog: the page's, or the one of Settings; the tab view's stands elsewhere, and the setup has none
@@ -302,6 +315,10 @@ fun BrowserScreen(a: MainActivity) {
         }
         // a page of its own (the licences, "Wildfire stopped") stands beside the camera too; a window is in the middle, and its dimmed layer reaches the edge
         Box(Modifier.fillMaxSize().then(if (a.dialog is Dlg.Licences || a.dialog is Dlg.Crash) beside else Modifier)) { DialogHost(a, if (barUnder) FireSpec.BAR else 0.dp) }
+        // a page of its own has its own bar
+        if (barUnder && a.dialog != null && a.dialog !is Dlg.Licences && a.dialog !is Dlg.Crash) Box(Modifier.fillMaxSize().then(beside)) {
+            WindowHints(if (addressing) addressHints(a.addressOnRow, a.addressTyped) else a.dialogHints.orEmpty())
+        }
         if (a.splash) SetupSplash(a)
         if (a.touring) TourOverlay(a)
         if (a.prefs.diag) DiagLine(a)

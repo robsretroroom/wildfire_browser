@@ -90,11 +90,12 @@ fun SettingsScreen(
     }
 }
 
-/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Those of an open dialog come first. A tap on L1 goes to the page before, on R1 to the next. */
+/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Behind an open window there are none. A tap on L1 goes to the page before, on R1 to the next. */
 @Composable
 private fun settingsHints(a: MainActivity, touch: Boolean, vararg own: Pair<String, String>): List<FireHint> {
     if (touch) return emptyList()
-    val shown = a.dialogHints ?: (own.toList() + ("L1/R1" to "Page"))
+    // those of an open window stand on top of its dimmed layer (WindowHints)
+    val shown = if (a.dialog != null) emptyList() else own.toList() + ("L1/R1" to "Page")
     return fireHints(shown).map { h -> if ((h.onClick as? HintButton)?.role == "R1") h.copy(onFirst = { a.turnSettings(-1) }, onClick = { a.turnSettings(1) }) else h }
 }
 
@@ -424,6 +425,10 @@ private fun LookPage(a: MainActivity) {
             locked = if (locked) "Set in Hearth" else null, hearth = true, first = i == 0, theme = FireTheme.entries[i],
         ) { s.themeIndex = i; a.changed() }
     }
+    val amoled = LocalFire.current.mode == FireMode.Amoled
+    Setting(FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, FireSettingWords.SEE_THROUGH_ABOUT, on = s.seeThrough) {
+        s.seeThrough = !s.seeThrough; a.changed()
+    }
     AccentColours(accent, locked) { s.accent = it; a.changed() }
     Group("Screen")
     Setting("Hide bars while scrolling", "The page gets the whole screen", "Scroll down and they go, up and they are back. R3 held hides them until held again.", on = s.hideBars) {
@@ -465,7 +470,7 @@ private fun ControlsPage(a: MainActivity) {
         a.look.letters.value, opens = !fromHearth, locked = lock, hearth = true,
     ) { a.pick("Button layout", buttonLayoutNames, letterNames.indexOf(a.look.confirmLetter)) { s.confirmWith(letterNames[it]) } }
     Setting(
-        "Learn the confirm button", "From a press on the controller", if (fromHearth) by else "Press here, then press the button you use to confirm.",
+        FireSettingWords.LEARN, FireSettingWords.LEARN_SUB, if (fromHearth) by else "Press here, then press the button you use to confirm.",
         opens = !fromHearth, locked = lock, hearth = true,
     ) { a.dialog = Dlg.LearnConfirm }
     // what is printed on the button only the player can see: until somebody said so, there is no answer to show
@@ -520,14 +525,15 @@ private fun SystemPage(a: MainActivity, version: String) {
     val access = Notifs.hasAccess(a)
     Setting(
         "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "In the quick menu. Greyed out? First allow restricted settings in the app info.",
-        if (access) "On" else NOT_ALLOWED, opens = true, ember = access,
+        if (access) ALLOWED else NOT_ALLOWED, opens = true, ember = access,
     ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
     // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two
     Ask.entries.sortedBy { it != Ask.BROWSER }.filter { it == Ask.BROWSER || it == Ask.NOTES || it.key in s.asked }.forEach { w ->
         key(w) {
             val on = a.allowed(w)
             val no = a.refused(w)
-            Setting(w.label, if (no) IN_ANDROID else w.sub, w.about, if (on) "On" else if (no) NOT_ALLOWED else "Off", opens = true, ember = on) { a.askFor(w) }
+            Setting(w.label, if (no) IN_ANDROID else w.sub, w.about, // the default browser is a choice, no permission
+                if (w == Ask.BROWSER) (if (on) "On" else "Off") else if (on) ALLOWED else NOT_ALLOWED, opens = true, ember = on) { a.askFor(w) }
         }
     }
     Group("Help")
@@ -561,7 +567,8 @@ private fun MainActivity.pickHomepage() {
     dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
 }
 
-/** What a row of "Access" says after a no. */
+/** What a row of "Access" says. */
+private const val ALLOWED = "Allowed"
 private const val NOT_ALLOWED = "Not allowed"
 private const val IN_ANDROID = "Allow in Android settings"
 

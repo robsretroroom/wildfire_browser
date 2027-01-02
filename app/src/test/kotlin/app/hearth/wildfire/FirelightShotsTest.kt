@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -513,7 +514,7 @@ class FirelightShotsTest {
                 Top(ownField = !onRow) { at = it.boundsInRoot() }
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth(), edge = keyboard) { WikiPage() }
                 // the hint bar is away while the keyboard is open
-                if (!keyboard) Bottom(addressHints(onRow, "super met"), downloads = false)
+                if (!keyboard) Bottom(emptyList(), downloads = false)
             }
             at?.let { bar ->
                 AddressView(
@@ -526,6 +527,7 @@ class FirelightShotsTest {
                     field = field, trap = Modifier, onRow = { onRow = it }, onGo = {}, onOpen = {}, onClose = {},
                 )
             }
+            if (!keyboard && !(LocalCompact.current && !LocalController.current)) WindowHints(addressHints(onRow, "super met"))
         }
     }
 
@@ -552,17 +554,22 @@ class FirelightShotsTest {
     @Test fun realTabsFocusStart() = realScreen("real_tabs_focus_start", focus = { focusOn("Start page") }) { Tabs() }
     @Test fun realTabsFocusPrivate() = realScreen("real_tabs_focus_private", focus = { focusOn("Private tab") }) { Tabs(privateStart = true) }
 
+    /** Only what opens, without what lies behind it: for the pictures with "See-through menus", which draw that themselves. */
+    private var onlyTop = false
+
     /** A window with a list over the dimmed page; it ends above the hint bar, which shows the window's hints, on 4:3 too. On a phone used by touch there is no hint bar. */
     @Composable
     private fun Window(view: @Composable (androidx.compose.ui.unit.Dp, (List<Pair<String, String>>) -> Unit) -> Unit) {
         var hints by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+        val bar = !(LocalCompact.current && !LocalController.current)
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+            if (!onlyTop) Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
                 Top()
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-                Bottom(hints, downloads = false)
+                Bottom(emptyList(), downloads = false)
             }
-            view(if (LocalCompact.current && !LocalController.current) 0.dp else FireSpec.BAR) { hints = it }
+            view(if (bar) FireSpec.BAR else 0.dp) { hints = it }
+            if (bar) WindowHints(hints)
         }
     }
 
@@ -944,7 +951,7 @@ class FirelightShotsTest {
     private fun Menu(tab: QamTab, sub: String, hints: List<Pair<String, String>>, gone: Float, start: Boolean = false, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
         val slide = remember { FireQuickSlide().apply { if (gone == 0f) show() else away = gone } }
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+            if (!onlyTop) Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
                 Top(start = start)
                 if (start) Box(Modifier.weight(1f).fillMaxWidth()) { StartPageView(marks, private = false, compact = LocalCompact.current, first = remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {}) }
                 else FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
@@ -1952,7 +1959,7 @@ class FirelightShotsTest {
             Triple("what changed", listOf("A" to "Close")) { ChangesView("0.3.0", notes, bar, Modifier, say, {}) {} },
             Triple("question", both) { ConfirmView("Clear?", "", "Clear", "Not now", bar, Modifier, say, {}) {} },
             Triple("choice", both) { PickView("Theme", listOf(Choice("Dark", true)), bar, Modifier, say, {}) {} },
-            Triple("typing", both) { TypeView("New folder", "", "", "Create", bar, Modifier, say, {}) {} },
+            Triple("typing", listOf("A" to "Select", "B" to "Cancel")) { TypeView("New folder", "", "", "Create", bar, Modifier, say, {}) {} },
             Triple("message", listOf("A" to "OK")) { MessageView("example.org", "Hello", bar, Modifier, say) {} },
             Triple("new version", both) { UpdateView(FireUpdate("Wildfire", "0.3.0", "Firelight", available = "0.3.1"), notes, bar, Modifier, say, {}) {} },
             // the next A or B is the answer here
@@ -1960,8 +1967,8 @@ class FirelightShotsTest {
             Triple("slider, on its bar", listOf("\u25C0\u25B6" to "Change", "A" to "Done", "B" to "Cancel"), slider),
             Triple("slider, on a button", listOf("A" to "Select", "B" to "Cancel"), slider),
             Triple("the menu of a link", both) { LinkMenu(bar, say) },
-            Triple("several, on a chosen one", listOf("A" to "Unselect", "Start" to "Done", "B" to "Back"), list),
-            Triple("several, on a button", listOf("A" to "Select", "Start" to "Done", "B" to "Back"), list),
+            Triple("several, on a chosen one", listOf("A" to "Unselect", "Start" to "Done", "B" to "Cancel"), list),
+            Triple("several, on a button", listOf("A" to "Select", "Start" to "Done", "B" to "Cancel"), list),
         )
         var at by mutableIntStateOf(0)
         rule.setContent {
@@ -3322,4 +3329,162 @@ class FirelightShotsTest {
     @Test @Config(qualifiers = SQUARE) fun everyPageSquare() = everyPage("43", false)
     @Test @Config(qualifiers = ONE_TO_ONE) fun everyPageOneToOne() = everyPage("11", false)
     @Test @Config(qualifiers = PHONE) fun everyPagePhone() = everyPage("phone", true)
+
+    // ---- kit beta ----
+
+    /** What lies behind a menu: a web page or the start page, with its own hints. */
+    @Composable
+    private fun Behind(start: Boolean) = Column(Modifier.fillMaxSize().background(LocalFire.current.bg)) {
+        Top(start = start)
+        if (start) Box(Modifier.weight(1f).fillMaxWidth()) { StartPageView(marks, private = false, compact = LocalCompact.current, first = remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {}) }
+        else FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
+        Bottom(if (start) startHints(true) else pageHints, page = !start)
+    }
+
+    /** With "See-through menus" on: first what lies [behind], then [top] over it, with a still of what was there before. [over]: behind it is a web page. */
+    private fun seeThrough(
+        name: String, mode: ThemeMode = ThemeMode.DARK, phone: Boolean = false, square: Boolean = false, over: Boolean = true,
+        behind: @Composable () -> Unit = { Behind(!over) }, focus: () -> Unit = {}, top: @Composable () -> Unit,
+    ) {
+        var open by mutableStateOf(false)
+        try {
+            rule.setContent {
+                val look = Look(palette(mode, ORANGE), false)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
+                    LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone, LocalStrip provides if (square) 32.dp else 0.dp,
+                    LocalFireSeeThrough provides true, LocalOverPage provides over,
+                ) { ProvideFire { FireBackdrop(LocalFire.current) { Box(Modifier.fillMaxSize()) { behind(); if (open) top() } } } }
+            }
+            rule.waitForIdle()
+            val before = java.io.File("build/behind-$name.png")
+            rule.onRoot().captureRoboImage(before.path)
+            FireStill.test = FireTestStill(android.graphics.BitmapFactory.decodeFile(before.path)!!)
+            onlyTop = true
+            rule.runOnIdle { open = true }
+            rule.waitForIdle(); focus(); rule.waitForIdle()
+            rule.onRoot().captureRoboImage("build/screens/$name.png")
+        } finally { onlyTop = false }
+    }
+
+    @Test @Config(qualifiers = G2) fun glassMenu() = seeThrough("real_glass_menu", focus = { focusOn("Reload") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun glassMenuLight() = seeThrough("real_glass_menu_light", ThemeMode.LIGHT, focus = { focusOn("Reload") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun glassMenuAmoled() = seeThrough("real_glass_menu_amoled", ThemeMode.AMOLED, focus = { focusOn("Reload") }) { MenuPage() }
+    @Test @Config(qualifiers = G2) fun glassMenuHalf() = seeThrough("real_glass_menu_half") { MenuPage(gone = 0.5f) }
+    @Test @Config(qualifiers = G2) fun glassMenuStart() = seeThrough("real_glass_menu_start", over = false, focus = { focusOn("Settings") }) { MenuWildfire(start = true) }
+    @Test @Config(qualifiers = G2) fun glassMenuStartLight() = seeThrough("real_glass_menu_start_light", ThemeMode.LIGHT, over = false, focus = { focusOn("Settings") }) { MenuWildfire(start = true) }
+    @Test @Config(qualifiers = SQUARE) fun glassMenuSquare() = seeThrough("real_glass_menu_43", square = true) { MenuPage() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun glassMenuOneToOne() = seeThrough("real_glass_menu_11", square = true) { MenuPage() }
+    @Test @Config(qualifiers = PHONE) fun glassMenuPhone() = seeThrough("real_glass_menu_phone", phone = true) { MenuPage() }
+    @Test @Config(qualifiers = SIDEWAYS) fun glassMenuSideways() = seeThrough("real_glass_menu_sideways") { MenuPage() }
+
+    @Composable private fun GlassList() = Window { bar, hints -> PickView("Text size", textSizes.mapIndexed { i, n -> Choice("$n%", i == 4) }, bar, Modifier, hints, {}, glass = true) {} }
+    @Test @Config(qualifiers = G2) fun glassList() = seeThrough("real_glass_list") { GlassList() }
+    @Test @Config(qualifiers = G2) fun glassListLight() = seeThrough("real_glass_list_light", ThemeMode.LIGHT) { GlassList() }
+    @Test @Config(qualifiers = G2) fun glassListAmoled() = seeThrough("real_glass_list_amoled", ThemeMode.AMOLED) { GlassList() }
+    @Test @Config(qualifiers = SQUARE) fun glassListSquare() = seeThrough("real_glass_list_43", square = true) { GlassList() }
+    @Test @Config(qualifiers = ONE_TO_ONE) fun glassListOneToOne() = seeThrough("real_glass_list_11", square = true) { GlassList() }
+    @Test @Config(qualifiers = PHONE) fun glassListPhone() = seeThrough("real_glass_list_phone", phone = true) { GlassList() }
+    /** The list of a row opens over the settings, which Wildfire draws itself. */
+    @Test @Config(qualifiers = G2) fun glassListSettings() = seeThrough("real_glass_list_settings", over = false, behind = { AppSettings(SettingsPages.LOOK) }) {
+        Window { bar, hints -> PickView("Button hints", hintNames.mapIndexed { i, n -> Choice(n, i == 0, sub = hintSubs[i]) }, bar, Modifier, hints, {}, glass = true) {} }
+    }
+    /** From the quick menu: the menu stays open behind it, and the list shows the page, not the menu. */
+    @Test @Config(qualifiers = G2) fun glassListFromMenu() = seeThrough("real_glass_list_from_menu") { MenuWildfire(); GlassList() }
+
+    @Composable private fun GlassLink(x: Float = 330f) = Window { bar, hints -> LinkMenu(bar, hints, picture = true, at = heldAt(x, 260f)) }
+    @Test @Config(qualifiers = G2) fun glassLink() = seeThrough("real_glass_link") { GlassLink() }
+    @Test @Config(qualifiers = G2) fun glassLinkLight() = seeThrough("real_glass_link_light", ThemeMode.LIGHT) { GlassLink() }
+    @Test @Config(qualifiers = G2) fun glassLinkAmoled() = seeThrough("real_glass_link_amoled", ThemeMode.AMOLED) { GlassLink() }
+    @Test @Config(qualifiers = SQUARE) fun glassLinkSquare() = seeThrough("real_glass_link_43", square = true) { GlassLink() }
+    @Test @Config(qualifiers = PHONE) fun glassLinkPhone() = seeThrough("real_glass_link_phone", phone = true) { GlassLink() }
+
+    /** A question and a window with buttons stay solid with the switch on. */
+    @Test @Config(qualifiers = G2) fun glassQuestion() = seeThrough("real_glass_question") { Question() }
+    @Test @Config(qualifiers = G2) fun glassSlider() = seeThrough("real_glass_slider") { Volume() }
+
+    @Test @Config(qualifiers = G2) fun realSeeThroughRow() = realScreen("real_see_through_row", focus = { focusOn("See-through menus") }) { AppSettings(SettingsPages.LOOK) { it.seeThrough = true } }
+    @Test @Config(qualifiers = G2) fun realSeeThroughRowAmoled() = realScreen("real_see_through_row_amoled", ThemeMode.AMOLED, focus = { focusOn("See-through menus") }) { AppSettings(SettingsPages.LOOK) { it.themeIndex = 2 } }
+    @Test @Config(qualifiers = PHONE) fun realSeeThroughRowPhone() = realScreen("real_see_through_row_phone", phone = true, focus = { focusOn("See-through menus") }) { AppSettings(SettingsPages.LOOK) }
+    @Test @Config(qualifiers = G2) fun realAccessAllowed() = realScreen("real_access_allowed", focus = { focusOn("Camera") }) {
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.CAMERA)
+        AppSettings(SettingsPages.SYSTEM) { it.asked = setOf("camera", "microphone") }
+    }
+    @Test @Config(qualifiers = SIDEWAYS) fun realHistorySideways() = realScreen("real_history_sideways") { HistoryWindow() }
+    @Test @Config(qualifiers = SQUARE) fun realDownloadsSquareLong() = realScreen("real_bookmarks_43_long", square = true) { BookmarkWindow(list = entries + marks.map { Entry.Mark(it.copy(url = it.url + "/2")) }) }
+
+    /** The dimmed layer covers the bar too, in one even darkness; a tap above the bar closes, one beside a hint does nothing. */
+    @Test @Config(qualifiers = G2) fun dimmedBar() {
+        var closed = 0
+        var light by mutableStateOf(false)
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, ORANGE), false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons) {
+                ProvideFire { Box(Modifier.fillMaxSize().background(Color.White)) {
+                    if (light) MenuView("Link", listOf("Open" to Icons.plus), null, FireSpec.BAR, Modifier, {}, { closed++ }) {}
+                    else ConfirmView("Clear?", "", "Clear", "Cancel", FireSpec.BAR, Modifier, {}, { closed++ }) {}
+                    WindowHints(listOf("A" to "Select", "B" to "Back"))
+                } }
+            }
+        }
+        for (menu in listOf(false, true)) {
+            rule.runOnIdle { light = menu; closed = 0 }
+            rule.waitForIdle()
+            val file = java.io.File("build/dimmed.png")
+            rule.onRoot().captureRoboImage(file.path)
+            val img = javax.imageio.ImageIO.read(file)
+            val column = (0 until img.height).map { img.getRGB(6, it) }.toSet()
+            org.junit.Assert.assertEquals("one colour from top to bottom", 1, column.size)
+            org.junit.Assert.assertTrue("dimmed", column.first() and 255 < 250)
+            rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(20f, height - 20f)) }; rule.waitForIdle()
+            org.junit.Assert.assertEquals("beside a hint", 0, closed)
+            rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(20f, height / 2f)) }; rule.waitForIdle()
+            org.junit.Assert.assertEquals("on the dimmed page", 1, closed)
+        }
+    }
+
+    /** A long list begins 12 from the top, over the time; where a camera is, 12 below it. A short one, and every other window, stays where it was. */
+    @Test @Config(qualifiers = PHONE) fun listsOverTheTime() {
+        var camera by mutableStateOf(0.dp)
+        var many by mutableStateOf(true)
+        rule.setContent {
+            val look = Look(palette(ThemeMode.DARK, 0), false)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalCompact provides true, LocalStrip provides 48.dp, LocalCamera provides camera,
+            ) { ProvideFire { androidx.compose.runtime.key(many) { HistoryView(if (many) List(40) { Visit("https://example.org/$it", "Page $it", 1) } else emptyList(), { "" }, 0.dp, Modifier, {}, {}, {}, {}) {} } } }
+        }
+        fun top() = with(rule.density) { rule.waitForIdle(); rule.onNode(hasText("History")).fetchSemanticsNode().boundsInRoot.top.toDp() }
+        val free = top()
+        org.junit.Assert.assertTrue("$free", free >= 12.dp && free < 12.dp + 30.dp)
+        rule.runOnIdle { camera = 40.dp }
+        org.junit.Assert.assertEquals("below the camera", (free + 40.dp).value, top().value, 1f)
+        rule.runOnIdle { many = false }
+        org.junit.Assert.assertTrue("a short one stays in the middle", top() > 200.dp)
+    }
+
+    /** The glass gets only the part of the page that is seen between the bars. */
+    @Test fun seenPartOfAPage() {
+        val b = android.graphics.Bitmap.createBitmap(10, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 200) for (x in 0 until 10) b.setPixel(x, y, if (y < 40) android.graphics.Color.RED else if (y < 160) android.graphics.Color.GREEN else android.graphics.Color.BLUE)
+        // the view is half as large as the picture
+        val p = seenPart(b, 20, 60, 100)
+        org.junit.Assert.assertEquals(120, p.height)
+        org.junit.Assert.assertEquals(setOf(android.graphics.Color.GREEN), (0 until 120).map { p.getPixel(5, it) }.toSet())
+        org.junit.Assert.assertEquals("never beyond it", 20, seenPart(b, 90, 60, 100).height)
+    }
+
+    /** "See-through menus" is off at first and stands in the backup; a backup that doesn't name it leaves it as it is, like every other setting. */
+    @Test fun seeThroughInTheBackup() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val p = Prefs(app)
+        org.junit.Assert.assertFalse(p.seeThrough)
+        val old = Backup.json(app, p)
+        p.seeThrough = true
+        val new = Backup.json(app, p)
+        Backup.restore(app, p, old)
+        org.junit.Assert.assertTrue("not named", p.seeThrough)
+        p.seeThrough = false
+        Backup.restore(app, p, new)
+        org.junit.Assert.assertTrue("named", p.seeThrough)
+    }
 }

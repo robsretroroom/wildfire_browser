@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc32
+
+A test version of 0.3.0 "Firelight", with kit beta. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.
+
+- New: See-through menus, off at first
+- Long lists show more rows
+- Open windows dim the button bar too
+- "See-through menus" in Look and sound: the page shows through the quick menu, the menu of a held link and lists to choose from, blurred. Questions and windows with buttons stay solid, and so does AMOLED. The picture of the page is only in memory and gone when the menu closes.
+- Bookmarks, History and Downloads begin at the top of the screen when they are long, but always below a camera.
+- The dark layer behind a window covers the button bar too; only the window's own hints stay bright.
+- "Access" says "Allowed" and "Not allowed". Where B takes back what was typed or chosen, its hint is "Cancel".
+- A button that is held while another app comes over Wildfire does nothing when it is let go.
+
+The source of the Firelight kit (kit beta), which GitHub's ZIP doesn't contain: https://github.com/robsretroroom/firelight_kit/tree/d27003c
+
 ## 0.3.0-rc31
 
 A test version of 0.3.0 "Firelight", with kit alpha. From now on all Firelight apps have the same number, so rc21 to rc30 are left out. Everything new in 0.3.0 is in the notes of 0.3.0-rc1.

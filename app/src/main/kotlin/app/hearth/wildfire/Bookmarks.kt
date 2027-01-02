@@ -8,7 +8,7 @@ fun moveBookmark(a: MainActivity, b: Bookmark) {
     val folders = a.prefs.folders
     val options = listOf("No folder") + folders + "New folder…"
     val current = if (b.folder.isEmpty()) 0 else folders.indexOf(b.folder) + 1
-    a.dialog = Dlg.Pick("Move ${b.title}", options, current) { i ->
+    a.dialog = Dlg.Pick("Move ${b.title}", options, current, glass = false) { i ->
         when (i) {
             0 -> a.setFolder(b, "")
             options.lastIndex -> newFolder(a, b)

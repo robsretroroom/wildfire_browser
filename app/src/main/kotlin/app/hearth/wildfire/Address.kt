@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireSpec
 import app.hearth.wildfire.firelight.fireText
 import app.hearth.wildfire.firelight.wildfire.FireWildfireSuggestions
@@ -142,9 +141,9 @@ fun AddressView(
     // the suggestion with the focus is gone (the list got shorter): the focus goes back to the field, never out of here
     LaunchedEffect(typing, row) { if (!typing && row < 0) { delay(100); field.tryFocus() } }
     Box(Modifier.fillMaxSize().then(trap)) {
-        // a tap on the rest of the header or on the dimmed page cancels; the hint bar stays free, so its hints can be tapped
+        // a tap on the rest of the header or on the dimmed page cancels; the hints stand on top of it, so they can be tapped
         Box(Modifier.fillMaxWidth().height(under).tap { onClose() })
-        Box(Modifier.fillMaxSize().padding(top = under, bottom = barHeight)) { FireScrim(fire, Modifier.tap { onClose() }) }
+        Box(Modifier.fillMaxSize().padding(top = under, bottom = barHeight)) { Dimmed(barHeight) { onClose() } }
         // Wildfire's own text field over the header's address bar, which draws the pill and the focus
         val ink = if (typing) fire.onFocus else fire.text
         CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(fire.onFocusAccent, fire.accent.copy(alpha = 0.35f))) {

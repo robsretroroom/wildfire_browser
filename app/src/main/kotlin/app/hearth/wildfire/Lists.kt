@@ -44,7 +44,6 @@ import app.hearth.wildfire.firelight.FireDialogSpec
 import app.hearth.wildfire.firelight.FireIcon
 import app.hearth.wildfire.firelight.FireIconButton
 import app.hearth.wildfire.firelight.FireIcons
-import app.hearth.wildfire.firelight.FireScrim
 import app.hearth.wildfire.firelight.FireType
 import app.hearth.wildfire.firelight.fireListFade
 import app.hearth.wildfire.firelight.fireInk
@@ -120,6 +119,8 @@ fun ListWindow(
     foot: String? = null,
     clear: (() -> Unit)? = null,
     clearLabel: String = "Clear all",
+    /** A long list begins at the top, over the time, so more of its rows are whole. */
+    overTime: Boolean = true,
     rows: LazyListScope.() -> Unit,
 ) {
     val fire = LocalFire.current
@@ -145,9 +146,9 @@ fun ListWindow(
     LaunchedEffect(count, spot.goTo) { if (count > 0 && spot.goTo >= count) spot.goTo = count - 1 }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         // the layer that closes it lies behind the card, never around it (FireScrim)
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         FireDialogCard(
-            title, fire, Modifier.align(Alignment.Center).belowTime().solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
+            title, fire, Modifier.align(Alignment.Center).belowTime(overTime).solid(), maxWidth = FireDialogSpec.WIDE, buttonsTop = if (clear != null) 8.dp else 0.dp,
             content = {
                 if (top != null) {
                     val across = rememberScrollState()
@@ -362,7 +363,7 @@ fun PasswordsView(
     ListWindow(
         "Passwords", bar, trap, spot, list.size, "After you sign in on a site, Wildfire offers to keep the password. Saved ones show up here.", onClose,
         note = "Press one to copy its password. They are kept encrypted on this device only.",
-        clear = if (list.isEmpty()) null else onClear, clearLabel = "Remove all",
+        clear = if (list.isEmpty()) null else onClear, clearLabel = "Remove all", overTime = false,
     ) {
         // each is its key, its site and its user name
         itemsIndexed(list, key = { _, l -> l.first }) { i, (_, site, user) ->

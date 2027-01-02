@@ -110,7 +110,8 @@ fun QuickMenu(a: MainActivity) {
     val battery = rememberBatteryLine()
     val (title, sub) = qamHeader(a, tab, battery)
     // L1 and R1 switch the tabs, except while a slider is being changed
-    val hints = a.dialogHints ?: ((if (a.sliderCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + a.qamHints)
+    // those of a window over it stand on top of its dimmed layer (WindowHints)
+    val hints = if (a.dialog != null) emptyList() else ((if (a.sliderCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + a.qamHints)
     QuickPanel(
         a.qamSlide, tabs, tab, title, sub, Notifs.items.isNotEmpty(), hints, rail, trap,
         onTab = { Sounds.tab(); a.qamTab = it; a.qamInRail = true }, onAside = { if (a.overlay == Overlay.MENU) a.close() },
@@ -164,14 +165,14 @@ fun QuickPanel(
         val place = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(FireQuickSpec.PANEL_WIDTH, maxWidth * 0.62f) + camera)
         Box(place.fireQuickPlace(slide, compact).testTag("quick menu")) {
-            if (compact) Column(Modifier.fillMaxSize().fireWildfirePanel(fire, true).solid()) {
+            if (compact) Column(Modifier.fillMaxSize().fireWildfirePanel(fire, true, LocalOverPage.current, LocalAnim.current).solid()) {
                 // the row of tabs counts as part of the edge: the menu can be pulled down by it
                 Row(
                     Modifier.fillMaxWidth().fireQuickPull(slide, true, onLetGo).padding(start = 12.dp, end = 12.dp, top = FireQuickSpec.TABS_TOP, bottom = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) { railButtons() }
                 body(Modifier.weight(1f))
-            } else Row(Modifier.fillMaxSize().fireWildfirePanel(fire, false).solid().padding(end = camera)) {
+            } else Row(Modifier.fillMaxSize().fireWildfirePanel(fire, false, LocalOverPage.current, LocalAnim.current).solid().padding(end = camera)) {
                 body(Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.width(64.dp).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     railButtons()

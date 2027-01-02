@@ -21,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,7 +79,7 @@ class MenuItem(val label: String, val icon: List<String>, val action: () -> Unit
 
 /** What opens over everything else, as Hearth's dialogs. B or a touch beside it closes it. */
 sealed class Dlg {
-    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), val onPick: (Int) -> Unit) : Dlg()
+    class Pick(val title: String, val options: List<String>, val selected: Int, val subs: List<String?> = emptyList(), /** See-through, with "See-through menus". Not for a list that moves something, nor for one that follows a window for pressing a button. */ val glass: Boolean = true, val onPick: (Int) -> Unit) : Dlg()
     class Confirm(
         val title: String, val message: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
         val onNo: () -> Unit = {},
@@ -155,18 +156,17 @@ internal fun oneHint(word: String) = listOf("A" to word)
 @Composable
 fun DialogFrame(
     title: String, bar: Dp, trap: Modifier, first: FocusRequester, hints: List<Pair<String, String>>, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit,
-    text: String? = null, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, tight: Boolean = false, content: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
+    text: String? = null, buttonsTop: Dp = 24.dp, maxWidth: Dp = FireDialogSpec.MAX_WIDTH, tight: Boolean = false, glass: Boolean = false, content: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit,
 ) {
     val fire = LocalFire.current
     SideEffect { onHints(hints) }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         // in here, where the card is: from outside it would ask before the card is there
         LaunchedEffect(title) { first.tryFocus() }
-        // the layer that closes it lies behind the card, never around it (FireScrim)
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         FireDialogCard(
             title, fire, Modifier.align(Alignment.Center).belowTime().then(if (tight) CloserWhenLow else Modifier).solid(),
-            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons,
+            text = text, maxWidth = maxWidth, buttonsTop = buttonsTop, content = content, buttons = buttons, glass = glass, overContent = LocalOverPage.current, animate = LocalAnim.current,
         )
     }
 }
@@ -177,10 +177,40 @@ internal val TIME_ROOM = 28.dp
 /** Less height than this is left only above a keyboard: there a window takes all of it, so what it asks can be read. */
 private val LOW = 300.dp
 
-/** A window ends below the time, so it never looks out half above it: below the strip where there is one. On a wide screen only a high window moves for it, every other one stays in the middle. */
+/**
+ * The dimmed layer behind a window or a small menu ([light]). It covers the whole screen, also the [bar] below the window, so no lighter strip
+ * stays there; a tap closes only above the bar, where [WindowHints] stand. It lies behind the window, never around it.
+ */
 @Composable
-internal fun Modifier.belowTime(): Modifier {
+internal fun BoxScope.Dimmed(bar: Dp, light: Boolean = false, onClose: () -> Unit) {
+    val fire = LocalFire.current
+    val all = Modifier.layout { m, c ->
+        val p = m.measure(c.copy(minHeight = 0, maxHeight = c.maxHeight + bar.roundToPx()))
+        layout(p.width, c.maxHeight) { p.place(0, 0) }
+    }
+    if (light) FireMenuScrim(fire, null, null, all) else FireScrim(fire, all)
+    Box(Modifier.fillMaxSize().tap(onClose))
+}
+
+/** The hints of the open window, on top of its dimmed layer: bright, without a ground of their own. A tap beside them does nothing. */
+@Composable
+internal fun BoxScope.WindowHints(hints: List<Pair<String, String>>) =
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FireSpec.BAR).solid()) { BrowseBar(hints) }
+
+/** A window ends below the time, so it never looks out half above it: below the strip where there is one. On a wide screen only a high window moves for it, every other one stays in the middle.
+ * [over]: one that is too high for that begins at the top instead, over the time, but below a camera. */
+@Composable
+internal fun Modifier.belowTime(over: Boolean = false): Modifier {
     val strip = LocalStrip.current
+    val camera = LocalCamera.current
+    if (over) return layout { m, c ->
+        if (!c.hasBoundedHeight || (strip == 0.dp && c.maxHeight < LOW.roundToPx())) return@layout m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
+        val free = camera.roundToPx()
+        val p = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - free).coerceAtLeast(0)))
+        val middle = if (strip > 0.dp) strip.roundToPx().let { it + (c.maxHeight - it - p.height) / 2 } else (c.maxHeight - p.height) / 2
+        val time = if (strip > 0.dp) strip.roundToPx() else TIME_ROOM.roundToPx()
+        layout(p.width, c.maxHeight) { p.place(0, if (middle >= time) middle else free) }
+    }
     return if (strip > 0.dp) padding(top = strip) else layout { m, c ->
         val room = TIME_ROOM.roundToPx()
         if (!c.hasBoundedHeight || c.maxHeight < LOW.roundToPx()) return@layout m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
@@ -244,14 +274,14 @@ class Choice(val label: String, val chosen: Boolean, val enabled: Boolean = true
 /** A list to choose one from, under a [text] or without: the kit's rows, a lit ember on the current choice and a coal on the others; no embers where nothing is current. The focus starts there, or on the first one. */
 @Composable
 fun PickView(
-    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, text: String? = null, onPick: (Int) -> Unit,
+    title: String, options: List<Choice>, bar: Dp, trap: Modifier, onHints: (List<Pair<String, String>>) -> Unit, onClose: () -> Unit, text: String? = null, glass: Boolean = false, onPick: (Int) -> Unit,
 ) {
     val first = remember { FocusRequester() }
     // a greyed one can have the focus, but A does nothing on it
     var works by remember { mutableStateOf(true) }
     val start = startOf(options)
     DialogFrame(
-        title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, text = text, buttonsTop = 0.dp,
+        title, bar, trap, first, if (works) WINDOW_HINTS else WINDOW_HINTS.drop(1), onHints, onClose, text = text, buttonsTop = 0.dp, glass = glass,
         content = { ChoiceRows(options, start, first, several = false, coals = options.any { it.chosen }, onFocus = { works = options[it].enabled }, onPick = onPick) },
     ) {}
 }
@@ -399,7 +429,7 @@ fun SeveralView(
     val now = options.getOrNull(at)
     val press = if (now == null) "Select" else if (!now.enabled) null else if (now.chosen) "Unselect" else "Select"
     DialogFrame(
-        title, bar, trap, first, listOfNotNull(press?.let { "A" to it }, "Start" to "Done", "B" to "Back"), onHints, onClose, buttonsTop = 16.dp,
+        title, bar, trap, first, listOfNotNull(press?.let { "A" to it }, "Start" to "Done", "B" to "Cancel"), onHints, onClose, buttonsTop = 16.dp,
         content = { ChoiceRows(options, start, first, several = true, onFocus = { at = it }, onPick = onTurn) },
     ) {
         BasicText("${options.count { it.chosen }} selected", Modifier.weight(1f), style = fireText(FireType.BODY, fire.sub), maxLines = 1)
@@ -410,7 +440,7 @@ fun SeveralView(
 
 @Composable
 private fun PickDialog(a: MainActivity, bar: Dp, d: Dlg.Pick) =
-    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }) { i -> a.dialog = null; d.onPick(i) }
+    PickView(d.title, d.options.mapIndexed { i, o -> Choice(o, i == d.selected, sub = d.subs.getOrNull(i)) }, bar, rememberTrap(a.dialog), rememberHintsOf(a), { a.closeDialog() }, glass = d.glass) { i -> a.dialog = null; d.onPick(i) }
 
 /**
  * A question: the way out first, then the main action in the accent, at the bottom right. The focus starts on the way out with [safe]: most of
@@ -442,7 +472,7 @@ fun TypeView(
     val first = remember { FocusRequester() }
     var value by remember { mutableStateOf(start) }
     DialogFrame(
-        title, bar, trap, first, WINDOW_HINTS, onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
+        title, bar, trap, first, listOf("A" to "Select", "B" to "Cancel"), onHints, onClose, buttonsTop = if (question.isBlank()) 24.dp else 12.dp, tight = true,
         content = {
             // a long question scrolls on its own, so the field and the buttons stay in view above the keyboard; a line of it always shows
             if (question.isNotBlank()) LongText(question, Modifier.weight(1f, fill = false).padding(bottom = 6.dp))
@@ -529,7 +559,7 @@ fun SliderView(title: String, start: Int, bar: Dp, trap: Modifier, onHints: (Lis
     SideEffect { onHints(hints) }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(title) { first.tryFocus() }
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         FireSliderDialog(
             title, value, 0, 100, 5, fireSliderWord(value, "%"), fire, Modifier.align(Alignment.Center).belowTime().solid(),
             barFocused = slider.focused, cancelFocused = cancel.focused, doneFocused = done.focused,
@@ -560,8 +590,7 @@ fun MenuView(
     SideEffect { onHints(WINDOW_HINTS) }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap).onGloballyPositioned { origin = it.positionInRoot() }) {
         LaunchedEffect(Unit) { first.tryFocus() }
-        // the layer that closes it lies behind the menu, never around it
-        FireMenuScrim(fire, null, null, Modifier.tap { onClose() })
+        Dimmed(bar, light = true) { onClose() }
         val place = if (beside == null) Modifier.align(Alignment.Center).belowTime().padding(FireSpec.EDGE) else Modifier.align(Alignment.TopStart).layout { m, c ->
             val edge = FireSpec.EDGE.roundToPx()
             val least = edge + top.roundToPx()
@@ -573,7 +602,6 @@ fun MenuView(
                 p.place(x.coerceIn(edge, maxOf(edge, c.maxWidth - p.width - edge)), spot.y.roundToInt().coerceIn(least, maxOf(least, c.maxHeight - p.height - edge)))
             }
         }
-        // over a web page it is solid, never glass
         FirePopupMenu(fire, place.solid(), overContent = true, animate = anim) {
             BasicText(
                 title, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), style = fireTitle(FireType.MENU_TITLE, fire.text),
@@ -603,7 +631,7 @@ fun UpdateView(update: FireUpdate, notes: FireUpdateNotes, bar: Dp, trap: Modifi
     SideEffect { onHints(WINDOW_HINTS) }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         val later = rememberFocusItem(onClose)
         val go = rememberFocusItem(onUpdate, first)
         FireUpdateDialog(
@@ -653,7 +681,7 @@ fun ChangesView(version: String, notes: FireUpdateNotes, bar: Dp, trap: Modifier
     }
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         val close = rememberFocusItem(onClose, first)
         FireChangesDialog(
             "Wildfire", version, notes, fire, Modifier.align(Alignment.Center).belowTime().solid(), name = BuildConfig.UPDATE_NAME,
@@ -674,7 +702,7 @@ fun AboutView(version: String, bar: Dp, trap: Modifier, onHints: (List<Pair<Stri
     ScrollBySteps(scroll, 80.dp, onScroller)
     Box(Modifier.fillMaxSize().padding(bottom = bar).then(trap)) {
         LaunchedEffect(Unit) { first.tryFocus() }
-        FireScrim(fire, Modifier.tap { onClose() })
+        Dimmed(bar) { onClose() }
         FireAboutDialog(
             FireApp.Wildfire, version, "A web browser for handhelds, made for a controller.", fire, Modifier.align(Alignment.Center).belowTime().solid(),
             basedOn = listOf("Based on GeckoView, Firefox\u2019s engine, by Mozilla. With uBlock Origin by Raymond Hill and contributors."), scroll = scroll,

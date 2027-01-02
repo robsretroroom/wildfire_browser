@@ -56,6 +56,8 @@ class Prefs(ctx: Context, version: String = BuildConfig.VERSION_NAME) {
     // Look
     /** Use Hearth's colours. Wildfire's own theme and accent stay saved. Off on a new install, as in Cauldron and Ember. */
     var matchHearth by bool("matchHearth", false)
+    /** "See-through menus". */
+    var seeThrough by bool("seeThrough", false)
     var themeIndex by int("theme", 1)
     var accent by int("accent", 0)
     /** The button hints at the bottom ([hintNames]). Who had them off before there were three choices keeps them off. */

@@ -56,6 +56,7 @@ import app.hearth.wildfire.firelight.FireStatus
 import app.hearth.wildfire.firelight.LocalFireSerif
 import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireGlass
+import app.hearth.wildfire.firelight.fireFloat
 import app.hearth.wildfire.firelight.fireSolid
 import app.hearth.wildfire.firelight.fireText
 
@@ -246,12 +247,12 @@ fun Modifier.fireWildfireEnd(pal: FirePal): Modifier = this.drawBehind {
 }
 
 /**
- * The solid panel of the quick menu, from the right or, as a [sheet], from below: opaque, as it lies over web pages. The thin edge
+ * The panel of the quick menu, from the right or, as a [sheet], from below: solid, or glass with "See-through menus" ([fireFloat]); [over] a web page. The thin edge
  * runs round it, as in Hearth's; only the side against the screen's edge gets none.
  */
-fun Modifier.fireWildfirePanel(pal: FirePal, sheet: Boolean): Modifier = this
-    .clip(if (sheet) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp))
-    .background(pal.solid)
+@Composable
+fun Modifier.fireWildfirePanel(pal: FirePal, sheet: Boolean, over: Boolean, animate: Boolean): Modifier = this
+    .fireFloat(pal, if (sheet) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp), over, animate, edge = false)
     .drawBehind {
         val w = 1.dp.toPx()
         val h = w / 2

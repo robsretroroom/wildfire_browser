@@ -91,6 +91,10 @@ val LocalLook = staticCompositionLocalOf { Look(palette(ThemeMode.DARK, 0), fals
 val LocalCompact = staticCompositionLocalOf { false }
 /** How high the strip with the time and battery is on a narrow screen (a phone, 4:3, square), with the camera's room; 0 elsewhere. What doesn't stand in a column below the strip keeps clear of it by this. */
 val LocalStrip = staticCompositionLocalOf { 0.dp }
+/** How much of [LocalStrip] is the camera's: nothing may stand there, while a window may lie over the time. */
+val LocalCamera = staticCompositionLocalOf { 0.dp }
+/** A web page is on the screen: the menus are more solid over it, and get their picture of it from the engine (the kit's `overContent`). */
+val LocalOverPage = androidx.compose.runtime.compositionLocalOf { false }
 /** A controller is in use ([MainActivity.controller]): a narrow screen shows the button hints. */
 val LocalController = staticCompositionLocalOf { true }
 /** The last input was a finger ([MainActivity.touched]): for words that name what to press. */

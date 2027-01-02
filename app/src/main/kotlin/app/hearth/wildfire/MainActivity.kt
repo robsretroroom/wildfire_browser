@@ -429,7 +429,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     /** Asks what is printed on the button that confirms: only the player can see it. */
     fun askLetter(then: () -> Unit = {}) {
-        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter)) { prefs.letterIs(letterNames[it]); updateLook(); then() }
+        dialog = Dlg.Pick("Which letter is on that button?", letterNames, letterNames.indexOf(look.confirmLetter), glass = false) { prefs.letterIs(letterNames[it]); updateLook(); then() }
     }
 
     fun updateController() {
@@ -473,7 +473,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
 
     override fun onStart() { super.onStart(); away = false }
 
-    override fun onStop() { super.onStop(); away = true; closing = null; leaveWith = 0 }
+    override fun onStop() { super.onStop(); away = true; closing = null; leaveWith = 0; forgetPress() }
+
+    /** A button that is held when Wildfire goes to the back is let go elsewhere: nothing comes of it, now or later. */
+    private fun forgetPress() {
+        if (heldCode != 0) { handler.removeCallbacksAndMessages(null); heldCode = 0 }
+        if (touchDown != 0L) { touch(MotionEvent.ACTION_CANCEL); touchDown = 0L; touchOnBars = false }
+    }
 
     /** Called once a frame, so only on the screen. A video, or a page that fills the screen, is never talked over: it comes afterwards. */
     private fun tellWaiting() {
@@ -927,6 +933,36 @@ class MainActivity : ComponentActivity(), Browser.Events {
     }
 
     /** A small picture of the page, for the tab panel. */
+    /** Where the web page is seen in the window, in pixels, without what the bars cover; null while none is there. */
+    internal fun pageSeen(): android.graphics.Rect? {
+        val v = geckoView ?: return null
+        val t = browser.tab ?: return null
+        if (t.isStart || v.width <= 0 || v.height <= 0 || !v.isAttachedToWindow) return null
+        val at = IntArray(2); v.getLocationInWindow(at)
+        val r = android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
+        if (barsSlide.on) {
+            val root = IntArray(2); composeView?.getLocationInWindow(root)
+            val screen = root[1] + rootTop
+            r.top = maxOf(r.top, (screen + barsSlide.seenTop).roundToInt())
+            r.bottom = minOf(r.bottom, (screen + barsSlide.seenEnd).roundToInt())
+        }
+        return r.takeIf { it.top < it.bottom }
+    }
+
+    /** A picture of what [pageSeen] says, for the glass of the menus. Only in memory. Null when the engine gives none: then they stay solid. */
+    internal fun pagePicture(give: (Bitmap?) -> Unit) {
+        val v = geckoView ?: return give(null)
+        runCatching {
+            v.capturePixels().accept({ bmp: Bitmap? ->
+                val seen = pageSeen()
+                give(if (bmp == null || seen == null) null else runCatching {
+                    val at = IntArray(2); v.getLocationInWindow(at)
+                    seenPart(bmp, seen.top - at[1], seen.height(), v.height)
+                }.getOrNull())
+            }, { give(null) })
+        }.onFailure { give(null) }
+    }
+
     private fun captureThumb() {
         val t = browser.tab ?: return
         val v = geckoView ?: return
@@ -1435,6 +1471,8 @@ class MainActivity : ComponentActivity(), Browser.Events {
             if (up) { leaveWith = 0; if (ev.flags and KeyEvent.FLAG_CANCELED == 0) { leaves++; moveTaskToBack(true) } }
             return true
         }
+        // Android took the press away, as when another app comes over Wildfire: no tap
+        if (up && heldCode == ev.keyCode && ev.flags and KeyEvent.FLAG_CANCELED != 0) { forgetPress(); return true }
         // Start ended the tour: holding it on and letting go of it are not for the page behind
         if (endedTour != 0 && ev.keyCode == endedTour) {
             if (up) endedTour = 0
@@ -2047,4 +2085,11 @@ class MainActivity : ComponentActivity(), Browser.Events {
         v.dispatchGenericMotionEvent(ev)
         ev.recycle()
     }
+}
+
+/** The part of a picture of the page that is [high] pixels high and begins [top] below the upper edge of its view, which is [of] high. */
+internal fun seenPart(page: Bitmap, top: Int, high: Int, of: Int): Bitmap {
+    val k = page.height.toFloat() / of
+    val y = (top * k).roundToInt().coerceIn(0, page.height - 1)
+    return Bitmap.createBitmap(page, 0, y, page.width, (high * k).roundToInt().coerceIn(1, page.height - y))
 }

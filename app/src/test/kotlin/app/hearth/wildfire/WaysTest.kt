@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import app.hearth.wildfire.firelight.FireSound
+import app.hearth.wildfire.firelight.FireStill
 import app.hearth.wildfire.firelight.FireUpdateAnswer
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -659,7 +660,8 @@ class WaysTest : RealApp() {
         assertNull("nobody asked yet", row("Camera")); assertEquals(listOf("Default browser", "Opens links from other apps"), row("Default browser")?.take(2))
         a.prefs.asked = setOf("camera", "browser", "quiet"); a.settingsVersion++; letRun(300)
         for (name in listOf("Camera", "Default browser", "Do not disturb", "Notification access")) {
-            assertEquals(name, "Allow in Android settings", row(name)?.get(1)); assertTrue("$name: ${row(name)}", "Not allowed" in row(name).orEmpty())
+            // the default browser is a choice, no permission
+            assertEquals(name, "Allow in Android settings", row(name)?.get(1)); assertTrue("$name: ${row(name)}", (if (name == "Default browser") "Off" else "Not allowed") in row(name).orEmpty())
         }
         a.settingsBack(); a.settingsBack(); letRun(300)
         val no = Answer()
@@ -967,5 +969,76 @@ class WaysTest : RealApp() {
         // what the app finds out on a thread of its own may have arrived in between: only what stands in both is compared
         val large = seen(2f)
         assertEquals(normal.filterNot { "Hearth" in it }, large.filterNot { "Hearth" in it })
+    }
+
+    // ---- a press that begins or ends in another app ----
+
+    /** Wildfire goes to the back and comes again, as when another app opens over it. */
+    private fun away(a: MainActivity, meanwhile: () -> Unit = {}) {
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(a, "onStop"); letRun(700); meanwhile()
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(a, "onStart"); letRun(200)
+    }
+
+    @Test fun pressesAcrossApps() = inApp(true) { a ->
+        a.browser.tab!!.url = ""; letRun(300)
+        // B let go here that went down elsewhere
+        event(a, KeyEvent.ACTION_UP, B); letRun(100)
+        assertNull("up without a down", a.closing); assertEquals(0, MainActivity.leaves)
+        // the second B goes down here and up elsewhere
+        a.key(B); assertNotNull(a.closing)
+        event(a, KeyEvent.ACTION_DOWN, B); away(a)
+        event(a, KeyEvent.ACTION_UP, B); letRun(100)
+        assertEquals("down here, up elsewhere", 0, MainActivity.leaves); assertNull(a.closing)
+        // Android takes the press away
+        a.key(B); event(a, KeyEvent.ACTION_DOWN, B)
+        a.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, B, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)); letRun(100)
+        assertEquals("canceled", 0, MainActivity.leaves)
+        // the same for A, which acts when it is let go
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600)
+        putFocus(item(a, "Animations"))
+        val was = a.prefs.animations
+        event(a, KeyEvent.ACTION_UP, A); letRun(100)
+        assertEquals("A up without a down", was, a.prefs.animations)
+        event(a, KeyEvent.ACTION_DOWN, A); away(a); event(a, KeyEvent.ACTION_UP, A); letRun(100)
+        assertEquals("A down here, up elsewhere", was, a.prefs.animations)
+        event(a, KeyEvent.ACTION_DOWN, A); a.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, A, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)); letRun(700)
+        assertEquals("A canceled", was, a.prefs.animations)
+        putFocus(item(a, "Animations")); a.key(A); letRun(100)
+        assertEquals("and a real press counts", !was, a.prefs.animations)
+    }
+
+    // ---- see-through menus ----
+
+    /** One still for everything that follows each other: a list, a solid window from it, back to the list. Off and on AMOLED none is taken. */
+    @Test fun oneStillForAll() = inApp(true) { a ->
+        FireStill.test = null
+        fun taken() = app.hearth.wildfire.firelight.FireStills.taken
+        fun list() = Dlg.Pick("Text size", listOf("100%", "110%"), 0) {}
+        fun round(want: Int, what: String) {
+            val before = taken()
+            a.dialog = list(); letRun(300)
+            a.dialog = Dlg.Confirm("Clear?", "", "Clear") {}; letRun(400)
+            a.dialog = list(); letRun(300)
+            assertEquals(what, want, taken() - before)
+            a.dialog = null; letRun(600)
+        }
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600)
+        round(0, "off")
+        putFocus(item(a, "See-through menus")); a.key(A); letRun(300)
+        assertTrue(a.prefs.seeThrough)
+        round(1, "on"); round(1, "a new one the next time")
+        a.prefs.themeIndex = 2; a.changed(); letRun(300)
+        round(0, "AMOLED")
+    }
+
+    /** What is see-through and what is not, by its window. */
+    @Test fun solidLists() = inApp(true) { a ->
+        val b = Bookmark("Zebes", "https://example.org/")
+        a.prefs.bookmarks = listOf(b)
+        moveBookmark(a, b); assertFalse("moving", (a.dialog as Dlg.Pick).glass)
+        a.askLetter(); assertFalse("the letter", (a.dialog as Dlg.Pick).glass)
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); a.dialog = null; letRun(500)
+        putFocus(item(a, "Button hints")); a.key(A); letRun(100)
+        assertTrue("a list of a setting", (a.dialog as Dlg.Pick).glass)
     }
 }
