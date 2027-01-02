@@ -31,7 +31,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
@@ -658,7 +657,7 @@ class FirelightShotsTest {
     @Test fun realDownloadsPause() = realScreen("real_downloads_pause", focus = {
         rule.onAllNodes(hasText("Pause") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
     }) { DownloadWindow() }
-    @Test @Config(qualifiers = G2) fun realDownloadsPaused() = realScreen("real_downloads_paused", focus = { rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasText("bios_pack.zip")); focusOn("bios_pack.zip") }) { DownloadWindow() }
+    @Test @Config(qualifiers = G2) fun realDownloadsPaused() = realScreen("real_downloads_paused", focus = { focusOn("bios_pack.zip") }) { DownloadWindow() }
     @Test @Config(qualifiers = G2) fun realDownloadsRemove() = realScreen("real_downloads_remove") {
         Window { bar, hints -> ConfirmView("Remove bios_pack.zip?", "What is loaded so far is deleted.", "Remove", "Cancel", bar, Modifier, hints, {}) {} }
     }
