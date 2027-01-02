@@ -306,7 +306,15 @@ jobs:
           unzip -p ubo/*.xpi manifest.json | grep -o '"version": *"[^"]*"' | head -1 | grep -o '[0-9][0-9.]*' > app/src/main/assets/extensions/ublock.version
       - name: Build for the emulator
         if: ${{ !cancelled() }}
-        run: gradle -Pfirelight=true -Pengine=x86_64 assembleDebug
+        run: |
+          # once without the script, to compare
+          mv app/src/main/assets/scrollbar /tmp/scrollbar
+          gradle -Pfirelight=true -Pengine=x86_64 assembleDebug
+          cp app/build/outputs/apk/debug/*.apk /tmp/without.apk
+          mv /tmp/scrollbar app/src/main/assets/scrollbar
+          gradle -Pfirelight=true -Pengine=x86_64 assembleDebug
+          cp app/build/outputs/apk/debug/*.apk /tmp/with.apk
+          unzip -l /tmp/without.apk | grep -c assets/scrollbar || true; unzip -l /tmp/with.apk | grep -c assets/scrollbar
       - name: In the emulator
         if: ${{ !cancelled() }}
         run: |

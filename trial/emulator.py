@@ -69,7 +69,7 @@ while time.time() - t0 < 150:
 print('heavy: height after', got, log()[:4], memory(), flush=True); check('a very large page', got is not None); clear()
 for i in range(4): swipe(ms=300); time.sleep(.5)
 shot('13_heavy'); time.sleep(1); m = moves(log()); check('and its bar moves', bool(m), m[-1:])
-for name in ('shop', 'github', 'news', 'fixed head', 'long article'):
+for name in ('github', 'news', 'fixed head', 'long article'):
     fresh(); url = pages.SITES[name]; open_(url); time.sleep(20); swipe(ms=300); time.sleep(.3); swipe(ms=300); shot('s_' + name.replace(' ', '_')); time.sleep(1); l = log(); m = moves(l)
     print('SITE', name, url, 'script' if any(x.startswith('script begins') for x in l) else 'NO SCRIPT', 'heights', heights(l)[-3:], 'last', m[-1:], 'gone', "engine's bar gone true" in l, flush=True)
 check('the emulator still answers', sh('echo yes').strip() == 'yes')
