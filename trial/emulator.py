@@ -23,6 +23,7 @@ def find(words):
         if f'"{words}"' in m[0]:
             b = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]*)"', m[0])[1]))); return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 pages.serve()
+sh('settings put secure immersive_mode_confirmations confirmed')
 sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1; wm size 1080x1920; wm density 320')
 apk = glob.glob('app/build/outputs/apk/debug/*.apk')[0]; print(adb('install', '-r', '-g', apk).decode())
 prefs = '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map>' + ''.join(f'<boolean name="{k}" value="{v}" />' for k, v in dict(setupDone='true', tourDone='true', diagLine='true', checkUpdates='false', weeklyBackup='false', hideBars='true').items()) + '<int name="accent" value="1" /></map>'
@@ -32,7 +33,9 @@ check('the engine takes it as a built-in extension', any(x.startswith('ready') f
 if not any(x.startswith('ready') for x in l): print(adb('logcat', '-d').decode(errors='replace')[-9000:]); sys.exit(1)
 own('long.html'); l = log(); check('a long page', heights(l)[-1:] == [20000] and "engine's bar gone true" in l, l); shot('01_long_still')
 clear(); swipe(); shot('02_long_moved'); time.sleep(.1); l = log(); check('it moves', len(moves(l)) > 3, moves(l)[-1:]); time.sleep(2); shot('03_long_rest')
-own('long.html#end'); swipe(); time.sleep(1); m = moves(log()); check('at the end the place and the height meet', bool(m) and abs(m[-1][0] + m[-1][1] - m[-1][2]) < 4, m[-1:]); swipe(ms=300); shot('04_end')
+own('long.html#end'); swipe(False); time.sleep(.6)
+for i in range(3): swipe(ms=120); time.sleep(.4)
+time.sleep(1); m = moves(log()); check('at the end the place and the height meet', bool(m) and abs(m[-1][0] + m[-1][1] - m[-1][2]) < 4, m[-1:]); swipe(ms=300); shot('04_end')
 def zoomkey(k): sh(f'input gamepad keyevent {k}')
 own('long.html'); swipe(); time.sleep(1); clear()
 for i in range(4): zoomkey('KEYCODE_BUTTON_R2'); time.sleep(.5)
@@ -50,9 +53,13 @@ own('long.html'); clear(); sh('input tap 700 300'); time.sleep(3); l = log(); ch
 for name, url in pages.SITES.items():
     open_(url); time.sleep(14); swipe(ms=300); time.sleep(.2); swipe(ms=300); shot('s_' + name.replace(' ', '_')); time.sleep(1); l = log(); m = moves(l)
     print('SITE', name, url, 'script' if any(x.startswith('script begins') for x in l) else 'NO SCRIPT', 'heights', heights(l)[-3:], 'last', m[-1:], 'gone', "engine's bar gone true" in l, flush=True)
+open_(pages.SITES['ads']); time.sleep(40); shot('12_ads_result')
+open_(pages.SITES['heavy']); time.sleep(90); swipe(ms=300); shot('13_heavy_loaded'); time.sleep(1); l = log(); print('heavy, after 90 s', l[:3], l[-1:])
 # desktop mode, for the trial's own pages
 sh(f'am force-stop {P}'); p2 = prefs.replace('</map>', '<string name="desktopHosts">10.0.2.2</string></map>')
 subprocess.run(['adb', 'shell', f'run-as {P} sh -c "cat > shared_prefs/wildfire.xml"'], input=p2.encode())
-own('long.html#end', 12); l = log(); print(l[:5]); check('started again: it is there at once', any(x.startswith('ready') for x in l)); swipe(False, 300); time.sleep(.4); swipe(); swipe(); shot('11_desktop'); time.sleep(1); m = moves(log()); check('desktop mode: the end meets', bool(m) and abs(m[-1][0] + m[-1][1] - m[-1][2]) < 6, m[-1:])
+own('long.html#end', 12); l = log(); print(l[:5]); check('started again: it is there at once', any(x.startswith('ready') for x in l)); swipe(False, 300); time.sleep(.4)
+for i in range(3): swipe(ms=120); time.sleep(.4)
+shot('11_desktop'); time.sleep(1); m = moves(log()); check('desktop mode: the end meets', bool(m) and abs(m[-1][0] + m[-1][1] - m[-1][2]) < 6, m[-1:])
 crash = adb('logcat', '-d', '-b', 'crash').decode(errors='replace'); check('nothing crashed', P not in crash, crash[-1500:] if P in crash else '')
 print('EMULATOR', 'all right' if not bad else 'WRONG: ' + '; '.join(bad)); sys.exit(1 if bad else 0)

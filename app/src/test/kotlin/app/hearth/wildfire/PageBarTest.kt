@@ -47,7 +47,7 @@ class PageBarTest : RealApp() {
         a.window.decorView.captureRoboImage(f.path)
         val b = BitmapFactory.decodeFile(f.path)
         val v = a.geckoView!!; val at = IntArray(2).also { v.getLocationInWindow(it) }
-        val x = (at[0] + v.width - (FireScrollBarSpec.EDGE.value + FireScrollBarSpec.WIDE.value / 2) * a.barsSlide.unit).toInt()
+        val x = (at[0] + v.width - (FireScrollBarSpec.EDGE.value + FireScrollBarSpec.WIDE.value / 2) * unit(a)).toInt()
         val on = (0 until b.height).filter { b.getPixel(x, it) == accent }
         return if (on.isEmpty()) null else on.first()..on.last()
     }
@@ -56,7 +56,7 @@ class PageBarTest : RealApp() {
 
     private fun standsRight(a: MainActivity, t: Tab, y: Float, height: Float, zoom: Float, what: String) {
         val got = bar(a); assertNotNull("$what: a bar", got)
-        val (top, high) = seen(a); val u = a.barsSlide.unit
+        val (top, high) = seen(a); val u = unit(a)
         val (from, _) = a.seenOfPage(a.geckoView!!.height, a.barsSlide.on)
         val way = high - 2 * FireScrollBarSpec.ENDS.value * u
         val whole = height * zoom
@@ -65,6 +65,10 @@ class PageBarTest : RealApp() {
         assertEquals("$what: begins", begins, got!!.first.toFloat(), 4f)
         assertEquals("$what: long", long, (got.last - got.first + 1).toFloat(), 6f)
     }
+
+    /** Pixels for one of the app's units. Only the sliding bars know it, so it is kept for where they don't slide. */
+    private var known = 1f
+    private fun unit(a: MainActivity): Float { if (a.barsSlide.unit != 1f) known = a.barsSlide.unit; return known }
 
     // --- without the app
 
@@ -130,7 +134,9 @@ class PageBarTest : RealApp() {
     @Test @Config(qualifiers = SQUARE_SCREEN) fun standsSquare() = standsOnPage(true)
     @Test @Config(qualifiers = UPRIGHT) fun standsUpright() = standsOnPage(false)
 
-    @Test fun barsThatNeverGo() = onAPage(set = { it.hideBars = false }) { a, t ->
+    @Test fun barsThatNeverGo() = onAPage { a, t ->
+        unit(a); a.prefs.hideBars = false; a.settingsVersion++; letRun(300)
+        assertFalse(a.barsSlide.on)
         script(t, 6000f); goes(a, t, 1000f); standsRight(a, t, 1000f, 6000f, 2f, "the page ends at the bars")
     }
 
@@ -140,6 +146,18 @@ class PageBarTest : RealApp() {
         a.hintsOver = 80f; goes(a, t, 1100f)
         assertEquals(without - 80f, a.seenOfPage(a.geckoView!!.height, a.barsSlide.on).second, 0.5f)
         standsRight(a, t, 1100f, 6000f, 2f, "above the hints")
+    }
+
+    /** At the end of a page the bars go while it stands still: then one sees more of it, and the bar reaches its end. */
+    @Test fun theBarsGoAtTheEnd() = onAPage { a, t ->
+        val v = a.geckoView!!.height
+        script(t, 1000f); val end = (2000f - v) / 2f
+        goes(a, t, end - 5f); goes(a, t, end); val before = bar(a)!!
+        a.barsHidden = true; letRun(400)
+        val after = bar(a)!!; val (top, high) = seen(a)
+        assertEquals("the page's own end", top + high - FireScrollBarSpec.ENDS.value * unit(a), after.last.toFloat() + 1, 4f)
+        assertTrue("$before $after", after.last > before.last)
+        standsRight(a, t, end, 1000f, 2f, "at the end")
     }
 
     @Test fun aNewPage() = onAPage { a, t ->
@@ -198,7 +216,7 @@ class PageBarTest : RealApp() {
         var got = 0
         v.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) got++; true }
         val b = bar(a)!!
-        tap(a, androidx.compose.ui.geometry.Offset(at[0] + v.width - 8f * a.barsSlide.unit, (b.first + b.last) / 2f))
+        tap(a, androidx.compose.ui.geometry.Offset(at[0] + v.width - 8f * unit(a), (b.first + b.last) / 2f))
         assertEquals("a finger on it goes to the page", 1, got)
     }
 

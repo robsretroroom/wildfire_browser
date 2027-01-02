@@ -4,11 +4,13 @@ import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.Layout
@@ -133,6 +135,10 @@ object ScrollScript {
 internal fun PageScrollBar(a: MainActivity, tab: Tab, sliding: Boolean, free: Boolean) = key(tab) {
     // the kit's bar shows when it comes onto the screen with an earlier movement: a tab one comes back to begins without one
     DisposableEffect(Unit) { onDispose { tab.bar.fresh() } }
+    // the bars slide, or the hints come, while the page stands still, as at its end: one sees another part of it then. Only for a bar that was moved already
+    LaunchedEffect(sliding) {
+        snapshotFlow { a.geckoView?.let { a.seenOfPage(it.height, sliding) } }.collect { p -> if (p != null && tab.bar.state.moves > 0) tab.bar.moved(tab.scrollY + p.first, p.second, tab.scrollZoom) }
+    }
     Layout(modifier = Modifier.drawWithContent { if (free) drawContent() }, content = { FireScrollBar(tab.bar.state, LocalFire.current, Modifier.fillMaxSize(), LocalAnim.current) }) { parts, c ->
         val (from, high) = a.seenOfPage(c.maxHeight, sliding)
         val bar = parts.map { it.measure(Constraints.fixed(c.maxWidth, high.roundToInt().coerceAtLeast(0))) }
