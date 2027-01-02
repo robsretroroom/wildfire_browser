@@ -200,10 +200,29 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.13-sdk34
 
-      # Pictures of the Firelight screens (FirelightShotsTest), in the log, one line each, to compare with the canvas.
+      # After a run that failed: "[only WaysTest ReachTest]" in the message of the commit runs just those classes (or WaysTest.solidLists,
+      # one test). Such a run never counts as the full check, which comes once at the end. Without it, or when GitHub doesn't answer, all tests run.
+      - name: Which tests
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ONLY=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq .commit.message | grep -oP '\[only \K[A-Za-z0-9_. ]+(?=\])' | head -1 || true)
+          if [ -z "${ONLY// /}" ]; then echo "all tests"; exit 0; fi
+          ARGS=""; for c in $ONLY; do ARGS="$ARGS --tests *.$c"; done
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+          echo "part=--part" >> "$GITHUB_OUTPUT"
+          echo "::warning::Only a part of the tests: $ONLY. This is not the full check."
+
+      # Pictures of the Firelight screens (FirelightShotsTest), to compare with the saved ones.
       # A failed test fails this job; the pictures and the comparison after it are made all the same.
       - name: Run the tests and draw the Firelight pictures
-        run: gradle -Pfirelight=true testDebugUnitTest --stacktrace
+        env:
+          ONLY: ${{ steps.which.outputs.args }}
+        run: |
+          set -f
+          gradle -Pfirelight=true testDebugUnitTest $ONLY --stacktrace
 
       # How many tests ran, failed and were left out, in the log and on the run's page.
       - name: Count the tests
@@ -233,14 +252,19 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.13-sdk34
 
-      - name: Firelight pictures in the log
+      - name: What the failed tests say
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: for f in app/build/screens/*.png; do echo "FIREPIC $(basename "$f") $(base64 -w0 "$f")"; done; grep -h -A3 "<failure" app/build/test-results/*/*.xml 2>/dev/null | head -60 || true
+        run: grep -h -A3 "<failure" app/build/test-results/*/*.xml 2>/dev/null | head -60 || true
 
       # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
+      # Only the changed and the new ones stand in the log, one FIREPIC line each. Pillow makes it quick; without it the result is the same.
       # A changed picture that was not meant to change means something else moved along. See firelight_kit/FIRELIGHT.md.
       - name: Compare the Firelight pictures
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
+        env:
+          PART: ${{ steps.which.outputs.part }}
+        run: |
+          python3 -m pip install --break-system-packages --only-binary :all: pillow || true
+          python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures --show $PART

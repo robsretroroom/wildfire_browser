@@ -1011,7 +1011,7 @@ class WaysTest : RealApp() {
     // ---- see-through menus ----
 
     /** One still for everything that follows each other: a list, a solid window from it, back to the list. Off and on AMOLED none is taken. */
-    @Test @Config(shadows = [NoCopy::class]) fun oneStillForAll() = inApp(true) { a ->
+    @Test @Config(shadows = [NoPixelCopy::class]) fun oneStillForAll() = inApp(true) { a ->
         FireStill.test = null
         fun taken() = app.hearth.wildfire.firelight.FireStills.taken
         fun list() = Dlg.Pick("Text size", listOf("100%", "110%"), 0) {}
@@ -1086,16 +1086,5 @@ class WaysTest : RealApp() {
         a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); a.dialog = null; letRun(500)
         putFocus(item(a, "Button hints")); a.key(A); letRun(100)
         assertTrue("a list of a setting", (a.dialog as Dlg.Pick).glass)
-    }
-}
-
-/** Robolectric's copy of the screen draws it in the middle of what Compose is doing, which no device does. This one gives none, later: the menus stay solid, and only how often one is asked for counts. */
-@org.robolectric.annotation.Implements(android.view.PixelCopy::class)
-class NoCopy {
-    companion object {
-        @JvmStatic @org.robolectric.annotation.Implementation
-        fun request(source: android.view.Window, dest: android.graphics.Bitmap, listener: android.view.PixelCopy.OnPixelCopyFinishedListener, handler: android.os.Handler) {
-            handler.post { listener.onPixelCopyFinished(android.view.PixelCopy.ERROR_SOURCE_NO_DATA) }
-        }
     }
 }
