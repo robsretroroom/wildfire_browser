@@ -3,25 +3,26 @@ package app.hearth.wildfire
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.hearth.wildfire.firelight.FireDownload
+import app.hearth.wildfire.firelight.FireUpdate
+import app.hearth.wildfire.firelight.FireUpdateAnswer
+import app.hearth.wildfire.firelight.fireStillDownloading
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -29,10 +30,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
+import org.json.JSONObject
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebRequest
-import org.mozilla.geckoview.WebResponse
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
@@ -131,111 +132,21 @@ object History {
     }
 }
 
-// ---- downloads ----
+/** What is said of a version that was found by itself. */
+internal fun newVersion(version: String) = "Wildfire $version is available. See Settings, System"
 
-enum class DState { RUNNING, DONE, FAILED }
-
-class Download(val name: String, val mime: String, total: Long) {
-    var total by mutableLongStateOf(total)
-    var done by mutableLongStateOf(0L)
-    var state by mutableStateOf(DState.RUNNING)
-    var uri: Uri? = null
-}
-
-/** Files saved from pages. On Android 10 and newer they go to the Download folder, before that to Wildfire's own folder. */
-object Downloads {
-    val items = mutableStateListOf<Download>()
-
-    fun load(prefs: Prefs) {
-        items.clear()
-        prefs.downloads.lines().forEach { line ->
-            val p = line.split('\t')
-            if (p.size == 3) items.add(Download(p[0], p[2], -1).apply { state = DState.DONE; uri = Uri.parse(p[1]) })
-        }
-    }
-
-    private fun save(prefs: Prefs) {
-        prefs.downloads = items.filter { it.state == DState.DONE && it.uri != null }.take(100).joinToString("\n") { "${it.name.replace('\t', ' ')}\t${it.uri}\t${it.mime}" }
-    }
-
-    fun remove(prefs: Prefs, d: Download) { items.remove(d); save(prefs) }
-
-    fun start(ctx: Context, prefs: Prefs, response: WebResponse, name: String, mime: String, total: Long, onDone: (Download) -> Unit) {
-        val d = Download(name, mime, total)
-        items.add(0, d)
-        val body = response.body
-        if (body == null) { d.state = DState.FAILED; return }
-        val app = ctx.applicationContext
-        io.execute {
-            var uri: Uri? = null
-            try {
-                val out: java.io.OutputStream
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val cv = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val target = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no place to save")
-                    uri = target
-                    out = app.contentResolver.openOutputStream(target) ?: throw java.io.IOException("cannot write")
-                } else {
-                    val dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir
-                    var f = File(dir, name)
-                    var n = 1
-                    while (f.exists()) { f = File(dir, name.substringBeforeLast('.') + " ($n)" + (if (name.contains('.')) "." + name.substringAfterLast('.') else "")); n++ }
-                    uri = FileProvider.getUriForFile(app, app.packageName + ".files", f)
-                    out = FileOutputStream(f)
-                }
-                var count = 0L
-                var last = 0L
-                body.use { input ->
-                    out.use { o ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val r = input.read(buf)
-                            if (r < 0) break
-                            o.write(buf, 0, r)
-                            count += r
-                            val now = System.currentTimeMillis()
-                            if (now - last > 250) { last = now; val c = count; main.post { d.done = c } }
-                        }
-                    }
-                }
-                val written = uri
-                if (Build.VERSION.SDK_INT >= 29 && written != null) {
-                    app.contentResolver.update(written, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                }
-                val c = count
-                val u = uri
-                main.post {
-                    d.done = c; if (d.total <= 0) d.total = c
-                    d.uri = u; d.state = DState.DONE
-                    save(prefs)
-                    onDone(d)
-                }
-            } catch (e: Exception) {
-                val failed = uri
-                runCatching { if (Build.VERSION.SDK_INT >= 29 && failed != null) app.contentResolver.delete(failed, null, null) }
-                main.post { d.state = DState.FAILED }
-            }
-        }
-    }
-
-    /** Opens a finished file in the app that handles its type. False when no app can. */
-    fun open(ctx: Context, d: Download): Boolean {
-        val u = d.uri ?: return false
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, d.mime.ifBlank { "*/*" })
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { ctx.startActivity(i) }.isSuccess
-    }
+/** One message for all downloads that finished, or null when none did. */
+fun finishedText(count: Int): String? = when (count) {
+    0 -> null
+    1 -> "Download finished"
+    else -> "$count downloads finished"
 }
 
 fun sizeText(bytes: Long): String = when {
     bytes < 0 -> ""
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+    bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0).removeSuffix(".0") + " MB"
     else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
 }
 
@@ -301,6 +212,14 @@ object Suggest {
     }
 }
 
+// ---- messages ----
+
+/** A line at the bottom of the screen: [ok] true for done, false for failed, null for plain news. */
+class Message(val text: String, val ok: Boolean?)
+
+/** Shows a message: its text, whether something is done (true), failed (false) or neither (null), and whether it says what to do. */
+typealias Say = (text: String, ok: Boolean?, toDo: Boolean) -> Unit
+
 // ---- updates ----
 
 /**
@@ -308,22 +227,52 @@ object Suggest {
  * SHA-256 and hands it to Android's installer, which asks before installing. Nothing is installed by itself.
  */
 object Updater {
+    /** The newer version that was found, null without one. It is saved, as GitHub is only asked once a day. */
     var available by mutableStateOf<String?>(null)
-    var page by mutableStateOf("https://github.com/robsretroroom/wildfire_browser/releases")
-    private var checked = 0L
-    private var apkUrl: String? = null
+    /** What GitHub says about [available], for its dialog. */
+    var notes by mutableStateOf("")
+    /** What the last look said, for the end of the row. */
+    var answer by mutableStateOf<FireUpdateAnswer?>(null)
+    private var looking = false
+    /** There is news after a press: the answer of a look, or the update is loaded. For the chime; what has a message of its own doesn't call it. */
+    var onNews: (() -> Unit)? = null
+    /** Someone waits for the answer of the running look. */
+    private var asked = false
+    /** The version the message at the start was shown for. */
+    private var told = ""
+    internal var apkUrl: String? = null
     private var shaUrl: String? = null
     /** Download progress from 0 to 100, or -1 when no download runs. */
     var progress by mutableStateOf(-1)
+    /** Whether GitHub said how big the running download is. */
+    var sizeKnown by mutableStateOf(false)
 
-    /** Downloads the new version and opens Android's installer. [say] gets lines to show. */
-    fun install(ctx: Context, say: (String) -> Unit) {
-        val url = apkUrl ?: return say("No download found: opening the release page")
-        if (progress >= 0) return say("The update is already downloading")
-        if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
-            say("Allow Wildfire to install updates, then press Install again")
-            runCatching {
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** Android's screen for allowing installs is open: back in Wildfire, [allowed] says how to go on. */
+    private var asking = false
+
+    /** Back in Wildfire: the update goes on by itself if Android allows installing now. */
+    fun allowed(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }) {
+        if (!asking) return
+        asking = false
+        if (ctx.packageManager.canRequestPackageInstalls()) install(ctx, say, before)
+    }
+
+    /** What a press on the row says while the update loads, or null while nothing does. A second download would write into the same file. */
+    fun stillLoading(): String? = if (progress < 0) null else fireStillDownloading(if (sizeKnown) progress / 100f else null)
+
+    /**
+     * Downloads the new version and opens Android's installer. [say] gets lines to show. [before] comes in between: it does what has to be done first,
+     * and goes on with what it is given. [why] is asked when Android doesn't allow installing yet: it says what comes, and goes on to Android's settings.
+     */
+    fun install(ctx: Context, say: Say, before: (go: () -> Unit) -> Unit = { it() }, why: (go: () -> Unit) -> Unit = { it() }) {
+        val url = apkUrl ?: return say("This version has no file yet. Try again later", false, false)
+        stillLoading()?.let { return say(it, null, false) }
+        if (!ctx.packageManager.canRequestPackageInstalls()) {
+            why {
+                runCatching {
+                    asking = true
+                    ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure { asking = false; Log.w("Wildfire", "No screen for installing apps", it); say("This can't be opened here. Look in Android settings", false, false) }
             }
             return
         }
@@ -331,13 +280,16 @@ object Updater {
         val dir = File(ctx.filesDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "Wildfire-${available ?: "update"}.apk")
+        sizeKnown = false
         progress = 0
-        say("Downloading the update…")
+        say("Downloading the update…", null, false)
+        var damaged = false
         io.execute {
             val result = runCatching {
                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                 c.connectTimeout = 15_000; c.readTimeout = 30_000; c.instanceFollowRedirects = true
                 val total = c.contentLengthLong
+                main.post { sizeKnown = total > 0 }
                 val md = java.security.MessageDigest.getInstance("SHA-256")
                 c.inputStream.use { input ->
                     FileOutputStream(out).use { o ->
@@ -357,17 +309,21 @@ object Updater {
                 val got = md.digest().joinToString("") { "%02x".format(it) }
                 if (sha != null) {
                     val want = java.net.URL(sha).readText().trim().substringBefore(' ').lowercase()
-                    if (want.length == 64 && want != got) error("The download does not match its checksum")
+                    if (want.length == 64 && want != got) { damaged = true; error("checksum") }
                 }
             }
             main.post {
                 progress = -1
-                result.onFailure { out.delete(); say(it.message?.take(100) ?: "The download failed") }
+                result.onFailure {
+                    Log.w("Wildfire", "The update failed", it)
+                    out.delete(); if (damaged) say("The update file was damaged. Try again", false, true) else say("The update could not be downloaded. Try again later", false, false)
+                }
                 result.onSuccess {
+                    onNews?.invoke()
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
                     val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { ctx.startActivity(i) }.onFailure { say("Android's installer did not open") }
+                    before { runCatching { ctx.startActivity(i) }.onFailure { Log.w("Wildfire", "The installer did not open", it); say("Android's installer did not open. Try again", false, false) } }
                 }
             }
         }
@@ -397,33 +353,109 @@ object Updater {
         return ra > rb
     }
 
-    fun check(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - checked < 24 * 3600_000L) return
-        checked = now
-        Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=10", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
-            runCatching {
-                val arr = JSONArray(String(bytes ?: return@runCatching))
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val tag = r.optString("tag_name")
-                    if (!tag.startsWith("v")) continue
-                    if (isNewer(tag, BuildConfig.VERSION_NAME)) {
-                        available = tag.removePrefix("v")
-                        page = r.optString("html_url", page)
-                        val assets = r.optJSONArray("assets")
-                        if (assets != null) for (j in 0 until assets.length()) {
-                            val name = assets.getJSONObject(j).optString("name")
-                            val link = assets.getJSONObject(j).optString("browser_download_url")
-                            if (name.endsWith(".apk") && !name.contains("debug")) apkUrl = link
-                            if (name.endsWith(".apk.sha256")) shaUrl = link
-                        }
-                    }
-                    break
-                }
+    /**
+     * The highest version of GitHub's list of [releases] that is newer than [current]: the numbered ones only, test versions only with
+     * [preReleases], and only with a file to install. Null when there is none. The list's own order says nothing: it puts rc9 before
+     * the rc10 of the same day.
+     */
+    fun newest(releases: JSONArray, current: String, preReleases: Boolean): JSONObject? =
+        (0 until releases.length()).map { releases.getJSONObject(it) }
+            .filter { it.optString("tag_name").startsWith("v") && !it.optBoolean("draft") && (preReleases || !it.optBoolean("prerelease")) && hasApk(it) }
+            .maxWithOrNull { a, b ->
+                val x = a.optString("tag_name")
+                val y = b.optString("tag_name")
+                if (isNewer(x, y)) 1 else if (isNewer(y, x)) -1 else 0
             }
+            ?.takeIf { isNewer(it.optString("tag_name"), current) }
+
+    private fun isApk(name: String) = name.endsWith(".apk") && !name.contains("debug")
+
+    private fun hasApk(r: JSONObject): Boolean = r.optJSONArray("assets")?.let { a -> (0 until a.length()).any { isApk(a.getJSONObject(it).optString("name")) } } == true
+
+    /** Whether [version] is a test version (alpha, beta, rc). */
+    fun isTest(version: String): Boolean = version.removeSuffix("-debug").contains('-')
+
+    /** The update as the kit's row and dialog show it; [installed] is Wildfire's version. */
+    fun state(installed: String) = FireUpdate(
+        "Wildfire", installed, BuildConfig.UPDATE_NAME, answer, available,
+        if (progress < 0) null else FireDownload(if (sizeKnown) progress / 100f else null),
+    )
+
+    /** Whether it is time for the look of the day: [last] is when GitHub was last asked. A clock that was set back does not stop it. */
+    fun due(last: Long, now: Long): Boolean = now - last !in 0 until DAY
+
+    /** The version there is still a message to show for, once for each. */
+    fun untold(): String? = available?.takeIf { it != told }
+
+    fun tell(prefs: Prefs) { told = available ?: return; prefs.updateTold = told }
+
+    /** What an earlier start found, as long as it still counts. */
+    fun load(prefs: Prefs) {
+        told = prefs.updateTold
+        val o = runCatching { JSONObject(prefs.updateFound) }.getOrNull()
+        take(prefs, o?.takeIf { isNewer(it.optString("tag"), BuildConfig.VERSION_NAME) && (prefs.preReleases || !it.optBoolean("pre")) })
+    }
+
+    /** At the start and when Wildfire comes back to the front: once a day, with "Check automatically" on. */
+    fun look(prefs: Prefs) {
+        if (prefs.checkUpdates && progress < 0 && due(prefs.updateChecked.toLongOrNull() ?: 0L, System.currentTimeMillis())) check(prefs, pressed = false)
+    }
+
+    /** Forgets what was found. */
+    fun forget(prefs: Prefs) { take(prefs, null); answer = null }
+
+    /** Looks for a newer version now. [pressed]: the row says what came of it, also when nothing is new or GitHub does not answer. */
+    fun check(prefs: Prefs, pressed: Boolean) {
+        if (pressed) { asked = true; answer = FireUpdateAnswer.Looking }
+        // the Firelight alpha is its own app: the normal releases are not updates of it
+        if (BuildConfig.FIRELIGHT) { asked = false; if (pressed) { answer = FireUpdateAnswer.UpToDate; onNews?.invoke() }; return }
+        if (looking) return
+        looking = true
+        Net.get("https://api.github.com/repos/robsretroroom/wildfire_browser/releases?per_page=30", mapOf("Accept" to "application/vnd.github+json")) { bytes ->
+            val waiting = asked
+            looking = false
+            asked = false
+            answered(prefs, bytes, waiting)
         }
     }
+
+    /** GitHub's list of releases is there, or null without one. [waiting]: someone pressed for it. */
+    internal fun answered(prefs: Prefs, bytes: ByteArray?, waiting: Boolean) {
+        val list = bytes?.let { runCatching { JSONArray(String(it)) }.getOrNull() }
+        // no answer is no look: it tries again the next time Wildfire comes to the front
+        if (list == null) answer = if (waiting) FireUpdateAnswer.Unreachable else null
+        else {
+            prefs.updateChecked = System.currentTimeMillis().toString()
+            take(prefs, newest(list, BuildConfig.VERSION_NAME, prefs.preReleases)?.let(::found))
+            answer = if (available == null) FireUpdateAnswer.UpToDate else null
+            // who pressed the row sees it there
+            if (waiting) tell(prefs)
+        }
+        if (waiting) onNews?.invoke()
+    }
+
+    /** What is kept of a release. */
+    private fun found(r: JSONObject): JSONObject {
+        val o = JSONObject().put("tag", r.optString("tag_name")).put("pre", r.optBoolean("prerelease")).put("notes", r.optString("body"))
+        val assets = r.optJSONArray("assets") ?: return o
+        for (j in 0 until assets.length()) {
+            val name = assets.getJSONObject(j).optString("name")
+            val link = assets.getJSONObject(j).optString("browser_download_url")
+            if (isApk(name)) o.put("apk", link)
+            if (name.endsWith(".apk.sha256")) o.put("sha", link)
+        }
+        return o
+    }
+
+    private fun take(prefs: Prefs, o: JSONObject?) {
+        prefs.updateFound = o?.toString() ?: ""
+        available = o?.optString("tag")?.removePrefix("v")
+        notes = o?.optString("notes").orEmpty()
+        apkUrl = o?.optString("apk")?.ifEmpty { null }
+        shaUrl = o?.optString("sha")?.ifEmpty { null }
+    }
+
+    private const val DAY = 24 * 3600_000L
 }
 
 // ---- notifications of websites ----
@@ -435,13 +467,13 @@ object SiteNotifications {
     fun show(ctx: Context, n: WebNotification) {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Notifications of websites", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Notifications of websites", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_mono)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(n.title ?: "Wildfire")
             .setContentText(n.text ?: "")
             .setContentIntent(open)

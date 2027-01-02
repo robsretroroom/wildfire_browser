@@ -23,7 +23,7 @@ Wildfire needs **Android 12 or newer** (0.2.0: Android 8) on a 64-bit ARM device
 | Button | On a page | In Wildfire's panels |
 |---|---|---|
 | A | Open the focused link (with the cursor showing: click) | Choose |
-| B | Back a page | Close |
+| B | One step back, also while the page loads. Where none is left, a second press closes Wildfire | Back, or close |
 | X | Address bar; held: find in page | Close a tab (Tabs), remove a bookmark, visit, download or notification |
 | Y | Bookmarks | New tab (Tabs) |
 | D-pad | Jump from link to link | Move |
@@ -33,9 +33,13 @@ Wildfire needs **Android 12 or newer** (0.2.0: Android 8) on a 64-bit ARM device
 | R3 | Back to the top of the page; held: hide the bars, or bring them back | |
 | L1 or R1, held | The D-pad moves the cursor (for devices without sticks) | |
 | L1 / R1 | | Normal or private tabs (Tabs), the quick menu's tabs, the pages of Settings |
-| L2 / R2 | Zoom the page out / in, both together back to 100% | |
+| L2 / R2 | Zoom the page out / in; held: on and on; both together back to 100% | |
 | Select | Quick menu | Close the quick menu |
 | Start | Tabs, sliding down from the top | Close the tabs |
+
+Android's back, as a gesture or a button, does the same as B. Closing only leaves Wildfire: tabs, downloads and what is playing carry on. A page that another app opened leads back to that app.
+
+The quick menu has the tabs This page (only while a page is open), Wildfire (settings, bookmarks, history, downloads, a new private tab, the text size), Quick settings and Notifications (only with notification access, which you turn on in Settings › System). Stop loading is there too, in place of Reload.
 
 If you confirm with B, A and B swap places. Wildfire can also take the confirm button from Hearth (Settings › Hearth). Holding A on an item does what a long press does.
 
@@ -51,6 +55,10 @@ Like Cauldron and Ember, Wildfire can follow Hearth's theme and accent colour (S
 - Firefox's tracking protection is set to Strict. Settings › Privacy can set it to Standard for sites that break.
 - Private tabs keep no history, and their cookies are gone when they close.
 - Wildfire has no account, no sync and no telemetry of its own.
+
+## Backups
+
+Settings › System › Back up now saves your bookmarks and settings to Documents/Hearth/Wildfire. Wildfire also does it by itself once a week, when something changed, and before every update. The newest ten stay. Passwords, open tabs, history and downloads are not in a backup.
 
 ## Not in this version yet
 
@@ -81,6 +89,6 @@ Firefox's engine comes as a ready-made library, so the build takes minutes. To m
 
 ## Licence
 
-Wildfire is free software under the GNU General Public License, version 3. See [LICENSE](LICENSE), and [NOTICE.md](NOTICE.md) for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 ([MPL-2.0.txt](MPL-2.0.txt)).
+Wildfire is free software under the GNU General Public License, version 3. See [LICENSE](LICENSE), and [NOTICE.md](NOTICE.md) for the parts by others. Firefox's engine is under the Mozilla Public License 2.0 ([MPL-2.0.txt](MPL-2.0.txt)). The app shows them all under Settings › System › Licences.
 
 Copyright © 2026 Paul Ghimboasa

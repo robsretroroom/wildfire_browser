@@ -1,18 +1,33 @@
 package app.hearth.wildfire
 
+import androidx.compose.runtime.mutableStateListOf
 import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 
-/** Something a page asks: a message, a yes or no, or a choice from a list (a <select>). Shown over the page, run by controller and touch. */
+/** Something a page asks: a message, a yes or no, or a choice from a list (a <select>), of one entry or of several. Shown over the page, run by controller and touch. */
 sealed class PagePrompt {
     abstract val title: String
 
     class Message(override val title: String, val text: String, val done: () -> Unit) : PagePrompt()
     class Question(override val title: String, val text: String, val answer: (Boolean) -> Unit) : PagePrompt()
     class Choice(override val title: String, val options: List<Option>, val pick: (Option?) -> Unit) : PagePrompt()
+
+    /** A list where several entries can be selected. What is selected is kept here, so the window and the Start button say the same. */
+    class Several(override val title: String, val options: List<Option>, val done: (List<Option>?) -> Unit) : PagePrompt() {
+        private val on = mutableStateListOf<Boolean>().apply { options.forEach { add(it.selected) } }
+
+        fun isOn(i: Int) = on[i]
+
+        /** Selects an entry or takes that back. A heading or a greyed entry stays as it is. */
+        fun turn(i: Int) { if (options[i].enabled && !options[i].heading) on[i] = !on[i] }
+
+        /** Everything the page gets, also what it selected itself and greyed: left out, it would be lost. */
+        fun selected() = options.filterIndexed { i, o -> on[i] && !o.heading }
+    }
+
     class TextInput(override val title: String, val text: String, val value: String, val answer: (String?) -> Unit) : PagePrompt()
 
     class Option(val label: String, val selected: Boolean, val enabled: Boolean, val heading: Boolean, internal val raw: PromptDelegate.ChoicePrompt.Choice?)
@@ -58,8 +73,6 @@ class Prompts(private val tab: Tab, private val events: Browser.Events) : Prompt
     }
 
     override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt): GeckoResult<PromptResponse>? {
-        // lists where several entries can be ticked come in a later version
-        if (prompt.type == PromptDelegate.ChoicePrompt.Type.MULTIPLE) return null
         val options = mutableListOf<PagePrompt.Option>()
         fun add(list: Array<out PromptDelegate.ChoicePrompt.Choice>) {
             for (c in list) {
@@ -75,6 +88,13 @@ class Prompts(private val tab: Tab, private val events: Browser.Events) : Prompt
         }
         add(prompt.choices)
         val r = GeckoResult<PromptResponse>()
+        if (prompt.type == PromptDelegate.ChoicePrompt.Type.MULTIPLE) {
+            // null: cancelled, the page keeps what was selected before; an empty list clears it
+            events.onPrompt(tab, PagePrompt.Several(prompt.title ?: "", options) { chosen ->
+                r.complete(if (chosen != null) prompt.confirm(chosen.mapNotNull { it.raw }.toTypedArray()) else prompt.dismiss())
+            })
+            return r
+        }
         events.onPrompt(tab, PagePrompt.Choice(prompt.title ?: "", options) { o ->
             val raw = o?.raw
             r.complete(if (raw != null) prompt.confirm(raw) else prompt.dismiss())

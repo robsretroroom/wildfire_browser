@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import java.util.concurrent.Executors
@@ -54,11 +57,11 @@ object HearthTheme {
     private val main = Handler(Looper.getMainLooper())
 
     // everything below is only touched on the main thread
-    var status = Status.UNKNOWN
-        private set
+    var status by mutableStateOf(Status.UNKNOWN)
+        internal set // the pictures of the locked rows
     /** Hearth is there, but too old to answer. */
-    var installed = false
-        private set
+    var installed by mutableStateOf(false)
+        internal set
     private val listeners = mutableSetOf<() -> Unit>()
     private val visible = mutableSetOf<Any>()
     private var observing = false
@@ -96,10 +99,13 @@ object HearthTheme {
                 status = if (answer != null) Status.FOUND else Status.MISSING
                 installed = there
                 if (answer != null) {
-                    prefs.hearthLook = answer.first.save()
-                    prefs.hearthConfirm = answer.second
+                    prefs.hearthLook = answer.look.save()
+                    prefs.hearthConfirm = answer.confirm
+                    prefs.hearthLetter = answer.letter
+                    prefs.hearthVolume = answer.volume
+                    prefs.hearthSeeThrough = answer.seeThrough
                     observe(app, prefs)
-                }
+                } else if (!there) { prefs.hearthVolume = -1; prefs.hearthSeeThrough = -1 }
                 listeners.toList().forEach { it() }
                 if (again) { again = false; refresh(ctx, prefs) }
             }
@@ -122,8 +128,11 @@ object HearthTheme {
         }
     }
 
-    /** Hearth's look and its confirm button, or null when there is no usable answer. */
-    private fun ask(app: Context, dark: Boolean): Pair<HearthLook, String>? {
+    /** Hearth's look, its confirm button, the letter printed on it ("": nobody answered, or an older Hearth) its sound volume and its "See-through menus", 0 or 1 (both -1: an older Hearth). */
+    internal class Answer(val look: HearthLook, val confirm: String, val letter: String, val volume: Int, val seeThrough: Int)
+
+    /** What Hearth says, or null when there is no usable answer. */
+    private fun ask(app: Context, dark: Boolean): Answer? {
         val cancel = CancellationSignal()
         val stop = Runnable { cancel.cancel() }
         main.postDelayed(stop, 3000)
@@ -137,7 +146,7 @@ object HearthTheme {
         }
     }
 
-    private fun read(c: Cursor): Pair<HearthLook, String>? {
+    internal fun read(c: Cursor): Answer? {
         fun text(name: String): String? = c.getColumnIndex(name).takeIf { it >= 0 }?.let { c.getString(it) }
         fun color(name: String): Color = readColor(requireNotNull(text(name)))
         if ((text("format")?.toIntOrNull() ?: 0) < 1) return null
@@ -147,7 +156,7 @@ object HearthTheme {
         )
         // the names go into one saved line, which is split at "|"
         val look = HearthLook(pal, text("mode").orEmpty().replace("|", ""), text("accentName").orEmpty().replace("|", ""))
-        return look to text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty()
+        return Answer(look, text("confirm").orEmpty().takeIf { it == "bottom" || it == "right" }.orEmpty(), text("confirmLetter").orEmpty().takeIf { it == "A" || it == "B" }.orEmpty(), text("soundVolume")?.toIntOrNull()?.coerceIn(0, 100) ?: -1, text("seeThrough")?.toIntOrNull()?.takeIf { it == 0 || it == 1 } ?: -1)
     }
 
     private fun isInstalled(app: Context): Boolean = try {

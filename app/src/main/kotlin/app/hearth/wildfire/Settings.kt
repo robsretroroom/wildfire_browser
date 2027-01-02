@@ -1,320 +1,582 @@
 package app.hearth.wildfire
 
-import android.app.role.RoleManager
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.hearth.wildfire.firelight.*
+import app.hearth.wildfire.firelight.wildfire.LocalFire
+import app.hearth.wildfire.firelight.wildfire.WildfireSettingsCards
 
-/** Hearth's settings groups: each page has a name and sits under a heading. */
-val settingsGroups = listOf(
-    "Look" to listOf("Appearance", "Layout"),
-    "Browsing" to listOf("Search", "Privacy", "Sites"),
-    "Device" to listOf("Controls", "Sound"),
-    "About" to listOf("Updates and info"),
-)
-val settingsPages = settingsGroups.flatMap { it.second }
+/** The pages of Settings, one card each: Wildfire's own three, then the three every app has. */
+object SettingsPages {
+    const val PRIVACY = 0
+    const val SITES = 1
+    const val HEARTH = 2
+    const val LOOK = 3
+    const val CONTROLS = 4
+    const val SYSTEM = 5
+    val cards = WildfireSettingsCards + FireSettingsBottomRow
+    val own = WildfireSettingsCards.size
+}
+
+/** From this width the "About this setting" panel stands beside a page, at Hearth's width. */
+private val ABOUT_FROM = 800.dp
+private val ABOUT_WIDTH = 244.dp
 
 /**
- * Settings, as in Hearth: a text-only list of pages under headings, and the chosen page on a half-transparent panel beside it.
- * L1 and R1 switch pages. On a phone held upright the list comes first and the chosen page opens on its own.
+ * Settings, as in Hearth: the cards first; A opens one, B goes back to them. L1 and R1 switch between the pages and go round.
+ * [status] and [phoneStatus] are the clock and battery, [version] is Wildfire's: the pictures pass fixed ones.
  */
 @Composable
-fun SettingsScreen(a: MainActivity) {
-    val p = LocalPal.current
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
+fun SettingsScreen(
+    a: MainActivity, version: String = BuildConfig.VERSION_NAME, phoneStatus: @Composable () -> Unit = { PhoneStatus() }, status: @Composable () -> Unit = { StatusBar() },
+) {
+    val fire = LocalFire.current
     val compact = LocalCompact.current
-    val page = a.settingsPage
-    val navFocus = remember { settingsPages.map { FocusRequester() } }
-    val bodyFirst = remember { FocusRequester() }
-    LaunchedEffect(a.settingsDetail, compact) {
-        if (compact && a.settingsDetail) bodyFirst.tryFocus() else navFocus[page].tryFocus()
-    }
+    val touch = compact && !LocalController.current
+    val page = a.settingsPage.coerceIn(0, SettingsPages.cards.lastIndex)
     val trap = rememberTrap(hold = true) { a.dialog == null && a.overlay == Overlay.SETTINGS }
-    Box(Modifier.fillMaxSize().then(trap).background(p.bg).solid()) {
+    // held upright the time and battery stand in the strip beside the camera, on every other screen, 4:3 and square too, in the header
+    val strip = heldUpright()
+    val right: @Composable () -> Unit = { if (!strip) status() }
+    FireBackdrop(fire, Modifier.then(trap).solid()) {
+        // where the focus waits while one page is swapped for another, so it does not jump to the back button on the way
+        Box(Modifier.size(1.dp).focusRequester(a.settingsPark).focusProperties { canFocus = a.settingsParked }.focusable())
         Column(Modifier.fillMaxSize()) {
-            val side = if (compact) 16.dp else 28.dp
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
-                HButton({ a.settingsBack() }, icon = Icons.back)
-                Spacer(Modifier.width(12.dp))
-                T(if (compact && a.settingsDetail) settingsPages[page] else "Settings", Modifier.weight(1f), 26, weight = FontWeight.SemiBold, maxLines = 1)
-                if (!compact) StatusBar()
+            if (strip) phoneStatus()
+            Box(Modifier.weight(1f)) {
+                if (a.settingsDetail) key(page) { SettingsDetail(a, page, version, touch, right) } else SettingsHome(a, page, touch, right)
             }
-            val nav: @Composable (Modifier) -> Unit = { m ->
-                Column(m.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                    var n = 0
-                    settingsGroups.forEach { (group, names) ->
-                        SectionTitle(group)
-                        names.forEach { name ->
-                            val i = n++
-                            val selected = !compact && i == page
-                            FocusBox(
-                                { a.settingsPage = i; if (compact) a.settingsDetail = true else bodyFirst.tryFocus() },
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp), selected = selected, focusRequester = navFocus[i],
-                                onFocus = { if (!compact) a.settingsPage = i },
-                            ) {
-                                T(name, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), 17, if (selected) p.accent else p.text, maxLines = 1)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-            val body: @Composable (Modifier) -> Unit = { m ->
-                Column(m.clip(RoundedCornerShape(16.dp)).background(p.surface.copy(alpha = 0.5f)).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    SettingsPage(a, settingsPages[page], bodyFirst)
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side)) {
-                if (compact) {
-                    if (a.settingsDetail) body(Modifier.fillMaxSize().padding(bottom = 16.dp)) else nav(Modifier.fillMaxSize())
-                } else {
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        nav(Modifier.width(230.dp).fillMaxHeight())
-                        body(Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            }
-            HintBar(listOf("A" to "Select", "B" to "Back", "L1/R1" to "Page"))
         }
     }
 }
+
+/** The hints as the kit's bar takes them; a phone used by touch has none, and so no bar (`bar = false`). Behind an open window there are none. A tap on L1 goes to the page before, on R1 to the next. */
+@Composable
+private fun settingsHints(a: MainActivity, touch: Boolean, vararg own: Pair<String, String>): List<FireHint> {
+    if (touch) return emptyList()
+    // those of an open window stand on top of its dimmed layer (WindowHints)
+    val shown = if (a.dialog != null) emptyList() else own.toList() + ("L1/R1" to "Page")
+    return fireHints(shown).map { h -> if ((h.onClick as? HintButton)?.role == "R1") h.copy(onFirst = { a.turnSettings(-1) }, onClick = { a.turnSettings(1) }) else h }
+}
+
+@Composable
+private fun SettingsHome(a: MainActivity, page: Int, touch: Boolean, status: @Composable () -> Unit) {
+    val focus = remember { SettingsPages.cards.map { FocusRequester() } }
+    val back = rememberFocusItem({ a.settingsBack() })
+    val cards = SettingsPages.cards.indices.map { i -> rememberFocusItem({ a.openSettingsPage(i) }, focus[i]) }
+    LaunchedEffect(Unit) { focus[page].startHere(); a.settingsParked = false }
+    val badge = if (Updater.available != null) "Update" else null
+    FireSettingsHome(
+        FireApp.Wildfire, "Wildfire", WildfireSettingsCards, LocalFire.current, cards.indexOfFirst { it.focused }, animate = LocalAnim.current,
+        headerRight = status, hints = settingsHints(a, touch, "A" to "Open", "B" to "Back"), cardModifier = { cards[it].modifier },
+        onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier,
+        bar = !touch,
+        shared = FireSettingsBottomRow.mapIndexed { i, c -> if (i == FireSettingsBottomRow.lastIndex) c.copy(badge = badge) else c },
+    )
+}
+
+/** A finger on a row that Hearth sets; A does nothing there, and has no hint. */
+internal val HEARTH_SETS: () -> Unit = { MainActivity.instance?.toast("Hearth sets this. See Settings, Hearth") }
+
+/** What the page's rows share: where the first one gets the focus, the list, and what the focused one says and does. */
+internal class SettingRows(val first: FocusRequester, val list: ScrollState) {
+    var about by mutableStateOf<Pair<String, String>?>(null)
+    /** The theme whose row has the focus, if it can be chosen here: its preview stands in place of "About this setting". */
+    var theme by mutableStateOf<FireTheme?>(null)
+        private set
+    /** A does something on the focused row. */
+    var works by mutableStateOf(true)
+
+    /** The row [title] has the focus. */
+    fun on(title: String, text: String, works: Boolean, theme: FireTheme? = null) {
+        // the one title wider than the panel: it breaks there as it always has, and the kit, which only breaks at spaces, knows it fits
+        about = title.replace("Picture-in-picture", "Picture-in-\npicture") to text
+        this.works = works
+        this.theme = theme
+    }
+}
+
+internal val LocalSettingRows = compositionLocalOf<SettingRows> { error("Only on a page of Settings") }
+
+@Composable
+private fun SettingsDetail(a: MainActivity, page: Int, version: String, touch: Boolean, status: @Composable () -> Unit) {
+    val fire = LocalFire.current
+    val card = SettingsPages.cards[page]
+    val list = rememberScrollState()
+    val rows = remember { SettingRows(FocusRequester(), list) }
+    val back = rememberFocusItem({ a.settingsBack() }, onFocus = { rows.works = true })
+    // a page opens with the focus on its first row
+    LaunchedEffect(Unit) { rows.first.startHere(); a.settingsParked = false }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= ABOUT_FROM
+        FireSettingsPage(
+            FireApp.Wildfire, "Wildfire", card.title, fireSettingsTabs(WildfireSettingsCards), fireSettingsTabIndex(page, SettingsPages.own), fire,
+            side = if (LocalCompact.current) 16.dp else 28.dp, animate = LocalAnim.current, headerRight = status,
+            hints = if (rows.works) settingsHints(a, touch, "A" to "Select", "B" to "Back") else settingsHints(a, touch, "B" to "Back"),
+            tabModifier = { tab ->
+                // the line between the tabs counts as one
+                if (tab == SettingsPages.own) Modifier else {
+                    val i = if (tab < SettingsPages.own) tab else tab - 1
+                    Modifier.pointerInput(i) { detectTapGestures { a.showSettingsPage(i) } }
+                }
+            },
+            onBack = { a.settingsBack() }, backFocused = back.focused, backModifier = back.modifier, listState = list,
+            bar = !touch, keys = !touch, onL1 = { a.turnSettings(-1) }, onR1 = { a.turnSettings(1) },
+            about = if (wide) ({
+                val theme = rows.theme
+                if (theme != null) FireThemePanel(FireApp.Wildfire, theme, accentColors[a.prefs.accent.coerceIn(0, accentColors.lastIndex)], fire, width = ABOUT_WIDTH)
+                else FireAboutPanel(rows.about?.first ?: card.title, rows.about?.second ?: card.sub, fire, Modifier.width(ABOUT_WIDTH))
+            }) else null,
+        ) {
+            CompositionLocalProvider(LocalSettingRows provides rows) { SettingsPage(a, page, version) }
+        }
+    }
+}
+
+/**
+ * One setting, the kit's row. [sub] is its line, [about] what the panel beside the page says, in full. [on] a switch, [value] what
+ * it is set to, [bar] a value on a bar, [opens] the arrow. [locked] says why it can't be changed here: greyed, still a focus stop,
+ * and A does nothing; [hearth]: because Hearth sets it, so it has the small lock. [acts] false: a row only to read. [first] and [last] scroll the list to its ends.
+ * [download]: what the row stands for is being downloaded. [theme]: the theme this row chooses, for its preview. [keepsSub]: its line stays while it is locked, because [value] says why.
+ */
+@Composable
+internal fun Setting(
+    title: String, sub: String? = null, about: String? = null, value: String? = null, on: Boolean? = null, opens: Boolean = false, ember: Boolean? = null,
+    bar: Int? = null, locked: String? = null, hearth: Boolean = false, acts: Boolean = true, first: Boolean = false, last: Boolean = false, download: FireDownload? = null, theme: FireTheme? = null, keepsSub: Boolean = false, onClick: () -> Unit = {},
+) {
+    val fire = LocalFire.current
+    val anim = LocalAnim.current
+    val rows = LocalSettingRows.current
+    val works = locked == null && acts
+    val item = rememberFocusItem(onClick, if (first) rows.first else null, enabled = works)
+    val text = about ?: sub.orEmpty()
+    LaunchedEffect(item.focused, title, text, works, theme) { if (item.focused) rows.on(title, text, works, theme.takeIf { works }) }
+    FireScrollEnds(item.focused, first, last, rows.list, anim)
+    FireSettingRow(title, fire, item.focused, item.modifier, sub = if (keepsSub) sub else locked ?: sub, ember = ember, animate = anim, locked = locked != null, lock = locked != null && hearth, download = download, onLockedTap = if (hearth) HEARTH_SETS else null) {
+        when {
+            on != null -> FireSwitch(on, fire, onFocusFill = item.focused)
+            bar != null -> FireSettingBar(bar / 100f, if (bar == 0) "Off" else "$bar%", fire, item.focused, anim)
+            value != null || opens -> FireSettingValue(value.orEmpty(), fire, item.focused, opens, anim)
+        }
+    }
+}
+
+/** The one row for updates, the kit's: it looks for a new version, says that there is one and shows its download. The page's first row. */
+@Composable
+private fun UpdateRow(a: MainActivity, version: String) {
+    val rows = LocalSettingRows.current
+    val update = Updater.state(version)
+    val item = rememberFocusItem({
+        when {
+            // never the window again: the download that runs goes on
+            update.download != null -> Updater.stillLoading()?.let { a.toast(it) }
+            update.available != null -> { a.dialog = Dlg.Update }
+            else -> Updater.check(a.prefs, pressed = true)
+        }
+    }, rows.first)
+    LaunchedEffect(item.focused, update.title, update.about) { if (item.focused) rows.on(update.title, update.about, true) }
+    FireScrollEnds(item.focused, true, false, rows.list, LocalAnim.current)
+    FireUpdateRow(update, LocalFire.current, item.focused, item.modifier, animate = LocalAnim.current)
+}
+
+/**
+ * What stands over the accent colours: the name of the one with the focus ([focused], -1 for none), else of the chosen one. While Hearth
+ * sets the colour ([locked]) it says that instead, whichever has the focus.
+ */
+internal fun accentHeading(focused: Int, chosen: Int, locked: Boolean): String {
+    val name = accentNames.getOrNull(if (focused >= 0) focused else chosen)
+    val says = if (locked) "Set in Hearth" else if (name == "Flare") "Flare, with grey surfaces" else name
+    return "Accent colour" + (says?.let { "  \u00B7  $it" } ?: "")
+}
+
+/** The accent colours with their heading, the same in Settings and in the setup, at most six in a row. [edge]: both begin where the words of the setup's step do. */
+@Composable
+internal fun AccentColours(chosen: Int, locked: Boolean, edge: Boolean = false, onChoose: (Int) -> Unit) {
+    var focused by remember { mutableIntStateOf(-1) }
+    val heading = accentHeading(focused, chosen, locked)
+    if (edge) BasicText(heading.uppercase(), Modifier.padding(top = 14.dp, bottom = 4.dp), style = fireCaps(LocalFire.current.sub), maxLines = 1)
+    else Group(heading, lock = locked)
+    Swatches(chosen, locked, if (edge) -SWATCH_ROOM else 12.dp, { focused = it }, onChoose)
+}
+
+/** How many accent colours stand in a row at most, in every app. */
+private const val SWATCHES = 6
+
+/** The room round a colour for its focus. */
+private val SWATCH_ROOM = 7.dp
+
+/** The accent colours as round swatches, as in Hearth; the chosen one has the check mark. As many in a row as fit, [SWATCHES] at most. [onFocus]: which has the focus, -1 for none. */
+@Composable
+private fun Swatches(chosen: Int, locked: Boolean, side: Dp, onFocus: (Int) -> Unit, onChoose: (Int) -> Unit) {
+    val p = LocalPal.current
+    val rows = LocalSettingRows.current
+    val about = if (locked) "Hearth sets the accent colour. Turn off Match Hearth on the Hearth page to choose it here."
+    else "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it."
+    var inside by remember { mutableStateOf(false) }
+    // locked: greyed as a row is, at full strength while one of them has the focus; the lock stands beside the heading
+    BoxWithConstraints((if (side < 0.dp) Modifier.offset(x = side) else Modifier.padding(horizontal = side)).padding(vertical = 2.dp).onFocusChanged { inside = it.hasFocus; if (!it.hasFocus) onFocus(-1) }.then(if (locked && !inside) Modifier.graphicsLayer { alpha = FireSpec.LOCKED_ALPHA } else Modifier)) {
+        val each = ((maxWidth + 8.dp) / 60.dp).toInt().coerceIn(1, SWATCHES)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            accentColors.indices.chunked(each).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    line.forEach { i ->
+                        FocusBox({ onChoose(i) }, shape = CircleShape, enabled = !locked, onLocked = if (locked) HEARTH_SETS else null, onFocus = { onFocus(i); rows.on("Accent colour", about, !locked) }) {
+                            Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]).semantics { contentDescription = accentNames[i] + if (i == chosen) ", chosen" else "" }, contentAlignment = Alignment.Center) {
+                                if (i == chosen) FireIcon(FireIcons.check, p.onAccent, size = 20.dp, stroke = 3f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Group(label: String, lock: Boolean = false) = FireSettingGroup(label, LocalFire.current, lock)
+
+/** A line of text between the rows. */
+@Composable
+internal fun SettingNote(text: String) = BasicText(text, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = fireText(FireType.SMALL, LocalFire.current.sub))
 
 private fun MainActivity.changed() = updateLook()
 
 @Composable
-private fun SettingsPage(a: MainActivity, name: String, first: FocusRequester) {
-    // read here, so a switch shows its new state at once (the page is not drawn again otherwise)
-    @Suppress("UNUSED_VARIABLE") val version = a.settingsVersion
-    val s = a.prefs
-    val p = LocalPal.current
-    fun pick(title: String, options: List<String>, current: Int, set: (Int) -> Unit) {
-        a.dialog = Dlg.Pick(title, options, current) { set(it); a.changed() }
+private fun SettingsPage(a: MainActivity, page: Int, version: String) {
+    when (page) {
+        SettingsPages.PRIVACY -> PrivacyPage(a)
+        SettingsPages.SITES -> SitesPage(a)
+        SettingsPages.HEARTH -> HearthPage(a)
+        SettingsPages.LOOK -> LookPage(a)
+        SettingsPages.CONTROLS -> ControlsPage(a)
+        else -> SystemPage(a, version)
     }
-    when (name) {
-        "Appearance" -> {
-            // as in Hearth and Cauldron: the themes as a list, the accent colours as round swatches
-            val hearth = when (HearthTheme.status) {
-                HearthTheme.Status.FOUND -> "Uses Hearth's colours · own theme locked"
-                HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Hearth is not installed"
-                HearthTheme.Status.UNKNOWN -> "Looking for Hearth…"
-            }
-            val locked = s.matchHearth && HearthTheme.status == HearthTheme.Status.FOUND
-            SectionTitle("Hearth")
-            SettingRow("Match Hearth", hearth, toggle = s.matchHearth, focusRequester = first) { s.matchHearth = !s.matchHearth; a.changed() }
-            SectionTitle("Theme")
-            themeNames.forEachIndexed { i, t ->
-                SettingRow(t, themeSubs[i], if (s.themeIndex == i) "Selected" else null, enabled = !locked) {
-                    if (locked) a.toast("Match Hearth is on: Hearth sets the theme") else { s.themeIndex = i; a.changed() }
-                }
-            }
-            SectionTitle("Accent colour")
-            accentColors.chunked(5).forEachIndexed { r, row ->
-                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEachIndexed { c, color ->
-                        val i = r * 5 + c
-                        FocusBox({
-                            if (locked) a.toast("Match Hearth is on: Hearth sets the accent colour") else { s.accent = i; a.changed() }
-                        }, Modifier, androidx.compose.foundation.shape.CircleShape) {
-                            Box(
-                                Modifier.padding(6.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (s.accent == i) T("✓", size = 20, color = p.onAccent, weight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-            SubLabel(accentNames[s.accent.coerceIn(0, accentNames.lastIndex)] + if (locked) " · Hearth's accent is used" else "", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), 15)
-            SectionTitle("Pages")
-            SettingRow("Prefer dark sites", "Asks sites for their dark design, where they have one", toggle = s.darkSites) {
-                s.darkSites = !s.darkSites; Engine.applyLook(s); a.changed()
-            }
-            SettingRow("Text size", "Of every page. Also in the quick menu", value = "${s.textSize}%") {
-                pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(s.textSize)) { a.setTextSize(textSizes[it]) }
-            }
-            SettingRow("Zoom on every site", "Lets L2, R2 and pinching zoom sites that turn zooming off", toggle = s.zoomEverywhere) {
-                s.zoomEverywhere = !s.zoomEverywhere; Engine.applyLook(s); a.changed()
-            }
-            SectionTitle("Motion")
-            SettingRow("Animations", "The focused item grows a little", toggle = s.animations) { s.animations = !s.animations; a.changed() }
-        }
-        "Layout" -> {
-            SectionTitle("Screen")
-            SettingRow("Hide bars while scrolling", "Scrolling down gives the page the whole screen, scrolling up brings the bars back", toggle = s.hideBars, focusRequester = first) {
-                s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
-            }
-            SettingRow("Button hints", "The row of buttons at the bottom", toggle = s.showHints) { s.showHints = !s.showHints; a.changed() }
-            SettingRow("Picture-in-picture", "A video in full screen goes on in a small window when you leave Wildfire", toggle = s.pip) { s.pip = !s.pip; a.changed() }
-        }
-        "Search" -> {
-            SectionTitle("Search")
-            SettingRow("Search engine", "Used when what you type is not an address", value = searchNames[s.search.coerceIn(0, searchNames.lastIndex)], focusRequester = first) {
-                pick("Search engine", searchNames, s.search) { s.search = it }
-            }
-            val hasSuggest = suggestUrls.getOrNull(s.search) != null
-            SettingRow(
-                "Search suggestions",
-                if (hasSuggest) "Asks ${searchNames[s.search]} for suggestions while you type. Never in private tabs" else "${searchNames[s.search]} has none",
-                toggle = s.suggestions && hasSuggest, enabled = hasSuggest,
-            ) { s.suggestions = !s.suggestions; a.changed() }
-        }
-        "Privacy" -> {
-            SectionTitle("Blocking")
-            val err = Engine.adBlockError
-            val ubSub = when {
-                err != null -> "uBlock Origin could not start: $err"
-                Engine.adBlocker == null -> "uBlock Origin, starting…"
-                else -> "uBlock Origin ${Engine.adBlockVersion ?: ""}, built in. Blocks ads and trackers on every site. Looks for a newer version once a day"
-            }
-            SettingRow("Ad blocker", ubSub, toggle = s.adBlock && err == null, enabled = err == null, focusRequester = first) {
-                if (err != null) a.toast("uBlock Origin is not running") else { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
-            }
-            if (err == null && Engine.adBlocker != null) SettingRow("Look for a newer uBlock Origin", "Its filter lists update themselves") {
-                a.toast("Looking…"); Engine.checkAdBlockUpdate(s, force = true) { a.toast(it); a.changed() }
-            }
-            SettingRow("Tracking protection", "Firefox's protection against trackers and fingerprinting", value = protectionNames[s.protection.coerceIn(0, 1)]) {
-                pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) }
-            }
-            SectionTitle("Passwords")
-            SettingRow("Save passwords", "Offers to keep a password after you sign in, and fills it in next time. Encrypted, on this device only", toggle = s.savePasswords) {
-                s.savePasswords = !s.savePasswords; Engine.applyLook(s); a.changed()
-            }
-            SettingRow("Saved passwords", "${Passwords.items.size} saved", chevron = true) { a.dialog = Dlg.Passwords }
-            SectionTitle("Data")
-            SettingRow("History", "${History.items.size} pages", chevron = true) { a.dialog = Dlg.History }
-            SettingRow("Clear data on exit", "Cookies, site data, cache, history and open tabs when Wildfire closes", toggle = s.clearOnExit) {
-                s.clearOnExit = !s.clearOnExit; a.changed()
-            }
-            SettingRow("Clear browsing data now", "Cookies, site data, cache and history of every site") {
-                a.dialog = Dlg.Confirm("Clear browsing data?", "Cookies, site data, cache and history of every site. You are signed out of every site.", "Clear", danger = true) {
-                    Engine.clearData(); History.clear(); a.toast("Browsing data cleared")
-                }
-            }
-        }
-        "Sites" -> {
-            SectionTitle("Links")
-            SettingRow("Default browser", "Open links from other apps in Wildfire", chevron = true, focusRequester = first) { a.askDefaultBrowser() }
-            SettingRow("Open in apps", "Offers the app of a page, such as a video app, in the quick menu", toggle = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
-            SectionTitle("Saved for sites")
-            val desktop = s.hostSet(s.desktopHosts).sorted()
-            val pad = s.hostSet(s.padHosts).sorted()
-            if (desktop.isEmpty() && pad.isEmpty()) SubLabel("Desktop site and Controller to the page are remembered for each site. They show up here.", Modifier.padding(14.dp))
-            desktop.forEach { h -> SettingRow(h, "Desktop site · press to forget", value = "On") { s.setDesktop(h, false); a.changed() } }
-            pad.forEach { h -> SettingRow(h, "Controller to the page · press to forget", value = "On") { s.setPad(h, false); a.changed() } }
-        }
-        "Controls" -> {
-            // as in Hearth and Cauldron: which button confirms, and a way to learn it from a press
-            SectionTitle("Buttons")
-            SettingRow(
-                "Controller", "Auto shows the button hints when a controller is found and touch buttons without one. Switch it on or off if Wildfire guesses wrong",
-                value = layoutNames[s.layoutMode.coerceIn(0, 2)], focusRequester = first,
-            ) { pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
-            val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
-            SettingRow(
-                "Button layout",
-                if (fromHearth) "Taken from Hearth · switch off Confirm button from Hearth to set it here" else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button",
-                value = if (a.look.confirmRight) "Swapped: the button labeled B confirms" else "Standard: the button labeled A confirms", enabled = !fromHearth,
-            ) {
-                if (fromHearth) a.toast("The button layout comes from Hearth")
-                else pick("Button layout", buttonLayoutNames, if (a.look.confirmRight) 1 else 0) { s.confirmRight = it == 1 }
-            }
-            SettingRow("Learn the confirm button", "Press the button that should confirm and Wildfire sets the layout", value = "Start") { a.dialog = Dlg.LearnConfirm }
-            SettingRow("Confirm button from Hearth", if (HearthTheme.status == HearthTheme.Status.FOUND) "Uses Hearth's button layout" else "Hearth's button layout, once Hearth is found", toggle = s.hearthLayout) {
-                s.hearthLayout = !s.hearthLayout; a.changed()
-            }
-            SettingRow("Vibration", "A short tick when the focus moves, on the phone and on a controller with rumble", toggle = s.haptics) { s.haptics = !s.haptics; a.changed() }
-            SectionTitle("Pointer")
-            SettingRow("D-pad cursor", "Hold L1 or R1 · Auto turns it on without sticks", value = cursorModeNames[s.cursorMode.coerceIn(0, 2)]) {
-                pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }
-            }
-            SettingRow("Cursor speed", "Left stick · tilt sets the pace", value = speedNames[s.cursorSpeed.coerceIn(0, 2)]) {
-                pick("Cursor speed", speedNames, s.cursorSpeed) { s.cursorSpeed = it }
-            }
-            SettingRow("Scroll speed", "Right stick · tilt sets the pace", value = speedNames[s.scrollSpeed.coerceIn(0, 2)]) {
-                pick("Scroll speed", speedNames, s.scrollSpeed) { s.scrollSpeed = it }
-            }
-        }
-        "Sound" -> {
-            SectionTitle("Sound")
-            SettingRow("UI sounds", "The same sounds as Hearth, at the system's volume for touch sounds", toggle = s.sounds, focusRequester = first) {
-                s.sounds = !s.sounds; Sounds.enabled = s.sounds; a.changed()
-            }
-            SettingRow("Sound style", value = soundNames[s.soundStyle.coerceIn(0, 2)], enabled = s.sounds) {
-                pick("Sound style", soundNames, s.soundStyle) { s.soundStyle = it; Sounds.style = it; Sounds.select() }
-            }
-        }
-        "Updates and info" -> {
-            SectionTitle("Wildfire")
-            val upd = Updater.available
-            if (upd != null) {
-                val pc = Updater.progress
-                SettingRow(
-                    if (pc >= 0) "Downloading version $upd… $pc%" else "Install version $upd",
-                    "Downloads it from GitHub, checks it and opens Android's installer, which asks first", focusRequester = first,
-                ) { Updater.install(a) { a.toast(it) } }
-                SettingRow("What's new in $upd", "Opens the release page on GitHub", chevron = true) { a.openUrlInNewTab(Updater.page) }
-            }
-            SettingRow("Version", value = BuildConfig.VERSION_NAME + if (BuildConfig.UPDATE_NAME.isNotEmpty()) " “${BuildConfig.UPDATE_NAME}”" else "", focusRequester = if (upd == null) first else null) {}
-            SettingRow("Check for updates", "Looks for a newer version on GitHub once a day. Nothing is installed without asking", toggle = s.checkUpdates) {
-                s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(force = true); a.changed()
-            }
-            SettingRow("Check now") { Updater.check(force = true); a.toast("Looking for a newer version…") }
-            SettingRow("Engine", "Firefox (GeckoView)", value = BuildConfig.GECKO_VERSION.substringBefore('.')) {}
-            SectionTitle("Diagnostics")
-            SettingRow("Diagnostic line", "Shows each button press at the bottom of the screen, and where it went", toggle = s.diag) {
-                s.diag = !s.diag; a.changed()
-            }
-            SectionTitle("Backup")
-            SettingRow("Back up now", "Bookmarks, folders and settings, to ${Backup.FOLDER}. Saved passwords stay on this device") { a.backupNow() }
-            SettingRow("Restore a backup", "Picks a backup file. Its bookmarks are added, its settings replace these", chevron = true) { a.restoreBackup() }
-            SectionTitle("Help")
-            SettingRow("Show the tour again", chevron = true) { a.startTour() }
-            SettingRow("Run the setup again", chevron = true) { a.startSetup() }
-            SettingRow("Licences", "Wildfire is free software under the GPL-3.0", chevron = true) { a.dialog = Dlg.Licences }
-            SettingRow("Source code", "github.com/robsretroroom/wildfire_browser", chevron = true) { a.openUrlInNewTab("https://github.com/robsretroroom/wildfire_browser") }
-            T("Copyright © 2026 Paul Ghimboasa", Modifier.padding(14.dp), 12, LocalPal.current.sub)
+}
+
+private fun MainActivity.pick(title: String, options: List<String>, current: Int, set: (Int) -> Unit) {
+    dialog = Dlg.Pick(title, options, current) { set(it); changed() }
+}
+
+@Composable
+private fun PrivacyPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    Group("Search")
+    val engine = searchNames[s.search.coerceIn(0, searchNames.lastIndex)]
+    Setting("Search engine", "For what you type that is not an address", "Used when what you type is not an address.", engine, opens = true, first = true) {
+        a.pick("Search engine", searchNames, s.search) { s.search = it }
+    }
+    val hasSuggest = suggestUrls.getOrNull(s.search) != null
+    Setting(
+        "Search suggestions", "From $engine while you type", if (hasSuggest) "Asks $engine for suggestions while you type. Never in private tabs." else "$engine has no suggestions.",
+        on = s.suggestions && hasSuggest, locked = if (hasSuggest) null else "$engine has none",
+    ) { s.suggestions = !s.suggestions; a.changed() }
+    Group("Privacy")
+    // never the text of the error itself
+    val failed = Engine.adBlockError != null
+    val ready = !failed && Engine.adBlocker != null
+    Setting(
+        "Ad blocker", if (ready) "uBlock Origin ${Engine.adBlockVersion ?: ""}, built in" else "uBlock Origin, starting\u2026",
+        if (failed) "uBlock Origin, the built-in ad blocker, could not start. Close Wildfire and open it again to try once more."
+        else "uBlock Origin blocks ads and trackers on every site. Looks for a newer version once a day.",
+        on = s.adBlock && !failed, ember = if (failed) false else if (ready) s.adBlock else null, locked = if (failed) "uBlock Origin could not start" else null,
+    ) { s.adBlock = !s.adBlock; Engine.setAdBlock(s.adBlock); a.changed() }
+    if (ready) Setting("Look for a newer uBlock Origin", "Its filter lists update themselves") {
+        a.toast("Looking\u2026"); Engine.checkAdBlockUpdate(s, force = true) { text, ok -> a.toast(text, ok, later = true); a.changed() }
+    }
+    Setting(
+        "Tracking protection", "Against trackers and fingerprinting", "Firefox's own protection. Standard helps when a site breaks with Strict.",
+        protectionNames[s.protection.coerceIn(0, 1)], opens = true,
+    ) { a.pick("Tracking protection", protectionNames, s.protection) { s.protection = it; Engine.applyProtection(s) } }
+    Group("Passwords")
+    Setting("Save passwords", "Encrypted, on this device only", "Offers to keep a password after you sign in, and fills it in next time. Encrypted, on this device only.", on = s.savePasswords) {
+        s.savePasswords = !s.savePasswords; Engine.applyLook(s); a.changed()
+    }
+    Setting("Saved passwords", "${Passwords.items.size} saved", "Copy or remove the passwords Wildfire keeps.", opens = true) { a.dialog = Dlg.Passwords }
+    Group("Data")
+    Setting("History", "${History.items.size} pages", "The pages you visited.", opens = true) { a.dialog = Dlg.History }
+    Setting("Clear data on exit", "Cookies, cache, history and tabs", "Cookies, site data, cache, history and open tabs when Wildfire closes.", on = s.clearOnExit) {
+        s.clearOnExit = !s.clearOnExit; a.changed()
+    }
+    Setting("Clear browsing data now", "You are signed out of every site", "Cookies, site data, cache and history of every site. Asks you first.", last = true) {
+        a.dialog = Dlg.Confirm("Clear browsing data?", "Cookies, site data, cache and history of every site. You are signed out of every site.", "Clear", danger = true) {
+            Engine.clearData(); History.clear(); a.toast("Browsing data cleared", ok = true)
         }
     }
 }
 
-/** Asks Android to make Wildfire the browser for links. */
-fun MainActivity.askDefaultBrowser() {
-    if (Build.VERSION.SDK_INT >= 29) {
-        val rm = getSystemService(RoleManager::class.java)
-        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
-            if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) { toast("Wildfire is already the default browser"); return }
-            @Suppress("DEPRECATION") runCatching { startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 7) }.onSuccess { return }
+@Composable
+private fun SitesPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    val desktop = s.hostSet(s.desktopHosts).sorted()
+    val pad = s.hostSet(s.padHosts).sorted()
+    Group("Links and videos")
+    Setting(
+        "Homepage", "For new tabs, and when no tab is open", "The page a new tab opens. Private tabs always open Wildfire's start page.",
+        if (s.homepage.isEmpty()) "Start page" else host(s.homepage).ifEmpty { s.homepage }, opens = true, first = true,
+    ) { a.pickHomepage() }
+    Setting("Open in apps", "In the quick menu, when a page has an app", "Offers the app of a page, such as a video app, in the quick menu.", on = s.openInApps) { s.openInApps = !s.openInApps; a.changed() }
+    Setting("Picture-in-picture", "A video goes on in a small window", "A video in full screen goes on in a small window when you leave Wildfire.", on = s.pip) { s.pip = !s.pip; a.changed() }
+    Group("Downloads")
+    val card = Downloads.sdCard(a) != null
+    Setting(
+        "Download folder", "For new downloads", "On the internal storage or the SD card. Files you already have stay where they are.",
+        downloadFolders[if (card && s.downloadsOnCard) 1 else 0], opens = card, locked = if (card) null else "No SD card found",
+    ) { a.pick("Download folder", downloadFolders, if (s.downloadsOnCard) 1 else 0) { s.downloadsOnCard = it == 1; a.changed() } }
+    Group("Pages")
+    Setting("Prefer dark sites", "Where a site has a dark design", "Asks sites for their dark design, where they have one.", on = s.darkSites) {
+        s.darkSites = !s.darkSites; Engine.applyLook(s); a.changed()
+    }
+    Setting("Text size", "Of every page", "Of every page. Also in the quick menu.", "${s.textSize}%", opens = true) {
+        a.pick("Text size", textSizes.map { "$it%" }, textSizes.indexOf(s.textSize)) { a.setTextSize(textSizes[it]) }
+    }
+    Setting(
+        "Zoom on every site", "Also where a site turns it off", "Lets L2, R2 and pinching zoom sites that turn zooming off.", on = s.zoomEverywhere, last = desktop.isEmpty() && pad.isEmpty(),
+    ) { s.zoomEverywhere = !s.zoomEverywhere; Engine.applyLook(s); a.changed() }
+    Group("Saved for sites")
+    if (desktop.isEmpty() && pad.isEmpty()) SettingNote("Desktop site and Controller to the page are remembered for each site. They show up here.")
+    desktop.forEachIndexed { i, h ->
+        key("desktop", h) {
+            Setting(h, "Desktop site \u00B7 press to forget", "This site is shown as on a computer. Press to forget it.", "On", last = pad.isEmpty() && i == desktop.lastIndex) { s.setDesktop(h, false); a.changed() }
         }
     }
-    startSafe(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+    pad.forEachIndexed { i, h ->
+        key("pad", h) {
+            Setting(h, "Controller to the page \u00B7 press to forget", "This site gets the whole controller. Press to forget it.", "On", last = i == pad.lastIndex) { s.setPad(h, false); a.changed() }
+        }
+    }
 }
+
+@Composable
+private fun HearthPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    val found = HearthTheme.status == HearthTheme.Status.FOUND
+    val without = when (HearthTheme.status) {
+        HearthTheme.Status.FOUND -> null
+        HearthTheme.Status.MISSING -> if (HearthTheme.installed) "Needs Hearth 0.2.0 or newer" else "Needs Hearth"
+        HearthTheme.Status.UNKNOWN -> "Looking for Hearth\u2026"
+    }
+    Group("Hearth")
+    Setting(
+        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour, see-through menus and volume. You can't change them here then.", on = s.matchHearth && found,
+        locked = without, first = true,
+    ) { s.matchHearth = !s.matchHearth; a.changed() }
+    Setting(
+        "Use Hearth's button layout", "Which button confirms", "Uses Hearth's button layout: which button confirms and which one goes back.", on = s.hearthLayout && found,
+        locked = without, last = true,
+    ) { s.hearthLayout = !s.hearthLayout; a.changed() }
+}
+
+@Composable
+private fun LookPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    val locked = s.matchHearth && HearthTheme.status == HearthTheme.Status.FOUND
+    // while Hearth sets the look, the embers and the name show Hearth's choice
+    val hearth = if (locked) HearthLook.load(s.hearthLook) else null
+    val theme = if (hearth != null) listOf("light", "dark", "amoled").indexOf(hearth.mode).let { if (it < 0) 3 else it } else s.themeIndex
+    val accent = if (hearth != null) accentNames.indexOf(hearth.accentName) else s.accent
+    Group("Theme")
+    themeNames.forEachIndexed { i, t ->
+        Setting(
+            t, themeSubs[i], if (locked) "Hearth sets the theme. Turn off Match Hearth on the Hearth page to choose it here." else null, ember = theme == i,
+            locked = if (locked) "Set in Hearth" else null, hearth = true, first = i == 0, theme = FireTheme.entries[i],
+        ) { s.themeIndex = i; a.changed() }
+    }
+    val amoled = LocalFire.current.mode == FireMode.Amoled
+    val hearthGlass = s.hearthGlass
+    Setting(
+        FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB,
+        if (hearthGlass != null) "Hearth sets it. Turn off Match Hearth on the Hearth page to choose it here." else FireSettingWords.SEE_THROUGH_ABOUT,
+        value = hearthGlass?.let { (if (it) "On" else "Off") + " \u00B7 Set in Hearth" }, on = if (hearthGlass == null) s.seeThrough else null,
+        locked = if (hearthGlass != null) "Set in Hearth" else null, hearth = true, keepsSub = true,
+    ) { s.seeThrough = !s.seeThrough; a.changed() }
+    AccentColours(accent, locked) { s.accent = it; a.changed() }
+    Group("Screen")
+    Setting("Hide bars while scrolling", "The page gets the whole screen", "Scroll down and they go, up and they are back. R3 held hides them until held again.", on = s.hideBars) {
+        s.hideBars = !s.hideBars; a.barsHidden = false; a.changed()
+    }
+    Setting(
+        "Button hints", "The row of buttons at the bottom", "Shows what the buttons do. On web pages they can stay hidden until you move the cursor. Menus always show them.",
+        hintNames[s.hintMode.coerceIn(0, hintNames.lastIndex)], opens = true,
+    ) { a.dialog = Dlg.Pick("Button hints", hintNames, s.hintMode, hintSubs) { s.hintMode = it; a.changed() } }
+    Group("Sound and feel")
+    Setting(FireSettingWords.SOUNDS, FireSettingWords.SOUNDS_SUB, "Short, soft sounds when you move, select or go back. The volume keys change them.", on = s.sounds) { s.sounds = !s.sounds; a.changed() }
+    val hearthVolume = Sounds.hearthVolume(s)
+    Setting(
+        FireSettingWords.VOLUME, FireSettingWords.VOLUME_SUB,
+        if (hearthVolume != null) "Hearth sets the sound volume. Turn off Match Hearth on the Hearth page to choose it here." else "How loud Wildfire's own sounds are next to videos and games.",
+        bar = hearthVolume ?: s.soundVolume, locked = if (hearthVolume != null) "Set in Hearth" else null, hearth = true,
+    ) {
+        a.dialog = Dlg.Slider("Sound volume", s.soundVolume, { v -> Sounds.volume = (v ?: s.soundVolume) / 100f }) { v -> s.soundVolume = v; a.changed() }
+    }
+    Setting(FireSettingWords.VIBRATION, FireSettingWords.VIBRATION_SUB, "A short tick when the focus moves, on the phone and on a controller with rumble.", on = s.haptics) { s.haptics = !s.haptics; a.changed() }
+    Setting(FireSettingWords.ANIMATIONS, FireSettingWords.ANIMATIONS_SUB, "The splash, the focused item that grows, and all that moves. Off, changes are instant.", on = s.animations, last = true) { s.animations = !s.animations; a.changed() }
+}
+
+@Composable
+private fun ControlsPage(a: MainActivity) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    Group("Buttons")
+    Setting(
+        "Controller", "Shows button hints or touch buttons",
+        "For narrow screens. A wide one always has the hints, unless Button hints in Look and sound hides them.",
+        layoutNames[s.layoutMode.coerceIn(0, 2)], opens = true, first = true,
+    ) { a.pick("Controller", layoutNames, s.layoutMode) { s.layoutMode = it; a.updateController() } }
+    val fromHearth = s.hearthLayout && HearthTheme.status == HearthTheme.Status.FOUND
+    val by = "Hearth sets it. On the page Hearth, turn off Use Hearth's button layout."
+    val lock = if (fromHearth) "Set in Hearth" else null
+    Setting(
+        FireSettingWords.LAYOUT, FireSettingWords.LAYOUT_SUB, if (fromHearth) by else "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
+        a.look.letters.value, opens = !fromHearth, locked = lock, hearth = true,
+    ) { a.pick("Button layout", buttonLayoutNames, letterNames.indexOf(a.look.confirmLetter)) { s.confirmWith(letterNames[it]) } }
+    Setting(
+        FireSettingWords.LEARN, FireSettingWords.LEARN_SUB, if (fromHearth) by else "Press here, then press the button you use to confirm.",
+        opens = !fromHearth, locked = lock, hearth = true,
+    ) { a.dialog = Dlg.LearnConfirm }
+    // what is printed on the button only the player can see: until somebody said so, there is no answer to show
+    // Hearth's player may not have said it either: then it is asked here, also while Hearth sets the button
+    val hearthSays = fromHearth && s.hearthLetter.isNotEmpty()
+    val known = s.letterPrint.isNotEmpty() || hearthSays
+    Setting(
+        FireSettingWords.LETTER, FireSettingWords.LETTER_SUB, if (hearthSays) by else "The letter printed on the button that confirms. The hints show it.",
+        if (known) a.look.confirmLetter else "Not set", opens = !hearthSays, locked = if (hearthSays) lock else null, hearth = true,
+    ) { a.askLetter() }
+    val ember = a.hasEmber()
+    Group("Pointer")
+    Setting("D-pad cursor", "Hold L1 or R1", "Hold L1 or R1 and the D-pad moves the cursor. Auto turns it on without sticks.", cursorModeNames[s.cursorMode.coerceIn(0, 2)], opens = true) {
+        a.pick("D-pad cursor", cursorModeNames, s.cursorMode) { s.cursorMode = it }
+    }
+    Setting("Cursor speed", "Left stick", "Left stick. How far you tilt it sets the pace.", speedNames[s.cursorSpeed.coerceIn(0, 2)], opens = true) {
+        a.pick("Cursor speed", speedNames, s.cursorSpeed) { s.cursorSpeed = it }
+    }
+    Setting("Scroll speed", "Right stick", "Right stick. How far you tilt it sets the pace. Held all the way, it gets faster and faster.", speedNames[s.scrollSpeed.coerceIn(0, 2)], opens = true, last = ember) {
+        a.pick("Scroll speed", speedNames, s.scrollSpeed) { s.scrollSpeed = it }
+    }
+    if (!ember) {
+        Group("Keyboard")
+        Setting("Get Ember", "The controller keyboard in the same design", "Opens the page of Ember, a keyboard for controllers. The row goes once it is installed.", opens = true, last = true) { a.openUrlInNewTab(EMBER_PAGE) }
+    }
+}
+
+@Composable
+private fun SystemPage(a: MainActivity, version: String) {
+    a.settingsVersion // drawn again for what is not a setting itself: Android's permissions, the last answers
+    val s = a.prefs
+    Group("Updates")
+    UpdateRow(a, version)
+    Setting(FireUpdateWords.AUTOMATIC, FireUpdateWords.AUTOMATIC_SUB, "Looks for a newer version on GitHub when Wildfire opens or comes back, at most once a day. Nothing is installed without asking.", on = s.checkUpdates) {
+        s.checkUpdates = !s.checkUpdates; if (s.checkUpdates) Updater.check(s, pressed = true); a.changed()
+    }
+    Setting(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, "Also offers versions that are still being tested.", on = s.preReleases) {
+        s.preReleases = !s.preReleases
+        // looks again at once; with the daily look off, what was found before is only forgotten
+        if (s.checkUpdates) Updater.check(s, pressed = true) else Updater.forget(s)
+        a.changed()
+    }
+    Setting(FireSettingWords.CHANGED, FireSettingWords.CHANGED_SUB, "What is new in the version you have. Works without the internet.", opens = true) { a.dialog = Dlg.Changes }
+    Group("Backup")
+    Setting("Back up now", "To ${Backup.FOLDER}", "Bookmarks, folders and settings. Saved passwords stay on this device.") { a.backupNow() }
+    Setting(
+        "Weekly backup", "Keeps the newest ten", "If something changed, and before every update. Back up now counts too. Older ones are deleted.",
+        on = s.weeklyBackup,
+    ) { s.weeklyBackup = !s.weeklyBackup; a.changed() }
+    Setting("Restore", "Pick a backup file", "Picks a backup file. Its bookmarks are added, its settings replace these.", opens = true) { a.restoreBackup() }
+    Group("Access")
+    val access = Notifs.hasAccess(a)
+    Setting(
+        "Notification access", if (access) "Your notifications in the quick menu" else IN_ANDROID, "In the quick menu. Greyed out? First allow restricted settings in the app info.",
+        if (access) ALLOWED else NOT_ALLOWED, opens = true, ember = access,
+    ) { if (Notifs.hasAccess(a)) a.startSafe(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) else a.dialog = Dlg.Access }
+    // what a website or the quick menu asks for has its row once Android was asked; the setup names the other two
+    Ask.entries.sortedBy { it != Ask.BROWSER }.filter { it == Ask.BROWSER || it == Ask.NOTES || it.key in s.asked }.forEach { w ->
+        key(w) {
+            val on = a.allowed(w)
+            val no = a.refused(w)
+            Setting(w.label, if (no) IN_ANDROID else w.sub, w.about, // the default browser is a choice, no permission
+                if (w == Ask.BROWSER) (if (on) "On" else "Off") else if (on) ALLOWED else NOT_ALLOWED, opens = true, ember = on) { a.askFor(w) }
+        }
+    }
+    Group("Help")
+    Setting("Show the tour", about = "Shows what the buttons do, step by step.", opens = true) { a.startTour() }
+    Setting(FireSettingWords.SETUP, FireSettingWords.SETUP_SUB, "Goes through the first steps once more. Your settings stay as they are.", opens = true) { a.startSetup() }
+    Setting("Diagnostic line", "Shows each button press", "Shows each button press at the bottom of the screen, and where it went. Helps to find controller problems.", on = s.diag) { s.diag = !s.diag; a.changed() }
+    Group("About")
+    Setting(FireAboutWords.about(FireApp.Wildfire), FireAboutWords.version(version), "What Wildfire is, whose it is and what it is based on.", opens = true) { a.dialog = Dlg.About }
+    Setting(FireAboutWords.SOURCE, SOURCE, "Opens Wildfire's page on GitHub.", opens = true) { a.openUrlInNewTab("https://$SOURCE") }
+    Setting(FireAboutWords.LICENCES, FireAboutWords.LICENCES_SUB, "Every part of Wildfire with its owner and the full text of its licence.", opens = true) { a.dialog = Dlg.Licences() }
+    Setting("Engine", "Firefox (GeckoView)", "The version of Firefox's engine inside Wildfire.", BuildConfig.GECKO_VERSION.substringBefore('.'), acts = false, last = true)
+}
+
+/** Wildfire's start page, the page that is open, or an address to type. */
+private fun MainActivity.pickHomepage() {
+    val s = prefs
+    val open = browser.tab?.takeIf { !it.private && !it.isStart }?.url
+    val own = s.homepage.isNotEmpty() && s.homepage != open
+    val options = listOfNotNull(
+        Triple("Wildfire's start page", "Your bookmarks") { s.homepage = ""; changed() },
+        open?.let { Triple("The open page", host(it).ifEmpty { it }) { s.homepage = it; changed() } },
+        Triple("Type an address", if (own) host(s.homepage).ifEmpty { s.homepage } else null) {
+            dialog = Dlg.TextEntry("Homepage", s.homepage) { typed ->
+                val url = toUrl(typed, s)
+                // words would be searched for: that is no page to start with
+                if (url.isEmpty() || url == s.searchUrl(typed.trim())) toast("That is not an address", ok = false) else { s.homepage = url; changed() }
+            }
+        },
+    )
+    val chosen = if (s.homepage.isEmpty()) 0 else if (own) options.lastIndex else 1
+    dialog = Dlg.Pick("Homepage", options.map { it.first }, chosen, options.map { it.second }) { options[it].third() }
+}
+
+/** What a row of "Access" says. */
+private const val ALLOWED = "Allowed"
+private const val NOT_ALLOWED = "Not allowed"
+private const val IN_ANDROID = "Allow in Android settings"
+
+private const val SOURCE = "github.com/robsretroroom/wildfire_browser"
+
+private val downloadFolders = listOf("Internal storage", "SD card")

@@ -3,11 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The Firelight kit, shared with Hearth, Cauldron, Ember and Skewer: the submodule firelight_kit, written in with this package.
+extra["firelightPackage"] = "app.hearth.wildfire.firelight"
+apply(from = rootProject.file("firelight_kit/firelight.gradle"))
+
 // The name of the update. Empty while Wildfire is in beta; it joins Hearth, Cauldron and Ember's names later.
-val updateName = "Kindling"
+val updateName = "Firelight"
 
 // Firefox's engine. A new Firefox comes out every four weeks: raising this number is the whole update.
 val geckoviewVersion = "162.0.20261214154921"
+
+// The Firelight alpha: built with -Pfirelight=true (the workflow does that on the firelight-kit branch only). It is its own
+// app, "Wildfire Firelight alpha" 0.2.9.9 with the package app.hearth.wildfire.firelight, so it installs beside the normal one, talks to the
+// other Firelight alphas, and never updates itself from the normal releases.
+val firelight = providers.gradleProperty("firelight").orNull == "true"
 
 android {
     namespace = "app.hearth.wildfire"
@@ -18,14 +27,25 @@ android {
 
     defaultConfig {
         applicationId = "app.hearth.wildfire"
-        minSdk = 26
+        minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "11").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.2.0"
+        versionCode = (System.getenv("VERSION_CODE") ?: "34").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc33"
+        if (firelight) {
+            applicationIdSuffix = ".firelight"
+            versionName = "0.2.9.9"
+        }
+        buildConfigField("boolean", "FIRELIGHT", "$firelight")
+        manifestPlaceholders["appLabel"] = if (firelight) "Wildfire Firelight alpha" else "@string/app_name"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
         // arm64 only: handhelds and phones of the last years. One copy of the engine keeps the APK around 100 MB.
         ndk { abiFilters += "arm64-v8a" }
+    }
+
+    // Wildfire runs on Android 12 and newer: a call to anything newer stops the build instead of crashing on a device.
+    lint {
+        fatal += "NewApi"
     }
 
     signingConfigs {
@@ -42,7 +62,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("String", "HEARTH_PACKAGE", "\"app.hearth.home\"")
+            buildConfigField("String", "HEARTH_PACKAGE", if (firelight) "\"app.hearth.home.firelight\"" else "\"app.hearth.home\"")
             isMinifyEnabled = false
             // Without the release key (a fork or a pull request) the APK is signed with the debug key, so it still installs.
             signingConfig = if (System.getenv("KEYSTORE_FILE") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
@@ -52,6 +72,16 @@ android {
             buildConfigField("String", "HEARTH_PACKAGE", "\"app.hearth.home.debug\"")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+        }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", "true")
+            it.maxHeapSize = "2g"
+            // what went wrong stands in the log
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
         }
     }
 
@@ -72,19 +102,11 @@ android {
     }
 }
 
-/** Copies LICENSE, NOTICE.md and the MPL into the app, so the Licences pop-up always shows the same texts as the repo. */
+/** Copies the licences and the changelog into the app, so Licences and "What changed" always show the same texts as the repo. */
 abstract class LicenceTexts : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val licence: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val notices: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val mpl: RegularFileProperty
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val out: DirectoryProperty
@@ -92,18 +114,14 @@ abstract class LicenceTexts : DefaultTask() {
     @TaskAction
     fun copy() {
         val dir = out.get().asFile
-        licence.get().asFile.copyTo(dir.resolve("LICENSE"), overwrite = true)
-        notices.get().asFile.copyTo(dir.resolve("NOTICE.md"), overwrite = true)
-        mpl.get().asFile.copyTo(dir.resolve("MPL-2.0.txt"), overwrite = true)
+        texts.files.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
     }
 }
 
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<LicenceTexts>("${variant.name}LicenceTexts") {
-            licence.set(rootProject.file("LICENSE"))
-            notices.set(rootProject.file("NOTICE.md"))
-            mpl.set(rootProject.file("MPL-2.0.txt"))
+            texts.from(listOf("LICENSE", "MPL-2.0.txt", "Apache-2.0.txt", "ISC-Lucide.txt", "Android-SDK-License.txt", "docs/FRAUNCES-OFL.txt", "CHANGELOG.md").map { rootProject.file(it) })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, LicenceTexts::out)
     }
@@ -119,4 +137,12 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
+
+    // pictures of the Firelight look, drawn by a test (FirelightShotsTest) so it can be compared with the canvas
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.11.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.11.0")
+    testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }
