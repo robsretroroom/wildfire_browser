@@ -1122,14 +1122,14 @@ class WaysTest : RealApp() {
     }
     private fun tiles(a: MainActivity) = items(a).filter { it.boundsInWindow.height > 0 || it.size.height > 0 }.map { words(it) }.filter { it.size == 1 }.map { it[0] }
     private fun lastStarted(a: MainActivity): Intent? { var last: Intent? = null; while (true) last = shadowOf(a).nextStartedActivity ?: return last }
-    private val android = app.hearth.wildfire.firelight.FireShareWords.ANDROID
+    private val last = app.hearth.wildfire.firelight.FireShareWords.ANDROID
 
     /** The names in their order, the focus, what is opened, and the one used last. */
     @Test fun sharesAPage() = withApps(listOf("Signal", "Gmail", "notes")) { inApp(true) { a ->
         page(a); lastStarted(a)
-        fun order() = tiles(a).filter { it in listOf("Signal", "Gmail", "notes", android) }
+        fun order() = tiles(a).filter { it in listOf("Signal", "Gmail", "notes", last) }
         a.share(); letRun(600)
-        assertEquals(listOf("Gmail", "notes", "Signal", android), order())
+        assertEquals(listOf("Gmail", "notes", "Signal", last), order())
         assertEquals(listOf("Gmail"), onFocus(a))
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT); a.key(KeyEvent.KEYCODE_DPAD_RIGHT); letRun(200); assertEquals(listOf("Signal"), onFocus(a))
         a.key(A); letRun(300)
@@ -1137,7 +1137,7 @@ class WaysTest : RealApp() {
         assertEquals(Intent.ACTION_SEND, went.action); assertEquals("https://example.org/", went.getStringExtra(Intent.EXTRA_TEXT)); assertEquals("com.example.share0", went.component?.packageName)
         assertNull("choosing closes it", a.dialog)
         a.share(); letRun(600)
-        assertEquals("the one used last comes first", listOf("Signal", "Gmail", "notes", android), order()); assertEquals(listOf("Signal"), onFocus(a))
+        assertEquals("the one used last comes first", listOf("Signal", "Gmail", "notes", last), order()); assertEquals(listOf("Signal"), onFocus(a))
         // B closes it, and nothing opens
         a.key(B); letRun(300); assertNull(a.dialog); assertNull(lastStarted(a))
         // a private tab doesn't say which one was used
@@ -1146,7 +1146,7 @@ class WaysTest : RealApp() {
         assertEquals("com.example.share1", lastStarted(a)!!.component?.packageName)
         a.share(); letRun(600); assertEquals("Signal", order().first())
         // the last one is Android's own
-        repeat(3) { a.key(KeyEvent.KEYCODE_DPAD_RIGHT) }; assertEquals(listOf(android), onFocus(a))
+        repeat(3) { a.key(KeyEvent.KEYCODE_DPAD_RIGHT) }; assertEquals(listOf(last), onFocus(a))
         a.key(A); letRun(300)
         assertEquals(Intent.ACTION_CHOOSER, lastStarted(a)!!.action); assertNull(a.dialog)
     } }
@@ -1188,7 +1188,7 @@ class WaysTest : RealApp() {
     /** The D-pad gets to every one of [n] apps and back, each one is whole in view with the focus, and a row has [across] tiles. */
     private fun shareWays(across: Int, n: Int) = withApps(List(n) { "App ${it + 100}" } ) { inApp(true) { a ->
         page(a); a.share(); letRun(700)
-        val want = (a.dialog as Dlg.Share).apps!!.map { it.name } + android
+        val want = (a.dialog as Dlg.Share).apps!!.map { it.name } + last
         val card = nodes(a).last { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Share" }.boundsInWindow
         fun here(i: Int, how: String) {
             letRun(60)
