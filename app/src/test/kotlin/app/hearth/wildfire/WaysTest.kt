@@ -574,9 +574,10 @@ class WaysTest : RealApp() {
         a.prefs.bookmarks = List(30) { Bookmark("Page $it", "https://example.org/$it") }
         page(a)
         val time = nodes(a).filter { n -> words(n).any { Regex("\\d{1,2}:\\d{2}.*").matches(it) } }.maxOf { it.boundsInWindow.bottom }
-        for (open in listOf<() -> Unit>({ a.dialog = Dlg.Bookmarks }, { a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, 4) {} })) {
+        // a long list of bookmarks begins over the time (listsOverTheTime)
+        for (open in listOf<() -> Unit>({ a.dialog = Dlg.Pick("Text size", textSizes.map { "$it%" }, 4) {} })) {
             open(); letRun(500)
-            val title = nodes(a).last { w -> words(w).any { it == "Bookmarks" || it == "Text size" } }.boundsInWindow
+            val title = nodes(a).last { w -> words(w).any { it == "Text size" } }.boundsInWindow
             val u = a.window.decorView.let { minOf(it.width, it.height) } / 420f
             assertTrue("the window starts at ${title.top - 22 * u}, the time ends at $time", title.top - 22 * u >= time - 1)
             a.closeDialog(); letRun(300)
@@ -1010,7 +1011,7 @@ class WaysTest : RealApp() {
     // ---- see-through menus ----
 
     /** One still for everything that follows each other: a list, a solid window from it, back to the list. Off and on AMOLED none is taken. */
-    @Test fun oneStillForAll() = inApp(true) { a ->
+    @Test @Config(shadows = [NoCopy::class]) fun oneStillForAll() = inApp(true) { a ->
         FireStill.test = null
         fun taken() = app.hearth.wildfire.firelight.FireStills.taken
         fun list() = Dlg.Pick("Text size", listOf("100%", "110%"), 0) {}
@@ -1040,5 +1041,16 @@ class WaysTest : RealApp() {
         a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); a.dialog = null; letRun(500)
         putFocus(item(a, "Button hints")); a.key(A); letRun(100)
         assertTrue("a list of a setting", (a.dialog as Dlg.Pick).glass)
+    }
+}
+
+/** Robolectric's copy of the screen draws it in the middle of what Compose is doing, which no device does. This one gives none, later: the menus stay solid, and only how often one is asked for counts. */
+@org.robolectric.annotation.Implements(android.view.PixelCopy::class)
+class NoCopy {
+    companion object {
+        @JvmStatic @org.robolectric.annotation.Implementation
+        fun request(source: android.view.Window, dest: android.graphics.Bitmap, listener: android.view.PixelCopy.OnPixelCopyFinishedListener, handler: android.os.Handler) {
+            handler.post { listener.onPixelCopyFinished(android.view.PixelCopy.ERROR_SOURCE_NO_DATA) }
+        }
     }
 }

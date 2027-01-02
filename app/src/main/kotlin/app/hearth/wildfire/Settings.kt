@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
@@ -426,7 +427,10 @@ private fun LookPage(a: MainActivity) {
         ) { s.themeIndex = i; a.changed() }
     }
     val amoled = LocalFire.current.mode == FireMode.Amoled
-    Setting(FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, FireSettingWords.SEE_THROUGH_ABOUT, on = s.seeThrough) {
+    // on the lowest screens the kit's text is a line too long for "About this setting": without its last words there, which the row says itself on AMOLED
+    val low = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 424.dp.toPx() }
+    val about = if (low) FireSettingWords.SEE_THROUGH_ABOUT.replace(", and so does AMOLED", "") else FireSettingWords.SEE_THROUGH_ABOUT
+    Setting(FireSettingWords.SEE_THROUGH, if (amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, about, on = s.seeThrough) {
         s.seeThrough = !s.seeThrough; a.changed()
     }
     AccentColours(accent, locked) { s.accent = it; a.changed() }

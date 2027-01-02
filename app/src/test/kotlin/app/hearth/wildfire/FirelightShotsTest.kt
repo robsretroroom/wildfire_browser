@@ -98,6 +98,9 @@ class FirelightShotsTest {
     @get:Rule(order = -1)
     val quick = QuickClock()
 
+    @get:Rule(order = -1)
+    val frames = FreshFrames()
+
     @get:Rule(order = 0)
     val register =
         object : org.junit.rules.TestWatcher() {
@@ -109,7 +112,7 @@ class FirelightShotsTest {
                 FireStill.test = FireTestStill(null)
             }
 
-            // no menu of Wildfire's is glass; should one ever be, its picture doesn't depend on when it is taken
+            // "See-through menus" is off at first; where a test turns it on, its menus don't depend on when a still is taken
             override fun finished(description: org.junit.runner.Description) { FireStill.test = null }
         }
 

@@ -34,6 +34,9 @@ class DownloadsTest {
     @get:org.junit.Rule(order = -1)
     val quick = QuickClock()
 
+    @get:org.junit.Rule(order = -1)
+    val frames = FreshFrames()
+
     /** Gives [file] over HTTP, the way the switches say, and remembers what it was asked. */
     private class Server(var file: ByteArray) {
         /** It gives parts, and says so. */
