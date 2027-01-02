@@ -105,7 +105,7 @@ jobs:
       # The Firelight alpha (0.2.9.9): its own app that installs beside the normal one. Only from the firelight-kit
       # branch, never released: the APKs are on the run's page.
       - name: Build the Firelight alpha
-        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit' || github.ref_name == 'scroll-bar-test'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -113,7 +113,7 @@ jobs:
         run: gradle -Pfirelight=true assembleRelease --stacktrace
 
       - uses: actions/upload-artifact@v4
-        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit' || github.ref_name == 'scroll-bar-test'
         with:
           name: wildfire-firelight-alpha
           path: |
@@ -171,7 +171,7 @@ jobs:
 
   # The Firelight tests and pictures, beside the build of the alpha instead of after it (as in Hearth).
   pictures:
-    if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+    if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit' || github.ref_name == 'scroll-bar-test'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -268,3 +268,51 @@ jobs:
         run: |
           python3 -m pip install --break-system-packages --only-binary :all: pillow || true
           python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures --show $PART
+
+  # Trial (scroll-bar-test only): the small script on Firefox's real engine, in Android's emulator and in the normal Firefox. Reads the repo, has no secrets.
+  engine:
+    if: github.ref_name == 'scroll-bar-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the Firelight kit
+        run: git submodule update --init firelight_kit
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+      - name: In the normal Firefox
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m pip install --break-system-packages -q selenium
+          firefox --version
+          python3 trial/firefox.py
+      - name: Put uBlock Origin into the app
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ubo app/src/main/assets/extensions
+          gh release download --repo gorhill/uBlock --pattern '*.firefox.signed.xpi' --dir ubo
+          cp ubo/*.xpi app/src/main/assets/extensions/ublock.xpi
+          unzip -p ubo/*.xpi manifest.json | grep -o '"version": *"[^"]*"' | head -1 | grep -o '[0-9][0-9.]*' > app/src/main/assets/extensions/ublock.version
+      - name: Build for the emulator
+        if: ${{ !cancelled() }}
+        run: gradle -Pfirelight=true -Pengine=x86_64 assembleDebug
+      - name: In the emulator
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          bash trial/emulator.sh
+      - name: Its pictures
+        if: ${{ !cancelled() }}
+        run: for f in trial/out/*.jpg; do echo "TRIALPIC $(basename "$f") $(base64 -w0 "$f")"; done

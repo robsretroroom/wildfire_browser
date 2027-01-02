@@ -283,6 +283,8 @@ fun BrowserScreen(a: MainActivity) {
                     },
                 )
                 if (tab == null || tab.isStart) StartPage(a)
+                // not over a video on the full screen, nor under anything that lies over the page
+                else if (tab.bar.ours) PageScrollBar(a, tab, sliding, !tab.fullscreen && !addressing && a.overlay == Overlay.NONE && !a.menuUp && a.dialog == null && !a.setup && !a.splash && !a.touring)
             }
         }
 
@@ -1146,7 +1148,8 @@ fun FindBarView(
 private fun DiagLine(a: MainActivity) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
         Box(Modifier.fillMaxWidth().background(LocalFire.current.solid).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            T(a.diagLine, size = FireType.CAPS, color = LocalFire.current.text, maxLines = 3)
+            val page = a.browser.tab?.takeIf { !it.isStart }
+            T(a.diagLine + (page?.let { "\n" + it.bar.says() } ?: ""), size = FireType.CAPS, color = LocalFire.current.text, maxLines = if (page != null) 4 else 3)
         }
     }
 }

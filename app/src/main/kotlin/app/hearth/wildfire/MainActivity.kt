@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     /** With [HINTS_CURSOR]: the cursor moves, or moved a moment ago, or is on the hints themselves, so they show over the page. */
     var hintsUp by mutableStateOf(false)
     /** How high the hints are that lie over the page right now, in pixels; 0 while there are none. */
-    var hintsOver = 0f
+    var hintsOver by mutableFloatStateOf(0f)
     private var touchDown = 0L
 
     // what the sticks and held buttons are doing right now
@@ -825,7 +825,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
         showMeasure(tab, m)
     }
 
-    override fun onPageStarts(tab: Tab) { if (tab === zoomTab) stopZoom(); tab.scrollY = 0f; if (tab === browser.tab) freshPage(); tab.measure?.starts(); tab.zoomMost = tab.engineMost }
+    override fun onPageStarts(tab: Tab) { if (tab === zoomTab) stopZoom(); tab.scrollY = 0f; tab.bar.fresh(); if (tab === browser.tab) freshPage(); tab.measure?.starts(); tab.zoomMost = tab.engineMost }
 
     override fun onPagePaints(tab: Tab) { tab.measure?.paints(); if (tab === browser.tab) freshPage() }
 
@@ -954,6 +954,13 @@ class MainActivity : ComponentActivity(), Browser.Events {
         // the hints that lie over its lower edge have a ground of their own
         r.bottom -= hintsOver.roundToInt()
         return r.takeIf { it.top < it.bottom }
+    }
+
+    /** Which part of the page view, [height] pixels high, one sees: where it begins in it and how high it is, without what the bars and the hints cover. */
+    internal fun seenOfPage(height: Int, sliding: Boolean): Pair<Float, Float> {
+        val from = if (sliding) (barsSlide.seenTop - barsSlide.pageTop).coerceAtLeast(0f) else 0f
+        val to = (if (sliding) minOf(height.toFloat(), barsSlide.seenEnd - barsSlide.pageTop) else height.toFloat()) - hintsOver
+        return from to (to - from).coerceAtLeast(0f)
     }
 
     /** A picture of what [pageSeen] says, for the glass of the menus. Only in memory. Null when the engine gives none: then they stay solid. */
@@ -1211,6 +1218,7 @@ class MainActivity : ComponentActivity(), Browser.Events {
     override fun onMoved(tab: Tab, y: Float, zoomed: Boolean, byPlayer: Boolean) {
         val by = y - tab.scrollY
         tab.scrollY = y
+        if (tab === browser.tab) geckoView?.let { v -> val (from, high) = seenOfPage(v.height, barsSlide.on); tab.bar.moved(y + from, high, tab.scrollZoom) }
         // zooming changes the place too, and is no scrolling
         if (tab !== browser.tab || zoomed || zoom.running || by >= 0f) return
         val now = SystemClock.uptimeMillis()

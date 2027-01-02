@@ -16,6 +16,9 @@ val geckoviewVersion = "162.0.20261214154921"
 // The Firelight alpha: built with -Pfirelight=true (the workflow does that on the firelight-kit branch only). It is its own
 // app, "Wildfire Firelight alpha" 0.2.9.9 with the package app.hearth.wildfire.firelight, so it installs beside the normal one, talks to the
 // other Firelight alphas, and never updates itself from the normal releases.
+// Trial (scroll-bar-test): -Pengine=x86_64 builds it for the emulator on GitHub. Without it arm64, as always.
+val engine = providers.gradleProperty("engine").orNull ?: "arm64-v8a"
+
 val firelight = providers.gradleProperty("firelight").orNull == "true"
 
 android {
@@ -40,7 +43,7 @@ android {
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         buildConfigField("String", "GECKO_VERSION", "\"$geckoviewVersion\"")
         // arm64 only: handhelds and phones of the last years. One copy of the engine keeps the APK around 100 MB.
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += engine }
     }
 
     // Wildfire runs on Android 12 and newer: a call to anything newer stops the build instead of crashing on a device.
@@ -128,7 +131,7 @@ androidComponents {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:$geckoviewVersion")
+    implementation("org.mozilla.geckoview:geckoview-$engine:$geckoviewVersion")
 
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)

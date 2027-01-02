@@ -64,6 +64,8 @@ object Engine {
             override fun onCloseNotification(notification: WebNotification) { SiteNotifications.close(ctx.applicationContext, notification) }
         }
         installAdBlocker(ctx, r, prefs)
+        ScrollScript.log = prefs.diag
+        ScrollScript.start(r)
         return r
     }
 
@@ -210,6 +212,8 @@ class Tab(val session: GeckoSession, val private: Boolean) {
     /** How far down the page is scrolled, in pixels, and the engine's zoom there. */
     var scrollY = 0f
     var scrollZoom = 0f
+    /** What its scroll bar shows. */
+    val bar = PageBar()
     /** How big the page is, as the engine measures it: 1 = as it came. L2 and R2, pinching and a double tap all count. */
     var zoom by mutableStateOf(1f)
     /** As big as it gets, in the same measure. */
@@ -394,6 +398,7 @@ class Browser(private val ctx: Context, private val prefs: Prefs, private val ev
 
     private fun attach(t: Tab) {
         val s = t.session
+        ScrollScript.listen(t)
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(
                 session: GeckoSession,

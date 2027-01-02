@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "Wildfire scroll bar",
+  "description": "Tells Wildfire how high a page is, and hides the engine's scroll bar for the page while Wildfire draws its own.",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "scrollbar@wildfire.hearth.app" } },
+  "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent", "http://*/*", "https://*/*"],
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["height.js"], "run_at": "document_end", "all_frames": false }
+  ],
+  "background": { "scripts": ["hide.js"], "persistent": false }
+}
