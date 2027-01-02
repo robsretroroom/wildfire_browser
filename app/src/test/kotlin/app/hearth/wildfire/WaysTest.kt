@@ -1037,12 +1037,12 @@ class WaysTest : RealApp() {
         fun said() = nodes(a).flatMap { words(it) }
         fun none(vararg old: String) = old.forEach { o -> assertFalse("$o: ${said()}", said().any { it == o }) }
         page(a)
-        assertTrue("${said()}", "Click" in said())
+        assertTrue("${said()}", "Address" in said())
         for (w in listOf(Dlg.Pick("Size", listOf("100%", "110%"), 0) {}, Dlg.Confirm("Clear?", "", "Clear") {}, Dlg.Downloads)) {
             a.dialog = w; letRun(300)
-            none("Click"); if (w !is Dlg.Downloads) assertEquals("${said()}", 1, said().count { it == "Select" })
+            none("Address", "Tabs"); if (w !is Dlg.Downloads) assertEquals("${said()}", 1, said().count { it == "Select" })
             a.dialog = null; letRun(300)
-            assertTrue("back again", "Click" in said())
+            assertTrue("back again", "Address" in said())
         }
         a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600)
         assertTrue("${said()}", "Page" in said())

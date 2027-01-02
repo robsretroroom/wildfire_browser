@@ -6,41 +6,36 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`.
 
 The guide chat has checked rc20. rc31 is not checked yet.
 
+## 0.3.0-rc32, built and tested, NOT released
+
+Version code 33, kit beta = `d27003c`. It waits for Paul's word, because the new switch "See-through menus" (`seeThrough`) goes into the backup. The backup's format is the same: one more setting, false at first. A backup that doesn't name it leaves it as it is, as with every other setting.
+
+**Glass with "See-through menus" on:** the quick menu's ground, the menu beside something held on a page (`Dlg.Menu`), the lists of `Dlg.Pick`. **Solid:** "Move" of a bookmark and "Which letter is on that button?" (`glass = false`), and every other window. **Fits no line of the table, left as it is:** the view of the tabs and the find bar.
+
+**Own choices, told to Paul in the report:**
+- On the lowest screens (under 424 units) the switch's long text goes without ", and so does AMOLED": the kit's whole text is a line too long there.
+- "Address" and "Learn the confirm button" dim the bar too.
+- A press of A that Android cancels, or that is still held when Wildfire goes to the back, is forgotten as well.
+
+**Open, proposed to Paul:** on 4:3 and square a long list lies over the time, and a thin strip of its digits still shows above the window. Proposal: the time goes while such a window lies over it.
+
 ## List for the next version
 
 What Paul reports or wishes goes here until he says "start". Nothing of it is built.
-
-**0.3.0-rc32 with kit beta (`19a7400`).** Everything for it stands in the kit's repo on `main`: `rounds/rc32.md`, "For every app", "See-through menus" and "Wildfire". Read it again at the start, it changes. The new switch goes into the backup, so **stop before the release and report.**
-
-**Glass with "See-through menus" on** (`overContent` while a web page shows):
-- the quick menu (`QuickPanel`, also as a sheet on a phone), its ground only
-- the menu beside something held on a page (`Dlg.Menu`). Tabs and entries of a list have no such menu today
-- the lists of `Dlg.Pick`: Theme (setup), Search engine, Tracking protection, Homepage, Download folder, Text size, Button hints, Controller, Button layout, Letter on the button, D-pad cursor, Cursor speed, Scroll speed
-
-**Solid:** every `Confirm`, `Prompt` (also its lists), `Several`, `TextEntry`, `Slider`, `LearnConfirm`, `Access`, `Address`, `Bookmarks`, `History`, `Downloads`, `Passwords`, `Update`, `Changes`, `About`, messages, the tour, the setup. Licences and "Wildfire stopped" are pages.
-
-**Fits no line:** the view of the tabs (`TabsFrame`) and the find bar. They stay solid, or as they are.
-
-**Found while reading, proposed to Paul on 2 January, not answered yet:**
-- "Move <bookmark>" is a `Dlg.Pick`, but the table has moving solid, also as a list. And the kit copies the screen as the list opens: the window it came from would show through, though it is gone. The same for "Which letter is on that button?" when it follows `LearnConfirm`. Proposal: both solid there.
-- The three windows 12 from the top: on a phone held upright that is where the camera is. Proposal: 12 from the top, but always below a camera.
-- "A backup without it leaves it off": Wildfire leaves every setting that a backup doesn't name as it is. Proposal: the same for this one.
-- The dimmed layer over the bar: not so in Wildfire today. Its windows end above the bar, and the hints are drawn below them, so the hints have to come on top. With the hints "With the cursor" the bar's own ground goes while a window is open.
-- The kit's long text of the new switch (`SEE_THROUGH_ABOUT`, 117 characters) is probably too long for the lowest screen (800 by 400), where `aboutTextsFit` checks it. Not measured yet. Proposal: the guide chat shortens it in the kit.
-
-**Nothing to do:** B closes when it is let go and counts only from a fresh press (only tests to add); Android's large letters, as Wildfire has its own units; no search in the settings; the setup uses the kit's frame.
 
 ## Open faults
 
 - **Scroll bar:** the engine's own bar shows, and its ends may be cut a little by the page's round corners. GeckoView tells an app only the scroll position and the zoom, not the page's height, and has no setting that keeps the bar away from the corners.
 
-- **Lists in windows, perhaps** (seen only in a test, never on a device, cause not proven): where a list rests with its lower edge in a row's words, a short drag near the top may spring back. In `selectsSeveral` steps of 30 units never reached a row further down; the test scrolls by 60 now, so it no longer shows this. Possible reason: the rule for where a list rests pulls it back together with the focused row.
+- **Lists in windows, perhaps** (seen only in a test, never on a device, cause not proven): where a list rests with its lower edge in a row's words, a short drag near the top may spring back. In `selectsSeveral` steps of 30 units never reached a row further down; the test scrolls by 60 now, so it no longer shows this. Seen again with rc32, in a test only: `performScrollToNode` and that rule moved a list back and forth without end (`realDownloadsPaused`); with the focus alone it stands still. Likely reason: the rule for where a list rests pulls it back together with the focused row.
 
 - **Google Play services:** Firefox's engine brings along four parts of it (signing in with security keys). They are not free software, while Wildfire is under the GPL 3.0. rc13 is the first version whose licences say it. **Paul decides about it before the full 0.3.0; change nothing there until then.**
 
 ## What only Paul can try
 
 No result from a device is known here for these. Drop what works.
+- **The glass over a real web page (rc32):** GitHub can't run the engine, so there it was tested with a drawn page. Whether the page shows in the right place behind the quick menu and the lists, with the bars there and away, in a private tab, and whether the menu opens without a stutter.
+- **A button held while another app comes over Wildfire (rc32).**
 - **The chime (rc31):** whether it comes at the right moments on real downloads and a real update, above all once when the update is loaded, right before Android's window; and that a download that failed chimes while its coal is lit.
 - **The preview of a theme (rc31)** on the handheld, in Settings, Look and sound.
 - **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
