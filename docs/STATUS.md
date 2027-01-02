@@ -2,26 +2,28 @@
 
 Up to date on 2 January 2027. How we work is in `CLAUDE.md`.
 
-**Newest test version: 0.3.0-rc31** (version code 32, commit `21fc295`, kit alpha = `283e6b6`), released on 1 January 2027. The newest full version is 0.2.0. All seven apps have the same number from now on, so rc21 to rc30 don't exist.
+**Newest test version: 0.3.0-rc32** (version code 33, commit `5dbac70`, kit beta = `d27003c`), released on 2 January 2027. The newest full version is 0.2.0. All seven apps have the same number from rc31 on, so rc21 to rc30 don't exist.
 
-The guide chat has checked rc20. rc31 is not checked yet.
+The guide chat has checked rc20. rc31 and rc32 are not checked yet.
 
-## 0.3.0-rc32, built and tested, NOT released
+## What rc32 decided
 
-Version code 33, kit beta = `d27003c`. It waits for Paul's word, because the new switch "See-through menus" (`seeThrough`) goes into the backup. The backup's format is the same: one more setting, false at first. A backup that doesn't name it leaves it as it is, as with every other setting.
+**The switch in the backup:** "See-through menus" (`seeThrough`) is one more setting there, false at first; the format is the same. A backup that doesn't name it leaves it as it is, as with every other setting.
 
 **Glass with "See-through menus" on:** the quick menu's ground, the menu beside something held on a page (`Dlg.Menu`), the lists of `Dlg.Pick`. **Solid:** "Move" of a bookmark and "Which letter is on that button?" (`glass = false`), and every other window. **Fits no line of the table, left as it is:** the view of the tabs and the find bar.
 
-**Own choices, told to Paul in the report:**
+**Own choices, told to Paul in the report; the shorter text is fine with him until kit gamma:**
 - On the lowest screens (under 424 units) the switch's long text goes without ", and so does AMOLED": the kit's whole text is a line too long there.
 - "Address" and "Learn the confirm button" dim the bar too.
 - A press of A that Android cancels, or that is still held when Wildfire goes to the back, is forgotten as well.
 
-**Open, proposed to Paul:** on 4:3 and square a long list lies over the time, and a thin strip of its digits still shows above the window. Proposal: the time goes while such a window lies over it.
+**Time and battery under a long list (Paul, 2 January 2027):** in every shape, where "Bookmarks", "History" or "Downloads" covers any part of the time or the battery, both are hidden while it is open, and back when it closes; where it touches neither, both stay. Nothing else in the header moves. `OverTime`, `underWindow` and `liesOverTime` in `Kit.kt`; tests `timeUnderLists…` and `timeUnderAList…`.
 
 ## List for the next version
 
 What Paul reports or wishes goes here until he says "start". Nothing of it is built.
+
+- With kit gamma: it gets a shorter `SEE_THROUGH_ABOUT`. Then the shorter text on low screens in `LookPage` (`Settings.kt`) goes, when `aboutTextsFit` passes without it.
 
 ## Open faults
 
