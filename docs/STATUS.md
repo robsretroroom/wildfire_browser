@@ -23,6 +23,7 @@ The guide chat has checked rc20. rc31 and rc32 are not checked yet.
 
 What Paul reports or wishes goes here until he says "start". Nothing of it is built.
 
+- **Fault in rc32, reported by Paul on 2 January 2027:** with "Button hints" on "With the cursor", a window or the address bar over a web page has its hints right on the page, so its words show through them. rc32 took away the bar's ground there (`HintsOver` in `Screens.kt` is not up while `a.dialog` is set). Proposal, with a mockup: while a window is open the ground is there again, empty, below the dimmed layer, so the page ends above the bar as with "Always". Needs a picture and a test in this mode, in every shape; the tests had only "Always".
 - With kit gamma: it gets a shorter `SEE_THROUGH_ABOUT`. Then the shorter text on low screens in `LookPage` (`Settings.kt`) goes, when `aboutTextsFit` passes without it.
 
 ## Open faults
