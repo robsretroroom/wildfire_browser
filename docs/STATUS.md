@@ -26,6 +26,7 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 - The three windows 12 from the top: on a phone held upright that is where the camera is. Proposal: 12 from the top, but always below a camera.
 - "A backup without it leaves it off": Wildfire leaves every setting that a backup doesn't name as it is. Proposal: the same for this one.
 - The dimmed layer over the bar: not so in Wildfire today. Its windows end above the bar, and the hints are drawn below them, so the hints have to come on top. With the hints "With the cursor" the bar's own ground goes while a window is open.
+- The kit's long text of the new switch (`SEE_THROUGH_ABOUT`, 117 characters) is probably too long for the lowest screen (800 by 400), where `aboutTextsFit` checks it. Not measured yet. Proposal: the guide chat shortens it in the kit.
 
 **Nothing to do:** B closes when it is let go and counts only from a fresh press (only tests to add); Android's large letters, as Wildfire has its own units; no search in the settings; the setup uses the kit's frame.
 
