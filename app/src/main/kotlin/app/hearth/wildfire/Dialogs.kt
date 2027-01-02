@@ -198,9 +198,9 @@ internal fun BoxScope.WindowHints(hints: List<Pair<String, String>>) =
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FireSpec.BAR).solid()) { BrowseBar(hints) }
 
 /** A window ends below the time, so it never looks out half above it: below the strip where there is one. On a wide screen only a high window moves for it, every other one stays in the middle.
- * [over]: one that is too high for that begins at the top instead, over the time, but below a camera. */
+ * [over]: one that is too high for that, or a list that is [long] enough to scroll, begins at the top instead, over the time, but below a camera. */
 @Composable
-internal fun Modifier.belowTime(over: Boolean = false): Modifier {
+internal fun Modifier.belowTime(over: Boolean = false, long: () -> Boolean = { false }): Modifier {
     val strip = LocalStrip.current
     val camera = LocalCamera.current
     if (over) return layout { m, c ->
@@ -209,7 +209,7 @@ internal fun Modifier.belowTime(over: Boolean = false): Modifier {
         val p = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - free).coerceAtLeast(0)))
         val middle = if (strip > 0.dp) strip.roundToPx().let { it + (c.maxHeight - it - p.height) / 2 } else (c.maxHeight - p.height) / 2
         val time = if (strip > 0.dp) strip.roundToPx() else TIME_ROOM.roundToPx()
-        layout(p.width, c.maxHeight) { p.place(0, if (middle >= time) middle else free) }
+        layout(p.width, c.maxHeight) { p.place(0, if (middle >= time && !long()) middle else free) }
     }
     return if (strip > 0.dp) padding(top = strip) else layout { m, c ->
         val room = TIME_ROOM.roundToPx()

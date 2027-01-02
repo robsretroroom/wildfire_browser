@@ -1032,6 +1032,24 @@ class WaysTest : RealApp() {
         round(0, "AMOLED")
     }
 
+    /** Behind an open window the page's hints, the settings' and the quick menu's are gone: only the window's own stand there. */
+    @Test fun hintsOfTheWindowAlone() = inApp(true) { a ->
+        fun said() = nodes(a).flatMap { words(it) }
+        fun none(vararg old: String) = old.forEach { o -> assertFalse("$o: ${said()}", said().any { it == o }) }
+        page(a)
+        assertTrue("${said()}", "Click" in said())
+        for (w in listOf(Dlg.Pick("Size", listOf("100%", "110%"), 0) {}, Dlg.Confirm("Clear?", "", "Clear") {}, Dlg.Downloads)) {
+            a.dialog = w; letRun(300)
+            none("Click"); if (w !is Dlg.Downloads) assertEquals("${said()}", 1, said().count { it == "Select" })
+            a.dialog = null; letRun(300)
+            assertTrue("back again", "Click" in said())
+        }
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600)
+        assertTrue("${said()}", "Page" in said())
+        a.dialog = Dlg.Pick("Size", listOf("100%", "110%"), 0) {}; letRun(300)
+        none("Page"); assertEquals("${said()}", 1, said().count { it == "Select" })
+    }
+
     /** What is see-through and what is not, by its window. */
     @Test fun solidLists() = inApp(true) { a ->
         val b = Bookmark("Zebes", "https://example.org/")

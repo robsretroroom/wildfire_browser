@@ -558,6 +558,8 @@ class FirelightShotsTest {
 
     /** Only what opens, without what lies behind it: for the pictures with "See-through menus", which draw that themselves. */
     private var onlyTop = false
+    /** As in the app, the hints behind a window go while it is open. */
+    private var windowOpen by mutableStateOf(false)
 
     /** A window with a list over the dimmed page; it ends above the hint bar, which shows the window's hints, on 4:3 too. On a phone used by touch there is no hint bar. */
     @Composable
@@ -570,6 +572,7 @@ class FirelightShotsTest {
                 FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
                 Bottom(emptyList(), downloads = false)
             }
+            if (onlyTop) androidx.compose.runtime.SideEffect { windowOpen = true }
             view(if (bar) FireSpec.BAR else 0.dp) { hints = it }
             if (bar) WindowHints(hints)
         }
@@ -960,7 +963,7 @@ class FirelightShotsTest {
                 Bottom(if (start) startHints(true) else listOf("A" to "Open", "B" to "Back", "X" to "Address", "Y" to "Bookmarks", "Select" to "Menu", "Start" to "Tabs"), page = !start)
             }
             // "This page" isn't there on the start page
-            QuickPanel(slide, QamTab.entries.filter { !start || it != QamTab.PAGE }, tab, tab.label, sub, true, hints, remember { QamTab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }, Modifier, {}, {}, {}, { FireStatus("16:48", 82, LocalFire.current) }, rows)
+            QuickPanel(slide, QamTab.entries.filter { !start || it != QamTab.PAGE }, tab, tab.label, sub, true, if (windowOpen) emptyList() else hints, remember { QamTab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }, Modifier, {}, {}, {}, { FireStatus("16:48", 82, LocalFire.current) }, rows)
         }
     }
 
@@ -1515,6 +1518,7 @@ class FirelightShotsTest {
                 overlay = Overlay.SETTINGS
             }
         }
+        androidx.compose.runtime.LaunchedEffect(windowOpen) { if (windowOpen) a.dialog = Dlg.Downloads }
         SettingsScreen(a, "0.3.0", { FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp) }) { FireStatus("16:48", 82, LocalFire.current) }
     }
     @Test @Config(qualifiers = G2) fun realSettings() = realScreen("real_settings", focus = { focusOn("Privacy") }) { AppSettings(null) }
@@ -3340,7 +3344,7 @@ class FirelightShotsTest {
         Top(start = start)
         if (start) Box(Modifier.weight(1f).fillMaxWidth()) { StartPageView(marks, private = false, compact = LocalCompact.current, first = remember { androidx.compose.ui.focus.FocusRequester() }, open = {}, hold = {}) }
         else FireWildfireSheet(Modifier.weight(1f).fillMaxWidth()) { WikiPage() }
-        Bottom(if (start) startHints(true) else pageHints, page = !start)
+        Bottom(if (windowOpen) emptyList() else if (start) startHints(true) else pageHints, page = !start, downloads = !windowOpen)
     }
 
     /** With "See-through menus" on: first what lies [behind], then [top] over it, with a still of what was there before. [over]: behind it is a web page. */
@@ -3366,7 +3370,7 @@ class FirelightShotsTest {
             rule.runOnIdle { open = true }
             rule.waitForIdle(); focus(); rule.waitForIdle()
             rule.onRoot().captureRoboImage("build/screens/$name.png")
-        } finally { onlyTop = false }
+        } finally { onlyTop = false; windowOpen = false }
     }
 
     @Test @Config(qualifiers = G2) fun glassMenu() = seeThrough("real_glass_menu", focus = { focusOn("Reload") }) { MenuPage() }
