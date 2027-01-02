@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,15 +26,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +49,7 @@ import app.hearth.wildfire.firelight.*
 import app.hearth.wildfire.firelight.wildfire.LocalFire
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 // "Share": the kit's window in place of Android's popup, in which a controller can't choose anything. Here are the apps, the order and the opening.
@@ -163,12 +169,27 @@ fun ShareView(
             LaunchedEffect(Unit) { first.tryFocus() }
             val items = ArrayList<FocusItem>()
             for (i in all.indices) items += rememberFocusItem({ onPick(i) }, if (i == 0) first else null)
+            val columns = rememberFireShareColumns(all.map { it.name })
+            // with more rows than fit the window gets a little lower, so that its edge goes through the words of a row, as in every list ([listCut]): only that shows that more follow
+            val density = LocalDensity.current
+            var card by remember { mutableIntStateOf(0) }
+            var tile by remember { mutableIntStateOf(0) }
+            var most by remember(units, columns, all.size) { mutableStateOf(Dp.Unspecified) }
+            var opened by remember { mutableStateOf(false) }
+            LaunchedEffect(units, columns, all.size) {
+                if (opened) withFrameNanos {}
+                snapshotFlow { tile > 0 && card > 0 && scroll.viewportSize > 0 && scroll.maxValue < Int.MAX_VALUE }.first { it }
+                opened = true
+                if (scroll.maxValue == 0) return@LaunchedEffect
+                val lead = with(density) { FireSpec.GAP.roundToPx() }; val step = tile + with(density) { FireShareSpec.GAP.roundToPx() }
+                val high = listCut(scroll.viewportSize, List((all.size + columns - 1) / columns) { r -> RowSpot(lead + r * step, lead + r * step + tile, false) }, density)
+                if (high < scroll.viewportSize) most = with(density) { (card - (scroll.viewportSize - high)).toDp() }
+            }
             FireShareCard(
-                FireShareWords.SHARE, name, detail, fire, all, items.indexOfFirst { it.focused }, rememberFireShareColumns(all.map { it.name }),
-                // with more apps than fit it begins at the top, as the long lists do: so the next row shows at its edge
-                Modifier.align(Alignment.Center).belowTime(over = true) { scroll.canScrollForward || scroll.canScrollBackward }.liesOverTime().solid(), icon = icon,
+                FireShareWords.SHARE, name, detail, fire, all, items.indexOfFirst { it.focused }, columns,
+                Modifier.align(Alignment.Center).belowTime().heightIn(max = most).onSizeChanged { card = it.height }.solid(), icon = icon,
                 picture = if (site == null) null else ({ Image(site, null, Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))) }),
-                glass = true, overContent = LocalOverPage.current, animate = LocalAnim.current, scroll = scroll, tileModifier = { items[it].modifier },
+                glass = true, overContent = LocalOverPage.current, animate = LocalAnim.current, scroll = scroll, tileModifier = { i -> if (i == 0) Modifier.onSizeChanged { tile = it.height }.then(items[i].modifier) else items[i].modifier },
             )
         }
     }

@@ -1092,7 +1092,8 @@ class WaysTest : RealApp() {
             assertEquals("$what: nothing over the page", 0f, a.hintsOver)
             open(); letRun(700)
             assertTrue("$what: the ground", a.hintsOver > 0f)
-            assertEquals("$what: the page keeps its size", high, a.geckoView!!.height)
+            // while an address is typed the page stands below the header, also with "Always"
+            if (a.dialog !is Dlg.Address) assertEquals("$what: the page keeps its size", high, a.geckoView!!.height)
             val seen = a.pageSeen()!!.bottom
             val cursor = picture()
             mode(0)
@@ -1127,7 +1128,7 @@ class WaysTest : RealApp() {
         Shares.io = java.util.concurrent.Executor { it.run() }
         try { test() } finally { Shares.io = real }
     }
-    private fun tiles(a: MainActivity) = items(a).filter { it.boundsInWindow.height > 0 || it.size.height > 0 }.map { words(it) }.filter { it.size == 1 }.map { it[0] }
+    private fun tiles(a: MainActivity) = items(a).sortedWith(compareBy({ it.positionInWindow.y }, { it.positionInWindow.x })).map { words(it) }.filter { it.size == 1 }.map { it[0] }
     private fun lastStarted(a: MainActivity): Intent? { var last: Intent? = null; while (true) last = shadowOf(a).nextStartedActivity ?: return last }
     private val last = app.hearth.wildfire.firelight.FireShareWords.ANDROID
 
