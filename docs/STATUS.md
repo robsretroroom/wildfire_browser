@@ -1,6 +1,6 @@
 # Status
 
-Up to date on 1 January 2027. How we work is in `CLAUDE.md`.
+Up to date on 2 January 2027. How we work is in `CLAUDE.md`.
 
 **Newest test version: 0.3.0-rc31** (version code 32, commit `21fc295`, kit alpha = `283e6b6`), released on 1 January 2027. The newest full version is 0.2.0. All seven apps have the same number from now on, so rc21 to rc30 don't exist.
 
@@ -8,7 +8,26 @@ The guide chat has checked rc20. rc31 is not checked yet.
 
 ## List for the next version
 
-What Paul reports or wishes goes here until he says "start". Nothing of it is built. The list is empty.
+What Paul reports or wishes goes here until he says "start". Nothing of it is built.
+
+**0.3.0-rc32 with kit beta (`19a7400`).** Everything for it stands in the kit's repo on `main`: `rounds/rc32.md`, "For every app", "See-through menus" and "Wildfire". Read it again at the start, it changes. The new switch goes into the backup, so **stop before the release and report.**
+
+**Glass with "See-through menus" on** (`overContent` while a web page shows):
+- the quick menu (`QuickPanel`, also as a sheet on a phone), its ground only
+- the menu beside something held on a page (`Dlg.Menu`). Tabs and entries of a list have no such menu today
+- the lists of `Dlg.Pick`: Theme (setup), Search engine, Tracking protection, Homepage, Download folder, Text size, Button hints, Controller, Button layout, Letter on the button, D-pad cursor, Cursor speed, Scroll speed
+
+**Solid:** every `Confirm`, `Prompt` (also its lists), `Several`, `TextEntry`, `Slider`, `LearnConfirm`, `Access`, `Address`, `Bookmarks`, `History`, `Downloads`, `Passwords`, `Update`, `Changes`, `About`, messages, the tour, the setup. Licences and "Wildfire stopped" are pages.
+
+**Fits no line:** the view of the tabs (`TabsFrame`) and the find bar. They stay solid, or as they are.
+
+**Found while reading, proposed to Paul on 2 January, not answered yet:**
+- "Move <bookmark>" is a `Dlg.Pick`, but the table has moving solid, also as a list. And the kit copies the screen as the list opens: the window it came from would show through, though it is gone. The same for "Which letter is on that button?" when it follows `LearnConfirm`. Proposal: both solid there.
+- The three windows 12 from the top: on a phone held upright that is where the camera is. Proposal: 12 from the top, but always below a camera.
+- "A backup without it leaves it off": Wildfire leaves every setting that a backup doesn't name as it is. Proposal: the same for this one.
+- The dimmed layer over the bar: not so in Wildfire today. Its windows end above the bar, and the hints are drawn below them, so the hints have to come on top. With the hints "With the cursor" the bar's own ground goes while a window is open.
+
+**Nothing to do:** B closes when it is let go and counts only from a fresh press (only tests to add); Android's large letters, as Wildfire has its own units; no search in the settings; the setup uses the kit's frame.
 
 ## Open faults
 
