@@ -36,36 +36,9 @@ What Paul reports or wishes goes here until he says "start". Nothing of it is bu
 
 ## What only Paul can try
 
-No result from a device is known here for these. Drop what works.
-- **The glass over a real web page (rc32):** GitHub can't run the engine, so there it was tested with a drawn page. Whether the page shows in the right place behind the quick menu and the lists, with the bars there and away, in a private tab, and whether the menu opens without a stutter.
-- **A button held while another app comes over Wildfire (rc32).**
-- **The chime (rc31):** whether it comes at the right moments on real downloads and a real update, above all once when the update is loaded, right before Android's window; and that a download that failed chimes while its coal is lit.
-- **The preview of a theme (rc31)** on the handheld, in Settings, Look and sound.
-- **Bars (rc20), on real pages,** as GitHub can't run the engine: whether the page glides smoothly under the header; the last line at the end of a long page, of one a little longer than the screen and of a short one, by stick, D-pad and finger; a map or game that takes the finger; what a site fixes to its lower edge; a link that lies under a bar; the bars coming back when a page gets shorter; whether the way they need (28 units, `BARS_WAY`) feels right.
-- **Speed (rc20):** whether scrolling feels slower than in rc19.
-- **A short drag with a finger** near the top of a long list in a window, as one with several choices: does it spring back? See "Open faults".
-- **Zoom (rc19):** whether 200% is really twice as big; L2 and R2 pressed and held, on a page for phones and on one laid out as on a computer; that a step looks smooth; pinching and then L2; the number after turning the device and after going back; a map under the cursor.
-- **Permissions (rc18):** Android's own questions after Wildfire's window (camera and microphone on a real site, default browser, notifications, Do not disturb), and after a no the way to Android's settings.
-- **Updating from rc17 to rc18 (rc18):** the backup before it; when Android asks to allow installing, the update goes on by itself afterwards.
-- **Holding a link (rc18)** with a finger, and with the cursor: the menu beside it. A link chosen with the D-pad has no place the engine tells, so the menu stands in the middle.
-- **The name of a folder or bookmark (rc18):** on opening, the text is selected, so typing takes its place.
-- **A phone sideways with its camera at the side (rc18):** page, quick menu, tour and Settings keep clear of it.
-- **Closing (rc17):** Android's back gesture and B on the start page, on the first page of a tab and on the setup's first step: the message, then the second press closes, and tabs, downloads and music carry on. A link opened from a real app (mail, chat): back leads there without a message; a start from Hearth or the home screen asks.
-- **Quick menu (rc17)** on a real 4:3 or square handheld: the four tiles, and "Stop loading" while a slow page loads.
-- **Notification access (rc17)** on Android 13 or newer: both steps from Settings, System, and the window closes by itself afterwards.
-- **Start in the tour (rc17):** the page behind never opens its tabs.
-- **Backups (rc13), on a real device:** the tests use a folder in memory, not Android's own list of files. "Back up now" has to make a file in Documents/Hearth/Wildfire, "Restore" has to read it, a second start within a week makes none, and with more than ten the oldest goes.
-- **Updates:** the installed version has to find the newest one. From rc13 on it makes a backup before the update, silently, after the download, if something changed since the newest one.
-- **Licences:** L1 and R1 scroll the text; on 4:3 and on a phone A or a tap opens it, B goes back to the list.
-- **4:3 or square handheld (rc15):** Settings and Licences with the time and battery in the header, the setup without them, the start page and web pages with the strip.
-- **The top held upright (rc14)** on Paul's phone, beside Hearth: the strip with the time and battery, then the header directly below, on every screen.
-- **Setup** on a real phone upright and on 4:3: start by touch, then press a button on a controller. Only the key in "Back" comes, with the right letter, and Next stays where it is.
-- **Hints:** a tap above or below a hint in the bar counts; with the cursor too, right below the page.
-- **Downloads** on real sites: pause and continue, Wi-Fi off and on, leaving Wildfire, the notification, the percent with several files; no lit ember or coal in the address bar after tapping a download link.
-- **Fast scrolling** on a real stick, R3 pressed short and held, and a list with several choices on a real page (no test covers the handover to the page).
-- **The frame:** the cursor at the page's edges, on the download button and between the hints; hints sliding in "With the cursor".
-- **Ember's keyboard** over a question a website asks: a line of the question has to show.
-- Older ones: learning the confirm button on a controller with swapped letters; a backup restored on another device; downloads to an SD card, also with the card out.
+Only what is new in a version, in five short lines at most. It goes out again with the next version, unless Paul reports something; that is then a fault.
+
+Nothing is open: Paul closed the whole list on 2 January 2027, with the points of 0.3.0-rc32.
 
 ## Decisions that stand neither in the guide nor in the code's comments
 
@@ -95,6 +68,10 @@ No result from a device is known here for these. Drop what works.
 - The closing message may lie over a card of the setup for its 3 seconds, never over the large buttons.
 - Added by the chat with rc18, told to Paul in the report: long file names are cut in the middle, so the ending shows; the accent colours have their names for TalkBack; the row "Default browser" moved from Sites to System, Access.
 - Added by the chat with rc17, told to Paul in the report: with the access on, the row "Notification access" opens Android's list at once, and its window is only there while the access is off; with the access but no connection yet the tab Notifications is there and reads as empty; the row "Downloads" keeps its own "1 running"; on the first step of "Run the setup again" B does nothing.
+- The menu of something held stands beside it. For a link chosen with the D-pad the engine tells no place, so there it stands in the middle.
+- A tap above or below a hint in the bar counts for that hint; with the cursor too, right below the page.
+- The setup started by touch: when a button on a controller is pressed, only the key in "Back" comes, with the right letter. Next stays where it is.
+- The window for the notification access closes by itself once the access is there.
 - Focus order, keys and long press are Wildfire's own. If a design needs another order or button, ask first.
 - The app starts with Amber; test pictures are drawn in Orange, as Hearth's.
 - The three buttons of a phone's bar and 4:3 without a download button stay as they are.
@@ -129,6 +106,7 @@ The full versions come out in this order, each one still only when Paul says so:
 - **The zoom** (`Zoom.kt`), from Firefox's source: the engine says how many screen pixels a CSS pixel takes, first with a page's first paint. It swallows the first 35 screen pixels of a pinch, so the old short steps did little. It rounds the place of a finger down to whole pixels, so a step can be off by about 1%. Its upper limit is 10 times (`apz.max_zoom`), which is 1000% on a page made for phones and more on one made to fit; a page can set a lower one. Turning the device scales the page and its 100% alike. Going back brings a page's zoom back, so Wildfire keeps what its 100% was.
 - While a zoom step runs, what it does to the page's place doesn't move the bars.
 - **The bars** (`Bars.kt`, `PageView.kt`, `PageFrame` in `Screens.kt`): once a page is taller than the view without the bars, the engine scrolls it only as far as if they were away, so its last strip lies under them while they show. It tells an app neither a page's height nor its end. `setVerticalClipping` moves what a site fixes to the lower edge; for the upper edge the view itself moves. `PageView` asks the engine with every finger whether the page uses it itself; in tests `MainActivity.touchAnswer` answers.
+- **What no test covers:** GitHub can't run the engine, so the bars, the zoom and the glass are tested without a real web page (the glass over a drawn one). The backups' tests use a folder in memory, not Android's own list of files. Nothing tests how fast scrolling in a list with several choices is handed over to the page.
 - **Quick tests:** `QuickClock` (from the kit's `testing/`) stands in every test class that opens screens. With it all 647 tests take under 3 minutes, the whole test job about 5; before it 16. Robolectric leaves a thread behind after each test, and each slows the next ones; nothing in the app was slow. A new test class needs the rule too. The run's log lists the slowest tests (`SLOW`, `CLASS`).
 - The first test that starts the real app gets the window "Wildfire stopped": the engine's library can't be loaded there. `WebBarsTest` closes it, and fails if anything else was the reason.
 - `MainActivity.engineTouch` lets a test stand in for the engine and get the made-up fingers (`ZoomTest`).
