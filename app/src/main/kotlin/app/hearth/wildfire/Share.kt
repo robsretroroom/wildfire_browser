@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -149,6 +150,7 @@ fun ShareView(
 ) {
     val fire = LocalFire.current
     val first = remember { FocusRequester() }
+    val scroll = rememberScrollState()
     val all = apps + FireShareApp(FireShareWords.ANDROID, lines = FireIcons.more)
     SideEffect { onHints(WINDOW_HINTS) }
     // the kit counts its tiles by Android's size of the screen; Wildfire draws in units of its own ([ScaleSpec]), so here it gets the size in those
@@ -163,9 +165,10 @@ fun ShareView(
             for (i in all.indices) items += rememberFocusItem({ onPick(i) }, if (i == 0) first else null)
             FireShareCard(
                 FireShareWords.SHARE, name, detail, fire, all, items.indexOfFirst { it.focused }, rememberFireShareColumns(all.map { it.name }),
-                Modifier.align(Alignment.Center).belowTime().solid(), icon = icon,
+                // with more apps than fit it begins at the top, as the long lists do: so the next row shows at its edge
+                Modifier.align(Alignment.Center).belowTime(over = true) { scroll.canScrollForward || scroll.canScrollBackward }.liesOverTime().solid(), icon = icon,
                 picture = if (site == null) null else ({ Image(site, null, Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))) }),
-                glass = true, overContent = LocalOverPage.current, animate = LocalAnim.current, tileModifier = { items[it].modifier },
+                glass = true, overContent = LocalOverPage.current, animate = LocalAnim.current, scroll = scroll, tileModifier = { items[it].modifier },
             )
         }
     }

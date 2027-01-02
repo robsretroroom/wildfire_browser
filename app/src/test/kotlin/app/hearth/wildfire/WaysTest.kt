@@ -1065,11 +1065,19 @@ class WaysTest : RealApp() {
         page(a)
         val t = a.browser.tab!!
         fun picture(): java.awt.image.BufferedImage { val f = java.io.File("build/cursor.png"); a.window.decorView.captureRoboImage(f.path); return javax.imageio.ImageIO.read(f) }
-        fun same(x: java.awt.image.BufferedImage, y: java.awt.image.BufferedImage): Int {
-            var n = 0
+        val w = a.window.decorView.width; val h = a.window.decorView.height
+        val d = a.resources.displayMetrics.density
+        val u = d * (minOf(w, h) / d / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX) * ScaleSpec.FACTOR
+        /** Where two pictures differ, without the soft edge of the page's two round corners: with "Always" the page is cut there, here the frame is drawn over it. */
+        fun differ(x: java.awt.image.BufferedImage, y: java.awt.image.BufferedImage): List<String> {
+            val where = ArrayList<String>()
+            val end = h - 56 * u
             // not the header: its time may go on between two pictures
-            for (v in x.height / 4 until x.height) for (u in 0 until x.width) if (x.getRGB(u, v) != y.getRGB(u, v)) n++
-            return n
+            for (v in h / 4 until h) for (o in 0 until w) if (x.getRGB(o, v) != y.getRGB(o, v)) {
+                val side = minOf(o, w - 1 - o)
+                if (v < end - 21 * u || v > end + u || side < 11 * u || side > 33 * u) where += "$o,$v: ${Integer.toHexString(x.getRGB(o, v))} ${Integer.toHexString(y.getRGB(o, v))}"
+            }
+            return where
         }
         fun mode(m: Int) { a.prefs.hintMode = m; a.updateLook(); letRun(500) }
         for ((what, open) in listOf<Pair<String, () -> Unit>>(
@@ -1088,7 +1096,7 @@ class WaysTest : RealApp() {
             val seen = a.pageSeen()!!.bottom
             val cursor = picture()
             mode(0)
-            assertEquals("$what: as with Always", 0, same(picture(), cursor))
+            val other = differ(picture(), cursor); assertEquals("$what: as with Always, $w x $h, bar at ${h - 56 * u}: ${other.take(12)}", 0, other.size)
             assertEquals("$what: what the glass shows of the page", a.pageSeen()!!.bottom.toFloat(), seen.toFloat(), 2f)
             mode(HINTS_CURSOR)
             a.dialog = null; if (a.menuUp) a.close(); letRun(900)
@@ -1109,10 +1117,9 @@ class WaysTest : RealApp() {
         val pm = shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
         names.forEachIndexed { i, n ->
             val own = "com.example.share$i"
-            pm.installPackage(android.content.pm.PackageInfo().also { info ->
-                info.packageName = own
-                info.applicationInfo = android.content.pm.ApplicationInfo().also { it.packageName = own; it.nonLocalizedLabel = n }
-                info.activities = arrayOf(android.content.pm.ActivityInfo().also { it.packageName = own; it.name = "$own.Send"; it.exported = true; it.nonLocalizedLabel = n; it.applicationInfo = info.applicationInfo })
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().also {
+                it.packageName = own; it.name = "$own.Send"; it.exported = true; it.nonLocalizedLabel = n
+                it.applicationInfo = android.content.pm.ApplicationInfo().also { app -> app.packageName = own; app.nonLocalizedLabel = n }
             })
             pm.addIntentFilterForActivity(ComponentName(own, "$own.Send"), IntentFilter(Intent.ACTION_SEND).also { it.addCategory(Intent.CATEGORY_DEFAULT); it.addDataType("text/plain") })
         }
@@ -1189,6 +1196,12 @@ class WaysTest : RealApp() {
     private fun shareWays(across: Int, n: Int) = withApps(List(n) { "App ${it + 100}" } ) { inApp(true) { a ->
         page(a); a.share(); letRun(700)
         val want = (a.dialog as Dlg.Share).apps!!.map { it.name } + last
+        // where more follow, the next row shows at the lower edge: at least a third of an icon
+        val list = items(a).filter { words(it).singleOrNull() in want }
+        if (list.any { it.boundsInWindow.height < it.size.height - 1 }) {
+            val cut = list.filter { it.boundsInWindow.height > 0 && it.boundsInWindow.height < it.size.height - 1 }
+            assertTrue("nothing shows that more follow", cut.isNotEmpty() && cut.all { it.boundsInWindow.height > it.size.height * 0.25f })
+        }
         val card = nodes(a).last { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Share" }.boundsInWindow
         fun here(i: Int, how: String) {
             letRun(60)

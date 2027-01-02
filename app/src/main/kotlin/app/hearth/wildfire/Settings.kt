@@ -401,7 +401,7 @@ private fun HearthPage(a: MainActivity) {
     }
     Group("Hearth")
     Setting(
-        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour, see-through menus and sound volume. They can't be changed in Wildfire then.", on = s.matchHearth && found,
+        "Match Hearth", "Theme, accent colour and sound volume", "Uses Hearth's theme, accent colour, see-through menus and volume. You can't change them here then.", on = s.matchHearth && found,
         locked = without, first = true,
     ) { s.matchHearth = !s.matchHearth; a.changed() }
     Setting(

@@ -1650,7 +1650,10 @@ class FirelightShotsTest {
             m.invoke(p, v); set++
         }
         val all = store.all.toMap()
-        org.junit.Assert.assertEquals("a setting with no key of its own", set, all.size)
+        // what belongs to this device has a file of its own, which no backup reads
+        val device = app.getSharedPreferences("wildfire-device", android.content.Context.MODE_PRIVATE).all.keys
+        org.junit.Assert.assertEquals(setOf("hearthSeeThrough", "shareLast"), device)
+        org.junit.Assert.assertEquals("a setting with no key of its own", set, all.size + device.size)
         val text = Backup.json(app, p)
         val saved = org.json.JSONObject(text).getJSONObject("settings").keys().asSequence().toSet()
         org.junit.Assert.assertEquals("neither in the backup nor on the skip list", emptySet<String>(), all.keys - saved - Backup.skip)
