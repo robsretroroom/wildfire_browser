@@ -80,6 +80,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -93,6 +97,33 @@ val LocalCompact = staticCompositionLocalOf { false }
 val LocalStrip = staticCompositionLocalOf { 0.dp }
 /** How much of [LocalStrip] is the camera's: nothing may stand there, while a window may lie over the time. */
 val LocalCamera = staticCompositionLocalOf { 0.dp }
+/** Where the window of a long list lies that may begin over the time, in pixels from the root; null while none is open. */
+class OverTime { var window by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+val LocalOverTime = staticCompositionLocalOf { OverTime() }
+
+/** On the time and the battery: both go while such a window covers any part of either, and come back with its end. They keep their place, so nothing beside them moves. [strip]: the whole strip beside the camera, where they stand in the middle of its height. */
+@Composable
+fun Modifier.underWindow(strip: Boolean = false): Modifier {
+    val over = LocalOverTime.current
+    var at by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val density = LocalDensity.current
+    return this.onGloballyPositioned {
+        val p = it.positionInRoot()
+        val all = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + it.size.width, p.y + it.size.height)
+        // the words alone: 20 high in the strip; the kit's FireStatus keeps 8 before the time
+        at = with(density) { if (strip) all.copy(top = all.center.y - 10.dp.toPx(), bottom = all.center.y + 10.dp.toPx()) else all.copy(left = all.left + 8.dp.toPx()) }
+    }.drawWithContent { if (at?.let { over.window?.overlaps(it) } != true) drawContent() }
+}
+
+/** On the card of such a window, before its margin of [FireSpec.EDGE]: tells where it lies. */
+@Composable
+internal fun Modifier.liesOverTime(): Modifier {
+    val over = LocalOverTime.current
+    val edge = with(LocalDensity.current) { FireSpec.EDGE.toPx() }
+    androidx.compose.runtime.DisposableEffect(over) { onDispose { over.window = null } }
+    return onGloballyPositioned { val p = it.positionInRoot(); over.window = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + it.size.width, p.y + it.size.height).deflate(edge) }
+}
+
 /** A web page is on the screen: the menus are more solid over it, and get their picture of it from the engine (the kit's `overContent`). */
 val LocalOverPage = androidx.compose.runtime.compositionLocalOf { false }
 /** A controller is in use ([MainActivity.controller]): a narrow screen shows the button hints. */
@@ -451,7 +482,7 @@ fun StatusBar(modifier: Modifier = Modifier, size: Int = 15) {
         }
     }
     @Suppress("UNUSED_VARIABLE") val unused = p to size
-    FireStatus(time, level.takeIf { it >= 0 }, LocalFire.current, modifier)
+    FireStatus(time, level.takeIf { it >= 0 }, LocalFire.current, modifier.underWindow())
 }
 
 /** The time, formatted the phone's way, and the battery in percent (null without one), refreshed every 30 seconds. */

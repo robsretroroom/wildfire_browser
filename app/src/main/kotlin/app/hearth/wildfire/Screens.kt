@@ -457,7 +457,7 @@ private class Seen(private val top: Float, private val end: Float, private val r
 @Composable
 fun PhoneStatus() {
     val (time, battery) = rememberClock()
-    FireCameraStrip(time, battery, LocalFire.current)
+    FireCameraStrip(time, battery, LocalFire.current, Modifier.underWindow(strip = true))
 }
 
 /** While the bars are hidden on a handheld: the site and the clock in a slim strip. */

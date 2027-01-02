@@ -57,6 +57,7 @@ import app.hearth.wildfire.firelight.LocalFireSerif
 import app.hearth.wildfire.firelight.fireFocus
 import app.hearth.wildfire.firelight.fireGlass
 import app.hearth.wildfire.firelight.fireFloat
+import app.hearth.wildfire.underWindow
 import app.hearth.wildfire.firelight.fireSolid
 import app.hearth.wildfire.firelight.fireText
 
@@ -132,7 +133,7 @@ fun FireWildfireHeader(
     Box(modifier) {
         FireHeader(side = side, right = {
             FireIconButton(quickIcon, "Quick menu", pal, focus == "menu", modifierOf("menu"), animate = animate)
-            if (status) FireStatus(time, battery, pal)
+            if (status) FireStatus(time, battery, pal, Modifier.underWindow())
         }) {
             FireButton("$tabs", pal, focus == "tabs", modifierOf("tabs"), icon = FireIcons.tabs, animate = animate, height = 42.dp)
             val shape = RoundedCornerShape(50)

@@ -1051,6 +1051,32 @@ class WaysTest : RealApp() {
         none("Page"); assertEquals("${said()}", 1, said().count { it == "Select" })
     }
 
+    /** In the real app, on a page and in the settings: the time goes while a long list covers it, comes back when the list closes or a question takes its place, and stays where the list doesn't touch it. */
+    private fun timeUnderAList() = inApp(true) { a ->
+        a.prefs.bookmarks = List(30) { Bookmark("Page $it", "https://example.org/$it") }
+        fun time() = nodes(a).filter { n -> words(n).any { Regex("\\d{1,2}:\\d{2}.*").matches(it) } }.minBy { it.boundsInWindow.width }.boundsInWindow
+        fun picture(): java.awt.image.BufferedImage { val f = java.io.File("build/time.png"); a.window.decorView.captureRoboImage(f.path); return javax.imageio.ImageIO.read(f) }
+        fun there(what: String) = assertEquals(what, true, drawnAt(picture(), time(), null))
+        fun round(where: String) {
+            there(where)
+            val was = time()
+            a.dialog = Dlg.Bookmarks; letRun(500)
+            val card = nodes(a).last { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Bookmarks" }.boundsInWindow
+            drawnAt(picture(), time(), card)?.let { assertEquals("$where: time ${time()}, card $card", !time().overlaps(card), it) }
+            assertEquals("$where: it moved", was, time())
+            a.dialog = Dlg.Confirm("Clear?", "", "Clear") {}; letRun(300); there("$where, a question")
+            a.dialog = Dlg.Bookmarks; letRun(300); a.closeDialog(); letRun(300); there("$where, closed")
+        }
+        page(a); round("page")
+        a.openSettings(); a.openSettingsPage(SettingsPages.LOOK); letRun(600); round("settings")
+    }
+    @Test @Config(qualifiers = WIDE) fun timeUnderAListWide() = timeUnderAList()
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi") fun timeUnderAListLarge() = timeUnderAList()
+    @Test @Config(qualifiers = FOUR_TO_THREE) fun timeUnderAListFourToThree() = timeUnderAList()
+    @Test @Config(qualifiers = SQUARE_SCREEN) fun timeUnderAListSquare() = timeUnderAList()
+    @Test @Config(qualifiers = UPRIGHT) fun timeUnderAListUpright() = timeUnderAList()
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun timeUnderAListSideways() = timeUnderAList()
+
     /** What is see-through and what is not, by its window. */
     @Test fun solidLists() = inApp(true) { a ->
         val b = Bookmark("Zebes", "https://example.org/")

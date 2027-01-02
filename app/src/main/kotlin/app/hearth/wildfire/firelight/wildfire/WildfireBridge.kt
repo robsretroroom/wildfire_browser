@@ -95,7 +95,7 @@ fun Pal.onFocus(fire: FirePal, share: Float): Pal = if (share <= 0f) this else c
 @Composable
 fun ProvideFire(pal: Pal = LocalPal.current, content: @Composable () -> Unit) {
     val fire = pal.fire()
-    CompositionLocalProvider(LocalFire provides fire, LocalPal provides pal.lit(fire), LocalFireBand provides false) { WildfireFireType(content) }
+    CompositionLocalProvider(LocalFire provides fire, LocalPal provides pal.lit(fire), LocalFireBand provides false, app.hearth.wildfire.LocalOverTime provides androidx.compose.runtime.remember { app.hearth.wildfire.OverTime() }) { WildfireFireType(content) }
 }
 
 /**

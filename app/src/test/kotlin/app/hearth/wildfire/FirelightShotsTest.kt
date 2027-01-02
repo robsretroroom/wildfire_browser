@@ -267,7 +267,7 @@ class FirelightShotsTest {
     /** Wildfire's header; on a phone the strip beside the camera first, as in BrowserScreen. */
     @Composable
     private fun Top(start: Boolean = false, private: Boolean = false, loading: Boolean = false, ownField: Boolean? = null, onAddressAt: (LayoutCoordinates) -> Unit = {}) {
-        if (LocalCompact.current) FireCameraStrip("16:48", 82, LocalFire.current, camera = null, height = 32.dp)
+        if (LocalCompact.current) FireCameraStrip("16:48", 82, LocalFire.current, Modifier.underWindow(strip = true), camera = null, height = 32.dp)
         BrowseTop(
             tabs = 4, url = if (start) null else "https://en.wikipedia.org/wiki/Super_Metroid", isStart = start, private = private, blocked = if (start) null else 23,
             loading = loading, work = if (loading) FireWork.Working else null, onTabs = {}, onAddress = {}, onMenu = {}, onReload = {}, time = "16:48", battery = 82,
@@ -3467,6 +3467,59 @@ class FirelightShotsTest {
         rule.runOnIdle { many = false }
         org.junit.Assert.assertTrue("a short one stays in the middle", top() > 200.dp)
     }
+
+    /**
+     * A long list that covers any part of the time or the battery hides both while it is open; where it touches neither, both stay. They come back when it closes,
+     * and nothing else in the header moves. [covers]: what has to happen in this shape.
+     */
+    private fun timeUnderLists(covers: Boolean, phone: Boolean = false, square: Boolean = false, camera: androidx.compose.ui.unit.Dp = 0.dp) {
+        val windows = listOf<Pair<String, @Composable () -> Unit>>(
+            "Bookmarks" to { BookmarkWindow(list = List(30) { Entry.Mark(Bookmark("Page $it", "https://example.org/$it")) }) },
+            "History" to { HistoryWindow(List(30) { Visit("https://example.org/$it", "Page $it", 1) }) },
+            "Downloads" to { val many = remember { List(30) { i -> Download("file$i.zip", "", mb).apply { state = DState.DONE } } }; Window { bar, hints -> DownloadsView(many, bar, Modifier, {}, { _, _ -> }, {}, hints) {} } },
+            // a short one stays in the middle
+            "Downloads" to { Window { bar, hints -> DownloadsView(files().take(1), bar, Modifier, {}, { _, _ -> }, {}, hints) {} } },
+        )
+        var open by mutableStateOf<Int?>(null)
+        onlyTop = true
+        try {
+            rule.setContent {
+                val look = Look(palette(ThemeMode.DARK, ORANGE), false)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalPal provides look.pal, LocalLook provides look, LocalAnim provides false, LocalInputModeManager provides buttons,
+                    LocalCompact provides (phone || square), LocalController provides !phone, LocalTouched provides phone, LocalStrip provides if (phone || square) 32.dp else 0.dp, LocalCamera provides camera,
+                ) { ProvideFire { FireBackdrop(LocalFire.current) { Box(Modifier.fillMaxSize()) { Behind(false); open?.let { androidx.compose.runtime.key(it) { windows[it].second() } } } } } }
+            }
+            val said = listOf("16:48", "82%")
+            fun at(word: String) = rule.onNode(hasText(word), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            fun header() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("header") { it.boundsInRoot.bottom < 100 * rule.density.density && it.boundsInRoot.width < 300 * rule.density.density }, useUnmergedTree = true).fetchSemanticsNodes().associate { it.id to it.boundsInRoot }
+            fun picture(): java.awt.image.BufferedImage { rule.waitForIdle(); val f = java.io.File("build/time.png"); rule.onRoot().captureRoboImage(f.path); return javax.imageio.ImageIO.read(f) }
+            fun both(what: String) { val img = picture(); for (w in said) org.junit.Assert.assertEquals("$what: $w", true, drawnAt(img, at(w), null)) }
+            both("nothing open")
+            val before = header()
+            windows.forEachIndexed { i, (name, _) ->
+                rule.runOnIdle { open = i }
+                val img = picture()
+                val card = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle, name)).fetchSemanticsNode().boundsInRoot
+                val touches = said.any { at(it).overlaps(card) }
+                val what = "$name $i, card $card, time ${at("16:48")}, battery ${at("82%")}"
+                org.junit.Assert.assertEquals(what, covers && i < 3, touches)
+                for (w in said) drawnAt(img, at(w), card)?.let { org.junit.Assert.assertEquals("$w with $what", !touches, it) }
+                val now = header()
+                for ((id, was) in before) now[id]?.let { org.junit.Assert.assertEquals("moved with $what", was, it) }
+                rule.runOnIdle { open = null }
+                both("after $name $i")
+            }
+        } finally { onlyTop = false; windowOpen = false }
+    }
+    @Test @Config(qualifiers = G2) fun timeUnderLists830() = timeUnderLists(true)
+    @Test fun timeUnderLists1280() = timeUnderLists(false)
+    @Test @Config(qualifiers = SQUARE) fun timeUnderLists43() = timeUnderLists(true, square = true)
+    @Test @Config(qualifiers = ONE_TO_ONE) fun timeUnderLists11() = timeUnderLists(true, square = true)
+    /** A camera keeps the list below the strip; a phone without one has the list over it. */
+    @Test @Config(qualifiers = PHONE) fun timeUnderListsUpright() = timeUnderLists(false, phone = true, camera = 32.dp)
+    @Test @Config(qualifiers = PHONE) fun timeUnderListsNoCamera() = timeUnderLists(true, phone = true)
+    @Test @Config(qualifiers = SIDEWAYS) fun timeUnderListsSideways() = timeUnderLists(false)
 
     /** The glass gets only the part of the page that is seen between the bars. */
     @Test fun seenPartOfAPage() {
