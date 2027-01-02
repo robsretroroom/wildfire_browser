@@ -1034,7 +1034,8 @@ class WaysTest : RealApp() {
 
     /** Behind an open window the page's hints, the settings' and the quick menu's are gone: only the window's own stand there. */
     @Test fun hintsOfTheWindowAlone() = inApp(true) { a ->
-        fun said() = nodes(a).flatMap { words(it) }
+        // a bar of hints is one text
+        fun said() = nodes(a).flatMap { words(it) }.flatMap { it.split(", ") }
         fun none(vararg old: String) = old.forEach { o -> assertFalse("$o: ${said()}", said().any { it == o }) }
         page(a)
         assertTrue("${said()}", "Address" in said())
