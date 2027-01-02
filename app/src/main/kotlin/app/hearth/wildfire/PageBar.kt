@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import app.hearth.wildfire.firelight.FireScrollBar
 import app.hearth.wildfire.firelight.FireScrollBarState
+import app.hearth.wildfire.firelight.wildfire.LocalFire
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
