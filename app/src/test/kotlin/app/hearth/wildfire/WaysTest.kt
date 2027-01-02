@@ -1027,7 +1027,7 @@ class WaysTest : RealApp() {
         putFocus(item(a, "See-through menus")); a.key(A); letRun(300)
         assertTrue(a.prefs.seeThrough)
         round(1, "on"); round(1, "a new one the next time")
-        a.prefs.themeIndex = 2; a.changed(); letRun(300)
+        a.prefs.themeIndex = 2; a.updateLook(); letRun(300)
         round(0, "AMOLED")
     }
 
